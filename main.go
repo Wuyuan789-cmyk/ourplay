@@ -242,11 +242,11 @@ type pool struct {
 	mu       sync.RWMutex
 	pkg      string
 	region   string
-	pin      string // 固定节点 ip:port（-node），空=自动选择；不在目录/快照时清空回退自动
-	custom   *node  // 自定义节点（-custom-node）：标准 SS 直连，无 preamble、不取票
+	pin      string      // 固定节点 ip:port（-node），空=自动选择；不在目录/快照时清空回退自动
+	custom   *node       // 自定义节点（-custom-node）：标准 SS 直连，无 preamble、不取票
 	routes   *routeTable // IP 级分流规则（-rules / -direct-all）
-	nodeFile string // 节点快照文件（-list-nodes 写入，-node 解析凭据用）
-	pinned   *node  // 固定节点解析结果（实时目录或快照）
+	nodeFile string      // 节点快照文件（-list-nodes 写入，-node 解析凭据用）
+	pinned   *node       // 固定节点解析结果（实时目录或快照）
 	device   deviceProfile
 	devHex   string
 	token    string
@@ -268,8 +268,8 @@ type pool struct {
 func newPool(pkg, region, pin, nodeFile string) *pool {
 	return &pool{
 		pkg: pkg, region: region, pin: pin, nodeFile: nodeFile,
-		device:  newDeviceProfile(pkg),
-		devHex:  randomHex(8),
+		device: newDeviceProfile(pkg),
+		devHex: randomHex(8),
 		http: &http.Client{
 			Timeout: 20 * time.Second,
 			Transport: &http.Transport{
@@ -1226,7 +1226,7 @@ func (p *pool) dialTunnel(ctx context.Context, target string) (net.Conn, error) 
 
 // parseCustomNode 解析 -custom-node "host:port:password"。
 func parseCustomNode(v string) (node, error) {
-	// 以 scheme:// 开头的按 URI 解析（trojan://、ss://）
+	// 以 scheme:// 开头的按 URI 解析（trojan://、ss://、vless://）
 	if strings.Contains(v, "://") {
 		lower := strings.ToLower(v)
 		switch {
@@ -1234,6 +1234,8 @@ func parseCustomNode(v string) (node, error) {
 			return parseTrojanURI(v)
 		case strings.HasPrefix(lower, "ss://"):
 			return parseSSURI(v)
+		case strings.HasPrefix(lower, "vless://"):
+			return parseVlessURI(v)
 		default:
 			return node{}, fmt.Errorf("暂不支持的协议: %s", lower[:strings.Index(lower, "://")])
 		}
@@ -1266,10 +1268,13 @@ func (p *pool) setCustom(n node) {
 	p.mu.Unlock()
 }
 
-// dialPlain 自定义节点直连：按协议分派（ss 先写目标地址头；trojan 走 TLS 握手）。
+// dialPlain 自定义节点直连：按协议分派（ss 先写目标地址头；trojan/vless 走 TLS 握手）。
 func (p *pool) dialPlain(ctx context.Context, n node, target string) (net.Conn, error) {
 	if n.Protocol == "trojan" {
 		return dialTrojan(ctx, n, target)
+	}
+	if n.Protocol == "vless" {
+		return dialVless(ctx, n, target)
 	}
 	raw, err := dialTCP(ctx, n.addr())
 	if err != nil {
@@ -1586,15 +1591,22 @@ func relay(a, b net.Conn) {
 	var last int64
 	atomic.StoreInt64(&last, time.Now().UnixNano())
 	done := make(chan struct{}, 2)
+
+	// 从池中取缓冲做 io.CopyBuffer，避免每次转发分配 32KB；
+	// CloseWrite 只能在 src 读尽后调用一次（半关闭），逐块调用会过早 FIN 导致后续写入全部失败。
 	cp := func(dst, src net.Conn) {
-		io.Copy(dst, src)
+		buf := getReadBuf()
+		io.CopyBuffer(dst, src, buf)
+		putReadBuf(buf)
 		if c, ok := dst.(interface{ CloseWrite() error }); ok {
 			c.CloseWrite()
 		}
 		done <- struct{}{}
 	}
+
 	go cp(&activityConn{Conn: a, last: &last}, &activityConn{Conn: b, last: &last})
 	go cp(&activityConn{Conn: b, last: &last}, &activityConn{Conn: a, last: &last})
+
 	interval := relayIdleTimeout / 20
 	if interval < 10*time.Millisecond {
 		interval = 10 * time.Millisecond
@@ -1668,21 +1680,21 @@ func applyTZOffset() {
 func main() {
 	applyTZOffset()
 	var (
-		listen   = flag.String("listen", defaultListen(), "SOCKS5 监听地址（Windows 默认 0.0.0.0:1080，非本机监听必须配 -auth）")
-		region   = flag.String("region", "auto", "地区代码，auto 或逗号多选（hk,jp,tw,us）")
-		nodePin  = flag.String("node", "", "固定节点 ip:port，跳过自动选择（不在目录/快照时回退自动）")
-		custom   = flag.String("custom-node", "", "自定义节点 host:port:password（标准 SS，无 preamble、不取票）")
+		listen    = flag.String("listen", defaultListen(), "SOCKS5 监听地址（Windows 默认 0.0.0.0:1080，非本机监听必须配 -auth）")
+		region    = flag.String("region", "auto", "地区代码，auto 或逗号多选（hk,jp,tw,us）")
+		nodePin   = flag.String("node", "", "固定节点 ip:port，跳过自动选择（不在目录/快照时回退自动）")
+		custom    = flag.String("custom-node", "", "自定义节点 host:port:password（标准 SS，无 preamble、不取票）")
 		rulesPath = flag.String("rules", "", "IP 级分流规则文件（IP-CIDR,网段,DIRECT|PROXY|REJECT）")
 		directAll = flag.Bool("direct-all", false, "全部直连（调试/「直连模式」用）")
-		nodeFile = flag.String("node-file", defaultNodeFile(), "节点快照文件：-list-nodes 写入（0600），-node 从这里解析凭据")
-		auth     = flag.String("auth", "", "SOCKS5 认证 user:pass，空=不认证")
-		pkg      = flag.String("pkg", "com.proxima.dfm", "取节点目录用的包名")
-		refresh  = flag.Duration("refresh", 15*time.Minute, "节点刷新间隔，0=不刷新")
-		verbose  = flag.Bool("v", true, "详细日志")
-		list     = flag.Bool("list-nodes", false, "打印节点后退出")
-		asJSON   = flag.Bool("json", false, "配合 -list-nodes：输出 JSON（alive/latency_ms 为启动延迟测试实测值）")
-		regions  = flag.Bool("list-regions", false, "打印地区代码后退出")
-		ver      = flag.Bool("version", false, "打印版本")
+		nodeFile  = flag.String("node-file", defaultNodeFile(), "节点快照文件：-list-nodes 写入（0600），-node 从这里解析凭据")
+		auth      = flag.String("auth", "", "SOCKS5 认证 user:pass，空=不认证")
+		pkg       = flag.String("pkg", "com.proxima.dfm", "取节点目录用的包名")
+		refresh   = flag.Duration("refresh", 15*time.Minute, "节点刷新间隔，0=不刷新")
+		verbose   = flag.Bool("v", true, "详细日志")
+		list      = flag.Bool("list-nodes", false, "打印节点后退出")
+		asJSON    = flag.Bool("json", false, "配合 -list-nodes：输出 JSON（alive/latency_ms 为启动延迟测试实测值）")
+		regions   = flag.Bool("list-regions", false, "打印地区代码后退出")
+		ver       = flag.Bool("version", false, "打印版本")
 	)
 	flag.Parse()
 

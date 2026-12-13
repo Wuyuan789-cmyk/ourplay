@@ -343,6 +343,67 @@ func TestRelayIdleTimeoutReclaims(t *testing.T) {
 	}
 }
 
+// relay 只能在 src 读尽后做一次半关闭（CloseWrite）；逐块调用会过早发 FIN，导致后续写入全部失败。
+// net.Pipe 不支持 CloseWrite，这里必须用真实 TCP 连接，否则该类 bug 会被类型断言失败掩盖。
+// 分两轮读写是为了避免 TCP 把多次写入合并成一次读取，从而掩盖 bug。
+func TestRelayForwardsAllChunksThenHalfClose(t *testing.T) {
+	lnA, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lnA.Close()
+	lnB, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lnB.Close()
+
+	peerA, err := net.Dial("tcp", lnA.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peerA.Close()
+	aEnd, err := lnA.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	peerB, err := net.Dial("tcp", lnB.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peerB.Close()
+	bEnd, err := lnB.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	go relay(aEnd, bEnd)
+
+	buf := make([]byte, 64)
+	// 第一轮：验证数据能从 a 转发到 b。
+	if _, err := peerA.Write([]byte("round-1")); err != nil {
+		t.Fatal(err)
+	}
+	peerB.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, err := peerB.Read(buf)
+	if err != nil || string(buf[:n]) != "round-1" {
+		t.Fatalf("第一轮失败: got %q err %v", buf[:n], err)
+	}
+
+	// 第二轮：若 relay 在第一轮后就错误地半关闭（CloseWrite），这里会收到 EOF 而不是数据。
+	if _, err := peerA.Write([]byte("round-2")); err != nil {
+		t.Fatal(err)
+	}
+	peerB.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, err = peerB.Read(buf)
+	if err != nil {
+		t.Fatalf("第二轮应仍可读（relay 过早半关闭）: err %v", err)
+	}
+	if string(buf[:n]) != "round-2" {
+		t.Fatalf("第二轮数据不符: got %q", buf[:n])
+	}
+}
+
 // 节点切换后应主动断开旧隧道（否则长连接一直挂在失效节点上）。
 func TestPoolDropTunnelsOnNodeChange(t *testing.T) {
 	p := &pool{tunnels: map[net.Conn]struct{}{}}

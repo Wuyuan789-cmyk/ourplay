@@ -12,6 +12,10 @@
   页面切换为穿透式淡入淡出（`pageTransition()`），按压缩放反馈 `rememberPressScale()`。所有动效
   受设置页「减少动效」约束（开启时持续动画停止、大位移变短淡入）。Activity 进出场统一 220ms 淡入淡出。
 
+- **VLESS 节点导入**：自定义节点支持 `vless://` 链接（`parseVlessURI`），TLS 直连
+  （`ServerName` 取 `sni`/`peer`，`allowInsecure` 可跳过证书校验）。当前覆盖 TCP + 普通 TLS；
+  WebSocket / gRPC / REALITY / Mux / UDP 暂未支持。
+
 ### Changed
 
 - **连接页**：
@@ -44,6 +48,8 @@
   （`D.chipRadius`）；自定义节点卡右侧内边距 6→12 对齐（`D.cardPad`）；删除连接页私有
   `SectionCard`（与共享版重复）改用 `Ui.kt` 共享实现；其余零散 12/10/8dp 一并改为
   `D.cardPad`/`D.gap`/`D.titleGap`。
+- **内核转发缓冲池化**：relay 双向转发改用 `io.CopyBuffer` + 共享 32KB 缓冲池（`bufpool.go`），
+  减少短连接密集时的缓冲分配与 GC 压力。
 
 ### Fixed
 
