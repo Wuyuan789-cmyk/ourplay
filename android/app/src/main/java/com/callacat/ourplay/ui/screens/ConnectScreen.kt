@@ -360,7 +360,7 @@ private fun ConnectScreenBody(
                 .clip(RoundedCornerShape(18.dp))
                 .background(palette.bgCard)
                 .border(1.dp, palette.strokeCard, RoundedCornerShape(18.dp))
-                .padding(horizontal = D.cardPad, vertical = 10.dp),
+                .padding(horizontal = D.cardPad, vertical = D.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -403,7 +403,7 @@ private fun ConnectScreenBody(
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(D.gap))
             ConnectButtonArea(
                 state = state,
                 onClick = actions.onConnectClick,
@@ -435,7 +435,7 @@ private fun SectionCard(
         chip = false,
         // 卡片内容密集，角花会和标题/内容叠在一起 → 大卡不画角花
         ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(D.cardPad)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
@@ -447,7 +447,7 @@ private fun SectionCard(
                 Spacer(Modifier.weight(1f))
                 actions?.invoke()
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(D.titleGap))
             content()
         }
     }

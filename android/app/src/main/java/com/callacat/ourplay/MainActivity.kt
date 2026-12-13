@@ -106,11 +106,7 @@ class MainActivity : AppCompatActivity() {
         onModeClick = { showModeDialog() },
         onStyleClick = { showStyleDialog() },
         onUdpTest = { runUdpSelfTest() },
-        onRouteSet = { key ->
-            RouteConfig.setMode(this, RouteMode.of(key))
-            render()
-            Toast.makeText(this, "已切换分流模式，重连后生效", Toast.LENGTH_SHORT).show()
-        },
+        onRouteClick = { showRouteDialog() },
         onCustomAdd = { node ->
             CustomNodeStore.add(this, node)
             reloadCustomNodes()
@@ -656,6 +652,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 getString(R.string.mode_vpn_label)
             },
+            portMode = mode == ConnMode.MODE_PORT,
             nodeText = if (selectedNode.isBlank()) {
                 "自动选择（按实测延迟挑最优）"
             } else {
@@ -1402,6 +1399,23 @@ class MainActivity : AppCompatActivity() {
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 dialog.dismiss()
                 Appearance.setMode(this, modes[which])
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** 分流模式选择：全局/规则/直连。持久化后重连生效（分流规则仅 VPN 模式套用）。 */
+    private fun showRouteDialog() {
+        val modes = RouteMode.entries.toList()
+        val labels = modes.map { it.label }.toTypedArray()
+        val checked = modes.indexOf(RouteConfig.mode(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("分流模式")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                dialog.dismiss()
+                RouteConfig.setMode(this, modes[which])
+                render()
+                Toast.makeText(this, "已切换分流模式，重连后生效", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

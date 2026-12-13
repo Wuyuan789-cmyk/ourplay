@@ -87,7 +87,7 @@ fun PerAppScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 24.dp, top = 8.dp),
+                        .padding(start = D.screenH, end = D.screenH, top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -112,7 +112,7 @@ fun PerAppScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 24.dp, end = 24.dp, top = 12.dp),
+                        .padding(start = D.screenH, end = D.screenH, top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ModeCard(
@@ -137,7 +137,7 @@ fun PerAppScreen(
                         text = "所有应用都会走 VPN，无需配置应用清单。",
                         color = palette.textTertiary,
                         fontSize = 12.sp,
-                        modifier = Modifier.padding(start = 26.dp, end = 24.dp, top = 8.dp),
+                        modifier = Modifier.padding(start = D.screenH, end = D.screenH, top = 8.dp),
                     )
                 } else {
                     // 应用清单
@@ -159,7 +159,7 @@ fun PerAppScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 26.dp, end = 12.dp, top = 8.dp),
+                            .padding(start = D.screenH, end = D.screenH, top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -180,7 +180,7 @@ fun PerAppScreen(
                         onQueryChange = { query = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 24.dp, end = 24.dp, top = 8.dp),
+                            .padding(start = D.screenH, end = D.screenH, top = 8.dp),
                     )
 
                     // 分组切换：全宽三段（同设置页「分流模式」），不再被挤压裁字
@@ -234,7 +234,7 @@ fun PerAppScreen(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(
-                                                top = if (idx == 0) 4.dp else 10.dp,
+                                                top = if (idx == 0) 4.dp else D.gap,
                                                 bottom = 2.dp,
                                             ),
                                         )
@@ -275,7 +275,7 @@ private fun ModeCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = D.cardPad),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
@@ -347,7 +347,7 @@ private fun AppRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(D.chipRadius))
             .clickable(
                 interactionSource = rowSource,
                 indication = LocalIndication.current,

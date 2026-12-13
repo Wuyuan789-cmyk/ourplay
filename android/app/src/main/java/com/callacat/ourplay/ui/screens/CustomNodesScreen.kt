@@ -177,7 +177,7 @@ fun CustomNodesScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp),
+                            .padding(top = D.gap),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         PillAction(
@@ -667,7 +667,7 @@ private fun RecommendPanel(
             }
             Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(D.gap))
     }
 }
 

@@ -219,8 +219,10 @@ class OurplayVpnService : VpnService() {
 
                     // 代理是内核唯一的出网出口：任何时刻它没了，内核就全链路 i/o timeout。
                     // 这里每轮探测前先确认，死掉就地复活并重启内核（不改策略、不重建 TUN）。
+                    // 仅 VPN 模式：端口模式从不创建出口代理，protectedProxy 恒为 null，
+                    // 不加 vpn 门控会被误判成「代理失效」，进而带着分流参数重启端口内核。
                     val proxyPort = protectedProxy?.port ?: 0
-                    if (proxyPort == 0 && watchdogRunning) {
+                    if (vpn && proxyPort == 0 && watchdogRunning) {
                         runCatching { protectedProxy?.stop() }
                         protectedProxy = null
                         val addr = ensureProxy()

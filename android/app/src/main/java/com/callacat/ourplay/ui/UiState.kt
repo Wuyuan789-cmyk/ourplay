@@ -69,6 +69,8 @@ data class SettingsUiState(
     val perAppText: String,
     val appearanceText: String,
     val modeText: String,
+    /** 是否仅端口模式：分流规则只对 VPN 模式生效，端口模式不套用。 */
+    val portMode: Boolean = false,
     /** 当前节点：自动选择 / 用户固定的 ip:port。 */
     val nodeText: String = "自动选择",
     /** 当前界面风格名（穆夏装饰 / 默认 Material）。 */
@@ -129,8 +131,8 @@ class AppActions(
     val onReduceMotionToggle: () -> Unit,
     /** 运行 UDP 端到端自检。 */
     val onUdpTest: () -> Unit,
-    /** 切换分流模式（传 RouteMode.key）。 */
-    val onRouteSet: (String) -> Unit,
+    /** 打开分流模式选择弹窗。 */
+    val onRouteClick: () -> Unit,
     /** 节点页动作：添加 / 选中 / 删除 / 收藏 / 测速。 */
     val onCustomAdd: (com.callacat.ourplay.CustomNode) -> Unit,
     val onCustomSelect: (com.callacat.ourplay.CustomNode?) -> Unit,

@@ -49,9 +49,6 @@ import androidx.compose.foundation.layout.Spacer
 import com.callacat.ourplay.ui.theme.AppStyle
 import com.callacat.ourplay.ui.theme.UiStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -89,7 +86,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
         // 纹章 + 两侧枝叶（页标题「设置」已按需求删除）
         // ============================ 网络 ============================
-        SectionHeader(text = stringResource(R.string.group_network), topPadding = D.gap)
+        SectionHeader(text = stringResource(R.string.group_network), topPadding = D.groupTop)
         AppCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -103,34 +100,12 @@ fun SettingsScreen(
                     onClick = actions.onPerAppClick,
                 )
                 RowDivider()
-                // 分流模式：用 M3 SegmentedButton 内联呈现，取代原来的单选框弹窗
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(
-                        text = "分流模式",
-                        color = palette.textPrimary,
-                        fontSize = 14.sp,
-                    )
-                    Text(
-                        text = com.callacat.ourplay.RouteMode.of(state.routeKey).desc,
-                        color = palette.textTertiary,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                    )
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        com.callacat.ourplay.RouteMode.entries.forEachIndexed { idx, m ->
-                            SegmentedButton(
-                                selected = state.routeKey == m.key,
-                                onClick = { actions.onRouteSet(m.key) },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = idx,
-                                    count = com.callacat.ourplay.RouteMode.entries.size,
-                                ),
-                            ) {
-                                Text(m.label, fontSize = 11.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
+                SettingRow(
+                    iconRes = R.drawable.ic_nodes,
+                    title = "分流模式",
+                    value = if (state.portMode) "端口模式不生效" else state.routeText,
+                    onClick = actions.onRouteClick,
+                )
                 RowDivider()
                 SettingRow(
                     iconRes = R.drawable.ic_refresh,
@@ -149,7 +124,7 @@ fun SettingsScreen(
         }
 
         // ============================ 权限（默认收起） ============================
-        SectionHeader(text = "权限", topPadding = 14.dp)
+        SectionHeader(text = "权限", topPadding = D.groupTop)
         var permExpanded by rememberSaveable { mutableStateOf(false) }
         val missing = state.permissions.count { !it.granted }
         AppCard(
@@ -217,7 +192,7 @@ fun SettingsScreen(
         }
 
         // ============================ 外观 ============================
-        SectionHeader(text = stringResource(R.string.group_appearance), topPadding = 14.dp)
+        SectionHeader(text = stringResource(R.string.group_appearance), topPadding = D.groupTop)
         AppCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -248,7 +223,7 @@ fun SettingsScreen(
         }
 
         // ============================ 关于 ============================
-        SectionHeader(text = stringResource(R.string.group_about), topPadding = 14.dp)
+        SectionHeader(text = stringResource(R.string.group_about), topPadding = D.groupTop)
         AppCard(
             modifier = Modifier
                 .fillMaxWidth()

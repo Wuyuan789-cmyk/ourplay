@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.callacat.ourplay.R
+import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.screens.ConnectScreen
 import com.callacat.ourplay.ui.screens.SettingsScreen
 import com.callacat.ourplay.ui.theme.AppTheme
@@ -144,7 +145,7 @@ private fun PageHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 4.dp),
+            .padding(start = D.screenH, end = D.screenH, top = 14.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

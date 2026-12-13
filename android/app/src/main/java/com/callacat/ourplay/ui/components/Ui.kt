@@ -57,6 +57,9 @@ object D {
     /** 卡片标题到内容的间距。 */
     val titleGap: Dp = 8.dp
 
+    /** 分组标题上方的留白。 */
+    val groupTop: Dp = 14.dp
+
     /** 设置/列表行高。 */
     val rowH: Dp = 48.dp
 
