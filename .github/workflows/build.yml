@@ -1,0 +1,475 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: gofmt check
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "gofmt issues (non-blocking):"; echo "$out"; fi
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      - name: PowerShell syntax check (windows/*.ps1)
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem windows/*.ps1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors) {
+              $bad = 1
+              Write-Host "FAIL $($_.Name)"
+              $errors | ForEach-Object { Write-Host "  line $($_.Extent.StartLineNumber): $($_.Message)" }
+            } else { Write-Host "OK   $($_.Name)" }
+          }
+          if ($bad) { exit 1 }
+
+  # Windows 验收：exe 能在真 Windows 上起 SOCKS5；系统代理脚本可应用/还原。
+  # 出口 IP 受 runner 到国内节点链路影响，失败只记 WARN（真机验收为准）。
+  windows-smoke:
+    needs: vet
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Build windows exe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:CGO_ENABLED = '0'; $env:GOOS = 'windows'; $env:GOARCH = 'amd64'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          go build -trimpath -ldflags="-s -w" -o dist/ourplay-cli.exe .
+          Get-ChildItem dist | Format-Table Name,Length
+      - name: "Smoke: SOCKS5 listen + egress + set-proxy.ps1"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $outLog = Join-Path $env:RUNNER_TEMP 'ourplay.out'
+          $errLog = Join-Path $env:RUNNER_TEMP 'ourplay.err'
+          $p = Start-Process -FilePath dist\ourplay-cli.exe -PassThru `
+            -ArgumentList '-listen','127.0.0.1:11080','-region','hk' `
+            -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 90; $i++) {
+              if (Get-NetTCPConnection -LocalPort 11080 -State Listen -ErrorAction SilentlyContinue) { $ok = $true; break }
+              if ($p.HasExited) { break }
+              Start-Sleep -Seconds 2
+            }
+            Get-Content $errLog -ErrorAction SilentlyContinue | Select-Object -Last 10
+            if (-not $ok) { throw 'SOCKS5 127.0.0.1:11080 未监听（核心启动失败）' }
+            Write-Host 'PASS: exe 起 SOCKS5 监听'
+
+            $direct = (curl.exe -s -m 20 https://www.cloudflare.com/cdn-cgi/trace)
+            $tunnel = (curl.exe -s -m 45 --socks5-hostname 127.0.0.1:11080 https://www.cloudflare.com/cdn-cgi/trace)
+            $dIp = ($direct | Select-String '^ip=').Line
+            $tIp = ($tunnel | Select-String '^ip=').Line
+            $tLoc = ($tunnel | Select-String '^loc=').Line
+            Write-Host "direct=$dIp tunnel=$tIp $tLoc"
+            if ($tIp -and $tIp -ne $dIp) {
+              Write-Host "PASS: 经 SOCKS5 出口 $tIp ≠ 直连 $dIp"
+            } else {
+              Write-Warning 'WARN: 隧道出口未取到或与直连同（runner→国内节点链路限制，真机验收为准）'
+            }
+
+            # 系统代理脚本：应用 → 断言注册表 → 还原
+            & powershell -ExecutionPolicy Bypass -File windows\set-proxy.ps1 -SocksAddr '127.0.0.1:11080'
+            $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+            $v = Get-ItemProperty -Path $k
+            if ($v.ProxyEnable -ne 1) { throw "ProxyEnable=$($v.ProxyEnable)，期望 1" }
+            if ($v.ProxyServer -ne 'socks=127.0.0.1:11080') { throw "ProxyServer=$($v.ProxyServer)，期望 socks=127.0.0.1:11080" }
+            Write-Host 'PASS: 系统代理已指向 SOCKS5'
+            & powershell -ExecutionPolicy Bypass -File windows\set-proxy.ps1 -Off
+            $v2 = Get-ItemProperty -Path $k
+            if ($v2.ProxyEnable -ne 0) { throw "还原后 ProxyEnable=$($v2.ProxyEnable)，期望 0" }
+            Write-Host 'PASS: 系统代理已还原'
+          } finally {
+            if (-not $p.HasExited) { $p.Kill(); $null = $p.WaitForExit(5000) }
+            Start-Sleep -Seconds 1
+            if (Get-NetTCPConnection -LocalPort 11080 -State Listen -ErrorAction SilentlyContinue) {
+              throw '进程退出后 11080 仍在监听'
+            }
+            Write-Host 'PASS: 退出释放端口'
+          }
+
+      # 开放端口门禁：0.0.0.0 监听无认证必须拒绝启动；带认证必须可连。
+      - name: "Smoke: 0.0.0.0 开放监听（无认证拒绝 / 带认证可连）"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'open-noauth.out'
+          $err = Join-Path $env:RUNNER_TEMP 'open-noauth.err'
+          $p = Start-Process -FilePath dist\ourplay-cli.exe -PassThru `
+            -ArgumentList '-listen','0.0.0.0:11081','-region','hk' `
+            -RedirectStandardOutput $out -RedirectStandardError $err
+          if (-not $p.WaitForExit(15000)) { $p.Kill(); throw '无认证开放监听未拒绝启动（15s 未退出）' }
+          if ($p.ExitCode -eq 0) { throw "无认证开放监听 exit=$($p.ExitCode)，期望非 0" }
+          $msg = ((Get-Content $err -Raw) + (Get-Content $out -Raw))
+          Write-Host $msg.Trim()
+          if ($msg -notmatch '拒绝启动') { throw '拒绝原因未打印' }
+          Write-Host 'PASS: 无认证开放监听被拒绝'
+
+          $out2 = Join-Path $env:RUNNER_TEMP 'open-auth.out'
+          $err2 = Join-Path $env:RUNNER_TEMP 'open-auth.err'
+          $p2 = Start-Process -FilePath dist\ourplay-cli.exe -PassThru `
+            -ArgumentList '-listen','0.0.0.0:11082','-region','hk','-auth','u:p' `
+            -RedirectStandardOutput $out2 -RedirectStandardError $err2
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 90; $i++) {
+              if (Get-NetTCPConnection -LocalPort 11082 -State Listen -ErrorAction SilentlyContinue) { $ok = $true; break }
+              if ($p2.HasExited) { break }
+              Start-Sleep -Seconds 2
+            }
+            Get-Content $err2 -ErrorAction SilentlyContinue | Select-Object -Last 10
+            if (-not $ok) { throw '0.0.0.0:11082 未监听（核心启动失败）' }
+            $addr = (Get-NetTCPConnection -LocalPort 11082 -State Listen | Select-Object -First 1).LocalAddress
+            Write-Host "listen=$addr"
+            # Windows 上 Go 监听 0.0.0.0 可能显示为 IPv6 通配 ::（双栈覆盖 IPv4），两者都算对外开放。
+            if ($addr -notin @('0.0.0.0', '::')) { throw "监听地址 $addr，期望 0.0.0.0/::" }
+
+            curl.exe -s -o NUL -m 15 --socks5-hostname 127.0.0.1:11082 https://www.cloudflare.com/cdn-cgi/trace
+            if ($LASTEXITCODE -eq 0) { throw '无认证 curl 成功，认证未生效' }
+            Write-Host "PASS: 无认证被拒 (curl exit $LASTEXITCODE)"
+
+            $t = (curl.exe -s -m 45 --socks5-hostname 'u:p@127.0.0.1:11082' https://www.cloudflare.com/cdn-cgi/trace)
+            $tIp = ($t | Select-String '^ip=').Line
+            Write-Host "tunnel=$tIp"
+            if (-not $tIp) { throw '带认证经 SOCKS5 未取到出口 IP' }
+            Write-Host 'PASS: 0.0.0.0 + auth 可连'
+          } finally {
+            if (-not $p2.HasExited) { $p2.Kill(); $null = $p2.WaitForExit(5000) }
+            Start-Sleep -Seconds 1
+            if (Get-NetTCPConnection -LocalPort 11082 -State Listen -ErrorAction SilentlyContinue) {
+              throw '退出后 11082 仍在监听'
+            }
+          }
+
+  build:
+    needs: vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Cross-build all targets
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          VERSION="${{ github.ref_name }}"
+          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            VERSION="dev-${GITHUB_SHA::12}"
+          fi
+          build() {
+            local goos=$1 goarch=$2 out=$3
+            CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch \
+              go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o "dist/$out" .
+            sha256sum "dist/$out" | tee "dist/$out.sha256"
+            file "dist/$out"
+          }
+          build linux   amd64 ourplay-cli-linux-amd64
+          build linux   arm64 ourplay-cli-linux-arm64
+          build windows amd64 ourplay-cli-windows-amd64.exe
+          build windows arm64 ourplay-cli-windows-arm64.exe
+          build darwin  amd64 ourplay-cli-darwin-amd64
+          build darwin  arm64 ourplay-cli-darwin-arm64
+      # 不上传 binaries artifact：6 平台产物 ~40MB/次会迅速吃满账户 Actions 存储配额；
+      # 产物只走 tag Release（release assets 不占 artifact 配额），这里只验证可编译。
+
+  android:
+    needs: [vet, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      # keystore 不入库：CI 从 Secret 解码固定 debug keystore，保证跨次构建签名一致
+      #（-r 覆盖升级不卸载）。Secret 缺失直接失败，不静默回退到随机签名。
+      - name: Decode debug keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.OURPLAY_DEBUG_KEYSTORE_B64 }}
+        run: |
+          set -e
+          if [ -z "${KEYSTORE_B64:-}" ]; then echo "FATAL: 缺少 Secret OURPLAY_DEBUG_KEYSTORE_B64"; exit 1; fi
+          mkdir -p android/keystore
+          printf '%s' "$KEYSTORE_B64" | base64 -d > android/keystore/ourplay-debug.jks
+          keytool -list -v -keystore android/keystore/ourplay-debug.jks -storepass android | grep -E 'Alias name|SHA256:'
+      # 版本号单源：versionName/versionCode 由这里产出，后面的 gradle、文件名断言、
+      # 首页 BuildConfig 全部读它。调试构建 versionName=0.1.0-round<N>（每次 +1），
+      # tag 发布沿用 tag 名。
+      - name: Compute version (single source)
+        id: version
+        run: |
+          set -e
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            NAME="${GITHUB_REF_NAME#v}"
+          else
+            NAME="0.1.0-round${GITHUB_RUN_NUMBER}"
+          fi
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "versionName=${NAME} versionCode=${GITHUB_RUN_NUMBER}"
+      - name: Build libourplay.so (arm64 + x86_64)
+        env:
+          V: ${{ steps.version.outputs.name }}
+        run: |
+          set -e
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/x86_64
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
+            -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
+            -o android/app/src/main/jniLibs/x86_64/libourplay.so .
+          for f in android/app/src/main/jniLibs/*/*.so; do sha256sum "$f"; done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Unit tests (version compare)
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon
+      - name: Assemble debug APK
+        working-directory: android
+        env:
+          V_NAME: ${{ steps.version.outputs.name }}
+          V_CODE: ${{ steps.version.outputs.code }}
+          # 检查更新的版本源（公开可达的 latest.json）；仓库变量未配置时为空 = 关闭该功能
+          UPDATE_FEED_URL: ${{ vars.UPDATE_FEED_URL }}
+        run: ./gradlew assembleDebug --no-daemon -PversionName="${V_NAME}" -PversionCode="${V_CODE}" -PupdateFeedUrl="${UPDATE_FEED_URL}"
+      - name: List APK
+        working-directory: android
+        run: ls -la app/build/outputs/apk/debug/
+      - name: Verify signing + version three-way consistency
+        working-directory: android
+        env:
+          EXPECT_NAME: ${{ steps.version.outputs.name }}
+          EXPECT_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -e
+          APK=$(ls app/build/outputs/apk/debug/ourplay-*-debug.apk)
+          echo "apk file             : $APK"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK"
+          GOT=$("$BT/apksigner" verify --print-certs "$APK" \
+            | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 \
+            | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          EXPECTED=$(keytool -list -v -keystore keystore/ourplay-debug.jks -storepass android \
+            | sed -n 's/.*SHA256: //p' | head -1 \
+            | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          echo "apk cert SHA-256     : $GOT"
+          echo "keystore cert SHA-256: $EXPECTED"
+          [ -n "$GOT" ] && [ "$GOT" = "$EXPECTED" ] || { echo "FATAL: APK 签名与 Secret 注入的 keystore 不一致"; exit 1; }
+
+          VN=$("$BT/aapt" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          VC=$("$BT/aapt" dump badging "$APK" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")
+          echo "apk versionName      : $VN (expect $EXPECT_NAME)"
+          echo "apk versionCode      : $VC (expect $EXPECT_CODE)"
+          case "$APK" in
+            *"ourplay-${EXPECT_NAME}-debug.apk") echo "OK: 文件名含 versionName" ;;
+            *) echo "FATAL: APK 文件名与 versionName 不同源（$APK）"; exit 1 ;;
+          esac
+          [ "$VN" = "$EXPECT_NAME" ] || { echo "FATAL: aapt versionName '$VN' != '$EXPECT_NAME'"; exit 1; }
+          [ "$VC" = "$EXPECT_CODE" ] || { echo "FATAL: aapt versionCode '$VC' != '$EXPECT_CODE'"; exit 1; }
+          BC=$(find app/build/generated -name BuildConfig.java -path '*debug*' | head -1)
+          grep -q "VERSION_NAME = \"${EXPECT_NAME}\"" "$BC" \
+            || { echo "FATAL: 首页 BuildConfig.VERSION_NAME 与单源不一致：$(grep VERSION_NAME "$BC")"; exit 1; }
+          echo "OK: 文件名 / versionName / 首页 BuildConfig 三处同源"
+      - name: SHA256 APK
+        working-directory: android
+        run: sha256sum app/build/outputs/apk/debug/ourplay-*-debug.apk
+      # GitHub Actions artifact 账户配额已满：改用滚动预览 release 分发 APK
+      #（release assets 不占 artifact 配额）。push main 时覆盖 ci-latest，真机测试从这里下载。
+      # 同时发布 ourplay-version.json：App 的检查更新版本源（仓库公开后匿名可读；
+      # 仓库变量 UPDATE_FEED_URL 指向它的下载地址）。
+      - name: Publish rolling preview APK (ci-latest)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -e
+          mkdir -p apk
+          cp android/app/build/outputs/apk/debug/ourplay-*-debug.apk apk/
+          sha256sum apk/ourplay-*-debug.apk | tee apk/ourplay-apk.sha256
+          printf '{"version":"%s","url":"%s"}\n' "$V_NAME" \
+            "https://github.com/${{ github.repository }}/releases/tag/ci-latest" > apk/ourplay-version.json
+          cat apk/ourplay-version.json
+          if gh release view ci-latest >/dev/null 2>&1; then
+            # 滚动预览只保留最新 APK：历史 APK 若不清，会按每次 +22MB 无限堆积
+            gh release view ci-latest --json assets --jq '.assets[].name' \
+              | grep -E '^ourplay-.*-debug\.apk$' | grep -v "ourplay-${V_NAME}-debug.apk" \
+              | while read -r old; do gh release delete-asset ci-latest "$old" -y; done
+            gh release upload ci-latest apk/ourplay-*-debug.apk apk/ourplay-apk.sha256 apk/ourplay-version.json --clobber
+          else
+            gh release create ci-latest --prerelease --title "CI 滚动预览构建（非发版）" \
+              --notes "每次 main 推送自动覆盖为最新调试 APK；正式发布见 v* tag。" \
+              apk/ourplay-*-debug.apk apk/ourplay-apk.sha256 apk/ourplay-version.json
+          fi
+
+      # AVD 硬门与构建同 job（不靠 artifact 传 APK）：装机 → 授权 → tun0/native/SOCKS5
+      # → 经 SOCKS5 真实出口 IP ≠ 直连 → 停止释放。
+      - name: Gate logic self-test
+        working-directory: android
+        run: bash test-avd-verify.sh
+      # 同 job 内 gradle 缓存占掉一半磁盘，AVD userdata 需 ~7.4GB（run 46331231398:
+      # available 7369.86MB < need 7372.80MB）。删掉用不到的 SDK/工具链腾空间。
+      - name: Free disk space for AVD
+        run: |
+          set -e
+          df -h /
+          sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/local/lib/android/sdk/cmake \
+            /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          rm -rf ~/.gradle/caches/modules-2/files-2.1 || true
+          df -h /
+      - name: Enable KVM
+        run: |
+          set -e
+          grep -qE '(vmx|svm)' /proc/cpuinfo
+          sudo chown $USER /dev/kvm
+      - name: Run AVD hard gate
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 2048M
+          disk-size: 2048M
+          emulator-boot-timeout: 900
+          force-avd-creation: false
+          emulator-options: -no-window -no-boot-anim -noaudio -no-snapshot -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: android
+          script: |
+            set -e
+            chmod +x avd-verify.sh port-only-verify.sh
+            bash avd-verify.sh
+            # CMP-499 仅端口模式 + AlarmManager 保活硬门（0.0.0.0:1080 监听 / 闹钟挂起与取消 /
+            # force-stop 后 ACTION_CHECK 兜底拉起 / 重启自启 / 切回 VPN 释放）
+            bash port-only-verify.sh
+
+  release:
+    needs: [build, android, windows-smoke]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Decode debug keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.OURPLAY_DEBUG_KEYSTORE_B64 }}
+        run: |
+          set -e
+          mkdir -p android/keystore
+          printf '%s' "$KEYSTORE_B64" | base64 -d > android/keystore/ourplay-debug.jks
+      # release 自建产物（不经 artifact）：库存在 tag 时重新构建，产物直接进 release assets。
+      - name: Cross-build all targets
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          VERSION="${GITHUB_REF_NAME#v}"
+          build() {
+            local goos=$1 goarch=$2 out=$3
+            CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch \
+              go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o "dist/$out" .
+            sha256sum "dist/$out" | tee "dist/$out.sha256"
+            file "dist/$out"
+          }
+          build linux   amd64 ourplay-cli-linux-amd64
+          build linux   arm64 ourplay-cli-linux-arm64
+          build windows amd64 ourplay-cli-windows-amd64.exe
+          build windows arm64 ourplay-cli-windows-arm64.exe
+          build darwin  amd64 ourplay-cli-darwin-amd64
+          build darwin  arm64 ourplay-cli-darwin-arm64
+      - name: Build libourplay.so (arm64 + x86_64)
+        run: |
+          set -e
+          V="${GITHUB_REF_NAME#v}"
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
+            -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
+            -o android/app/src/main/jniLibs/x86_64/libourplay.so .
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Assemble APK (tag version)
+        working-directory: android
+        env:
+          UPDATE_FEED_URL: ${{ vars.UPDATE_FEED_URL }}
+        run: |
+          set -e
+          ./gradlew assembleDebug --no-daemon \
+            -PversionName="${GITHUB_REF_NAME#v}" -PversionCode="${GITHUB_RUN_NUMBER}" \
+            -PupdateFeedUrl="${UPDATE_FEED_URL}"
+      - name: SHA256 APK
+        run: |
+          set -e
+          mkdir -p apk
+          cp android/app/build/outputs/apk/debug/ourplay-*-debug.apk apk/
+          sha256sum apk/ourplay-*-debug.apk | tee apk/ourplay-apk.sha256
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG="${{ github.ref_name }}"
+          VER="${TAG#v}"
+          # Release notes 与 CHANGELOG 同源（D9）：取本版本段落，缺失时退化为通用说明
+          awk -v ver="$VER" '
+            $0 ~ "^## \\[" ver "\\]" {on=1; next}
+            on && /^## \[/ {exit}
+            on {print}
+          ' CHANGELOG.md | sed '/./,$!d' > /tmp/changelog_section.txt || true
+          {
+            echo "ourplay-cli $TAG"
+            echo ""
+            echo "- 纯 Go stdlib，零第三方依赖，CGO_ENABLED=0 静态构建"
+            echo "- 6 平台：linux/windows/darwin × amd64/arm64（sha256 随附）"
+            echo "- Android 薄壳 APK（Kotlin + VpnService + libhev-socks5-tunnel + libourplay.so）"
+            echo "- Windows: 双击 start-socks5.bat（输入账号密码）即开 0.0.0.0:1080 端口，不改系统代理；"
+            echo "  需要系统全局代理再运行 windows/set-proxy.ps1（-Off 还原）"
+            echo "- 开放监听（0.0.0.0/网卡 IP）强制 -auth user:pass，无认证拒绝启动"
+            echo "- 已知限制：仅 TCP（服务端 routeMode=tcp_only），UDP 不通"
+          } > /tmp/release_notes.txt
+          if [ -s /tmp/changelog_section.txt ]; then
+            { echo ""; echo "---"; echo ""; cat /tmp/changelog_section.txt; } >> /tmp/release_notes.txt
+          fi
+          cat /tmp/release_notes.txt
+          gh release create "$TAG" \
+            --title "ourplay-cli $TAG" \
+            --notes-file /tmp/release_notes.txt \
+            dist/* \
+            windows/set-proxy.ps1 \
+            windows/start-socks5.bat \
+            apk/ourplay-*-debug.apk \
+            apk/ourplay-apk.sha256

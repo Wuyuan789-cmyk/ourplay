@@ -1,0 +1,90 @@
+package com.callacat.ourplay.ui.theme
+
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+
+/**
+ * 全局动画令牌：全应用共用一套时长与曲线（参考 FlClash 的 commonDuration），
+ * 避免各页面各拼各的动画节奏。时长遵循 Material 惯例：进入略长于退出。
+ * 所有助手在「减少动效」（[LocalReduceMotion]）开启时自动降级：
+ * 持续动画停止、大位移变短淡入。
+ */
+object Motion {
+    /** 标准进入时长（ms）。 */
+    const val ENTER = 300
+
+    /** 标准退出时长（ms）。 */
+    const val EXIT = 200
+
+    /** 微交互（按压反馈、小状态切换）。 */
+    const val MICRO = 150
+
+    /** Material 标准曲线：快起慢收。 */
+    val EASE: Easing = FastOutSlowInEasing
+
+    /** 退出曲线：快起略快收。 */
+    val EASE_EXIT: Easing = FastOutLinearInEasing
+
+    /** 按压/状态 spring：无回弹、紧凑利落。 */
+    val PRESS_SPRING = spring<Float>(dampingRatio = 1f, stiffness = 1000f)
+
+    /** 小元素弹出 spring：极轻微回弹，用于图标切换等。 */
+    val POP_SPRING = spring<Float>(dampingRatio = 0.68f, stiffness = 620f)
+
+    /** 呼吸曲线：贝塞尔缓入缓出逼近正弦，用于呼吸光晕等持续动画。 */
+    val BREATHE_EASE: Easing = CubicBezierEasing(0.45f, 0.05f, 0.55f, 0.95f)
+}
+
+/**
+ * 页面切换过渡：fade-through（Material 对底栏切页的推荐模式）——
+ * 新页淡入、旧页淡出，两层叠加。开启「减少动效」时缩短为短暂淡入淡出。
+ */
+@Composable
+fun pageTransition(): ContentTransform {
+    val reduce = AppReduceMotion
+    return if (reduce) {
+        fadeIn(tween(120)) togetherWith fadeOut(tween(90))
+    } else {
+        fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) togetherWith
+            fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT))
+    }
+}
+
+/**
+ * 按压反馈：返回 (interactionSource, modifier)。
+ * interactionSource 传给 clickable，modifier 套在元素外层：
+ * 按下时整体轻微缩小、松手 spring 回弹，让点击有「捏实」的手感。
+ * 开启「减少动效」时只保留水波纹、不缩放。
+ */
+@Composable
+fun rememberPressScale(targetScale: Float = 0.97f): Pair<MutableInteractionSource, Modifier> {
+    val reduce = AppReduceMotion
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduce) targetScale else 1f,
+        animationSpec = Motion.PRESS_SPRING,
+        label = "press-scale",
+    )
+    val modifier = if (reduce) Modifier else Modifier.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+    return source to modifier
+}

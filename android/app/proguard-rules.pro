@@ -1,0 +1,21 @@
+# ---- OurPlay 正式版 R8 规则 ----
+# Manifest 里声明的组件（MainActivity / NodesActivity / PerAppProxyActivity / OurplayVpnService）
+# 由 AGP 自动 keep，这里只固定住 native/JNI 与反射相关的面。
+
+# hev (libhev-socks5-tunnel) 的 JNI 回调面：native 方法按名字绑定，混淆后会 UnsatisfiedLinkError
+-keep class hev.htproxy.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+
+# VpnService 子类与运行时入口（启动方式有字符串/Intent 分发）
+-keep class com.callacat.ourplay.OurplayVpnService { *; }
+-keep class com.callacat.ourplay.OurplayRuntime { *; }
+-keep class com.callacat.ourplay.OurplayApp { *; }
+
+# 数据类用于状态比较/序列化语义，保留字段名便于排查（体积可忽略）
+-keepclassmembers class com.callacat.ourplay.Region { *; }
+
+# 协程/Compose 由各自的 consumer rules 处理；这里只压掉无关键告警
+-dontwarn org.jetbrains.annotations.**
+-dontwarn kotlinx.coroutines.**

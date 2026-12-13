@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OurPlay 加速</string>
+    <string name="vpn_notification_channel">ourplay_vpn</string>
+    <string name="vpn_notification_title">OurPlay 加速运行中</string>
+    <string name="vpn_notification_text">全流量经 OurPlay 隧道转发</string>
+
+    <string name="status_idle">未连接</string>
+    <string name="status_connecting">正在连接…</string>
+    <string name="status_reconnecting">重连中（自动恢复）</string>
+    <string name="status_connected">已连接</string>
+    <string name="status_error">连接失败</string>
+    <string name="status_conflict">VPN 冲突：其他 VPN 占用中，请关闭后重试</string>
+    <string name="status_revoked">VPN 已被系统断开</string>
+    <string name="status_auth_denied">VpnService 授权被拒</string>
+    <string name="btn_connect">连接</string>
+    <string name="btn_connecting">连接中</string>
+    <string name="btn_disconnect">断开</string>
+    <string name="session_connected">已连接 · %1$s</string>
+    <string name="appearance_title">外观</string>
+    <string name="appearance_system">跟随系统</string>
+    <string name="appearance_day">白天</string>
+    <string name="appearance_night">夜间</string>
+    <string name="latency_ms">%1$d ms</string>
+    <string name="latency_na">—</string>
+    <string name="latency_probing">测速中</string>
+    <string name="nodes_probing">正在实测节点延迟…</string>
+    <string name="nodes_hint">实测可用 %1$d / %2$d · 延迟越低越好</string>
+    <string name="nodes_empty">该地区暂无节点</string>
+    <string name="nodes_load_failed">加载节点失败：%1$s</string>
+    <string name="nodes_auto">自动选择（默认）</string>
+    <string name="nodes_auto_desc">按实测延迟自动选最优节点</string>
+    <string name="nodes_fallback_badge">不可用（已回退自动）</string>
+    <string name="nodes_unknown_isp">未知线路</string>
+    <string name="node_fallback">节点 %1$s 不可用，已回退自动选择</string>
+    <string name="mode_title">连接模式</string>
+    <string name="mode_vpn_label">VPN 模式（全流量）</string>
+    <string name="mode_port_label">仅端口模式 · %1$d</string>
+    <string name="port_title">仅端口模式端口</string>
+    <string name="port_invalid">端口需在 1–65535 之间</string>
+    <string name="session_port_listening">仅端口模式 · 监听 %1$d</string>
+    <string name="status_connected_port">已连接（仅端口）</string>
+    <string name="port_addr_local">可连地址 127.0.0.1:%1$d（同机）</string>
+    <string name="port_addr_lan">%1$s:%2$d（同网）</string>
+    <string name="port_no_lan_ip">未检测到局域网 IP（同网暂不可连）</string>
+    <string name="port_auth_line">SOCKS5 认证 %1$s</string>
+    <string name="port_notification_title">OurPlay 仅端口模式运行中</string>
+    <string name="port_notification_text">SOCKS5 监听 0.0.0.0:%1$d（需认证）</string>
+
+    <!-- 页面导航（参考 FlClash 的底栏分区结构） -->
+    <string name="nav_connect">连接</string>
+    <string name="nav_settings">设置</string>
+    <string name="group_network">网络</string>
+    <string name="group_appearance">外观</string>
+    <string name="group_about">关于</string>
+    <string name="nav_nodes">节点</string>
+    <string name="state_connected_no_data">已连接 · 数据面异常</string>
+</resources>

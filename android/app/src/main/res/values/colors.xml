@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FlClash 配色（搬运自 chen08209/FlClash，主色 0xFF007AFF）。
+         与 ui/theme/Theme.kt 的 FlClashDay 数值保持一致 -->
+    <color name="bg_root">#F7F9FF</color>
+    <color name="text_primary">#1A1C1E</color>
+    <color name="brand_start">#007AFF</color>
+</resources>

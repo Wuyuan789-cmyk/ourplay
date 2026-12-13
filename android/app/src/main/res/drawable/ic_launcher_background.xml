@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 穆夏风格 App 图标：由 tools/mucha/gen_app_icon.py 生成，改参数请改脚本并重跑 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108.0dp"
+    android:height="108.0dp"
+    android:viewportWidth="108.0"
+    android:viewportHeight="108.0">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="46"
+                android:gradientRadius="78"
+                android:startColor="#F7F9FF"
+                android:endColor="#D6E3FF" />
+        </aapt:attr>
+    </path>
+    <path
+        android:name="halo"
+        android:fillColor="#00000000"
+        android:strokeColor="#9FCAFF"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeAlpha="0.55"
+        android:pathData="M16.5,54a37.5,37.5 0 1,0 75,0a37.5,37.5 0 1,0 -75,0" />
+</vector>

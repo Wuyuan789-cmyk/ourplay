@@ -1,0 +1,263 @@
+package main
+
+// SOCKS5 UDP ASSOCIATE + Shadowsocks 2017 AEAD UDP relay。
+//
+// 为什么需要：hev 只把 TCP 送进 SOCKS5，UDP（DNS/QUIC/语音/游戏）全被丢弃。
+// 这里在内核侧补上 UDP：
+//   App --UDP--> hev(tun) --UDP ASSOCIATE--> 本文件 --SS UDP--> 节点 --UDP--> 目标
+//
+// SS 2017 UDP 包格式：[salt 32B][AEAD( payload )]，nonce 全 0；
+// payload = [ATYP][ADDR][PORT][DATA]；回包 payload 只有 DATA（无地址头）。
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"strconv"
+	"time"
+)
+
+// ssUDPEncrypt 加密一个 SS UDP 包（每次新 salt）。
+func ssUDPEncrypt(key, plain []byte) ([]byte, error) {
+	salt := make([]byte, 32)
+	if _, err := rand.Read(salt); err != nil {
+		return nil, err
+	}
+	sub := hkdfSHA1(key, salt, []byte("ss-subkey"), 32)
+	block, err := aes.NewCipher(sub)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, aead.NonceSize()) // UDP 固定全 0
+	out := make([]byte, 0, 32+len(plain)+aead.Overhead())
+	out = append(out, salt...)
+	return aead.Seal(out, nonce, plain, nil), nil
+}
+
+// ssUDPDecrypt 解密一个 SS UDP 回包。
+func ssUDPDecrypt(key, pkt []byte) ([]byte, error) {
+	if len(pkt) < 32+16 {
+		return nil, errors.New("UDP 包太短")
+	}
+	salt := pkt[:32]
+	sub := hkdfSHA1(key, salt, []byte("ss-subkey"), 32)
+	block, err := aes.NewCipher(sub)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, aead.NonceSize())
+	return aead.Open(nil, nonce, pkt[32:], nil)
+}
+
+// encodeAddr 把 host:port 编成 SOCKS5 地址头（ATYP + ADDR + PORT）。
+func encodeAddr(target string) ([]byte, error) {
+	host, portStr, err := net.SplitHostPort(target)
+	if err != nil {
+		return nil, err
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port <= 0 || port > 65535 {
+		return nil, fmt.Errorf("端口非法 %q", portStr)
+	}
+	var b []byte
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil {
+			b = append([]byte{1}, v4...)
+		} else {
+			b = append([]byte{4}, ip.To16()...)
+		}
+	} else {
+		if len(host) > 255 {
+			return nil, errors.New("域名过长")
+		}
+		b = append([]byte{3, byte(len(host))}, []byte(host)...)
+	}
+	return append(b, byte(port>>8), byte(port)), nil
+}
+
+// parseAddrPrefix 从 SOCKS5 地址头里解出 host:port，返回剩余数据与消耗长度。
+func parseAddrPrefix(b []byte) (target string, rest []byte, n int, err error) {
+	if len(b) < 1 {
+		return "", nil, 0, io.ErrUnexpectedEOF
+	}
+	atyp := b[0]
+	idx := 1
+	var host string
+	switch atyp {
+	case 1:
+		if len(b) < idx+4+2 {
+			return "", nil, 0, io.ErrUnexpectedEOF
+		}
+		host = net.IP(b[idx : idx+4]).String()
+		idx += 4
+	case 4:
+		if len(b) < idx+16+2 {
+			return "", nil, 0, io.ErrUnexpectedEOF
+		}
+		host = net.IP(b[idx : idx+16]).String()
+		idx += 16
+	case 3:
+		if len(b) < idx+1 {
+			return "", nil, 0, io.ErrUnexpectedEOF
+		}
+		l := int(b[idx])
+		idx++
+		if len(b) < idx+l+2 {
+			return "", nil, 0, io.ErrUnexpectedEOF
+		}
+		host = string(b[idx : idx+l])
+		idx += l
+	default:
+		return "", nil, 0, fmt.Errorf("未知 ATYP %d", atyp)
+	}
+	port := int(binary.BigEndian.Uint16(b[idx : idx+2]))
+	idx += 2
+	return net.JoinHostPort(host, strconv.Itoa(port)), b[idx:], idx, nil
+}
+
+// serveUDPAssociate 处理 SOCKS5 cmd=3：开一个本地 UDP 口接客户端数据报，
+// TCP 控制连接活着期间一直转发；控制连接断开即回收。
+func (s *socksServer) serveUDPAssociate(ctl net.Conn) {
+	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		ctl.Write([]byte{5, 0x01, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	defer pc.Close()
+
+	// 回复实际绑定的 UDP 地址，客户端据此发数据报
+	la := pc.LocalAddr().(*net.UDPAddr)
+	rep := []byte{5, 0, 0, 1}
+	rep = append(rep, la.IP.To4()...)
+	rep = append(rep, byte(la.Port>>8), byte(la.Port))
+	if _, err := ctl.Write(rep); err != nil {
+		return
+	}
+	if s.logger {
+		log.Printf("[socks5] UDP ASSOCIATE %s -> %s", ctl.RemoteAddr(), la.String())
+	}
+
+	done := make(chan struct{})
+	go func() {
+		io.Copy(io.Discard, ctl)
+		close(done)
+	}()
+
+	// 每个会话最多打 3 条数据报日志，避免刷屏
+	logged := 0
+	buf := make([]byte, 64*1024)
+	for {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		_ = pc.SetReadDeadline(time.Now().Add(time.Second))
+		n, cli, err := pc.ReadFromUDP(buf)
+		if err != nil {
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				continue
+			}
+			return
+		}
+		pkt := make([]byte, n)
+		copy(pkt, buf[:n])
+		verbose := logged < 3
+		if verbose {
+			logged++
+		}
+		go s.relayUDPDatagram(pc, cli, pkt, verbose)
+	}
+}
+
+// relayUDPDatagram 把一个客户端数据报经节点转发到目标，再把回包送回去。
+func (s *socksServer) relayUDPDatagram(pc *net.UDPConn, cli *net.UDPAddr, pkt []byte, verbose bool) {
+	if s.pool == nil {
+		return
+	}
+	// SOCKS5 UDP 请求头：RSV(2) FRAG(1) ATYP...
+	if len(pkt) < 4 || pkt[0] != 0 || pkt[1] != 0 {
+		return
+	}
+	if pkt[2] != 0 { // 不支持分片：直接丢弃
+		return
+	}
+	target, data, _, err := parseAddrPrefix(pkt[3:])
+	if err != nil {
+		return
+	}
+	n, _ := s.pool.snapshot()
+	if n.Password == "" {
+		return
+	}
+	key := evpBytesToKey([]byte(n.Password), 32)
+
+	plain, err := encodeAddr(target)
+	if err != nil {
+		return
+	}
+	plain = append(plain, data...)
+	enc, err := ssUDPEncrypt(key, plain)
+	if err != nil {
+		return
+	}
+	// 本协议的 UDP 也需要 preamble 鉴权：拼在前面再发（实验性，见 udpPreamble 注释）
+	if pre := s.pool.udpPreamble(target); len(pre) > 0 {
+		enc = append(append([]byte{}, pre...), enc...)
+	}
+
+	raddr, err := net.ResolveUDPAddr("udp", n.addr())
+	if err != nil {
+		return
+	}
+	conn, err := net.DialUDP("udp", nil, raddr)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := conn.Write(enc); err != nil {
+		log.Printf("[socks5] UDP %s 发送失败: %v", target, err)
+		return
+	}
+	if verbose {
+		log.Printf("[socks5] UDP %s 发包 %dB", target, len(data))
+	}
+	rbuf := make([]byte, 64*1024)
+	rn, err := conn.Read(rbuf)
+	if err != nil || rn <= 0 {
+		log.Printf("[socks5] UDP %s 无回包: %v", target, err)
+		return
+	}
+	dec, err := ssUDPDecrypt(key, rbuf[:rn])
+	if err != nil {
+		log.Printf("[socks5] UDP %s 回包解密失败: %v", target, err)
+		return
+	}
+	if verbose {
+		log.Printf("[socks5] UDP %s 收包 %dB", target, len(dec))
+	}
+	// 回给客户端：SOCKS5 UDP 头（目标地址 + 数据）
+	hdr, err := encodeAddr(target)
+	if err != nil {
+		return
+	}
+	resp := append([]byte{0, 0, 0}, hdr...)
+	resp = append(resp, dec...)
+	_, _ = pc.WriteToUDP(resp, cli)
+}

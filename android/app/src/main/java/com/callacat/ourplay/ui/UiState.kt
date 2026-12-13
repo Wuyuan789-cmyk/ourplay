@@ -1,0 +1,152 @@
+package com.callacat.ourplay.ui
+
+import androidx.compose.ui.graphics.Color
+
+/** 地区宫格的展示数据（延迟文本与颜色已算好，屏幕层不做业务判断）。 */
+data class RegionUi(
+    val code: String,
+    val flag: String,
+    val name: String,
+    /** 已算好的延迟文本：「42 ms」/「测速中…」/「—」。 */
+    val latency: String,
+    val latencyColor: Color,
+    val selected: Boolean,
+    /** 数值延迟（null = 未测出/不可用），用于按延迟排序。 */
+    val latencyMs: Long? = null,
+    /** 该区正在自动测速（宫格显示测速中）。 */
+    val probing: Boolean = false,
+)
+
+/** 大圆按钮三态。 */
+enum class ButtonMode { Idle, Connecting, Connected }
+
+/** 连接页状态。 */
+data class ConnectUiState(
+    val statusText: String,
+    val statusDotColor: Color,
+    val statusTextColor: Color,
+    val buttonMode: ButtonMode = ButtonMode.Idle,
+    val buttonLabel: String,
+    /** true = 仅端口模式已连（显示可连地址与认证账号）。 */
+    val portInfo: String? = null,
+    val regions: List<RegionUi> = emptyList(),
+    /** 会话行；空闲时为空串（不再显示「选择地区后点击连接」这类冗余提示）。 */
+    val sessionText: String,
+    /** 主界面节点行：自动测速选出的最优节点 / 用户固定的节点。 */
+    val nodeText: String = "",
+    /** 节点行副标题：自动测速说明或“手动固定”。 */
+    val nodeDetail: String = "",
+    /** 下拉刷新/自动测速进行中（驱动下拉指示器转圈）。 */
+    val refreshing: Boolean = false,
+    /** 当前地区最近几次实测延迟（画质量曲线）。 */
+    val latencyHistory: List<Long> = emptyList(),
+    /** 当前使用节点的最近一次实测延迟（连接后显示在地区旁边）。 */
+    val nodeLatency: Long? = null,
+    /** 当前使用节点的延迟抖动（标准差 ms）。 */
+    val nodeJitter: Long? = null,
+    /** 数据面探测结果（true 通 / false 不通 / null 未知）——用于区分「内核 ready」与「真的能上网」。 */
+    val dataPlaneOk: Boolean? = null,
+    /** 连接页内联节点列表（当前地区的可用节点）。 */
+    val inlineNodes: List<NodeItemUi> = emptyList(),
+    /** 该地区是否正在测速（决定内联列表显示「测速中」还是「暂无」）。 */
+    val inlineProbing: Boolean = false,
+    val duration: String = "00:00:00",
+    /** 连接失败/未就绪时的诊断行（内核最后一行日志），正常状态为 null。 */
+    val diagnostic: String? = null,
+)
+
+/** 设置页「权限」分组的一条：名称 / 用途 / 当前是否已授权。 */
+data class PermissionUi(
+    val key: String,
+    val title: String,
+    /** 用途说明（很短，跟在状态后面一行显示）。 */
+    val detail: String,
+    val granted: Boolean,
+)
+
+/** 设置页状态。 */
+data class SettingsUiState(
+    val perAppText: String,
+    val appearanceText: String,
+    val modeText: String,
+    /** 当前节点：自动选择 / 用户固定的 ip:port。 */
+    val nodeText: String = "自动选择",
+    /** 当前界面风格名（穆夏装饰 / 默认 Material）。 */
+    val styleText: String = "穆夏装饰",
+    /** 减少动效（无障碍/省电）：关闭呼吸、旋转等持续动画。 */
+    val reduceMotion: Boolean = false,
+    /** UDP 自检结果文案（空 = 还没测过）。 */
+    val udpTestText: String = "未测试",
+    /** 当前分流模式名（全局代理 / 规则分流 / 全部直连）。 */
+    val routeText: String = "全局代理",
+    /** 当前分流模式的 key（global / rule / direct），供 SegmentedButton 使用。 */
+    val routeKey: String = "global",
+    /** 权限检测：每项带上当前授权状态，进入设置页/回前台时刷新。 */
+    val permissions: List<PermissionUi> = emptyList(),
+)
+
+/** 节点列表的一行（自动项 / 具体节点）。 */
+data class NodeItemUi(
+    val isp: String,
+    val addr: String,
+    /** null = 自动行或没有延迟数据。 */
+    val latency: Long?,
+    val selected: Boolean,
+    val unavailable: Boolean = false,
+    /** 固定节点失效回退的红色徽标文案。 */
+    val badge: String? = null,
+    /** 延迟抖动（标准差 ms）；null = 样本不足。 */
+    val jitter: Long? = null,
+    /** 探活累计失效次数。 */
+    val fails: Int = 0,
+    /** 最近延迟采样（画迷你曲线）。 */
+    val history: List<Long> = emptyList(),
+    /** false = 本轮未测速（可点选，只是没有延迟数据）。 */
+    val probed: Boolean = true,
+    val isAuto: Boolean = false,
+)
+
+/** 分应用代理页的一条应用（图标在后台解码好再传进来）。 */
+data class AppItemUi(
+    val pkg: String,
+    val label: String,
+    val selected: Boolean,
+    val icon: androidx.compose.ui.graphics.ImageBitmap?,
+    /** 系统应用（用于分组）。 */
+    val system: Boolean = false,
+)
+
+/** 主界面动作集合：Compose 只负责喊，逻辑仍在 MainActivity。 */
+class AppActions(
+    val onConnectClick: () -> Unit,
+    val onRegionSelect: (String) -> Unit,
+    val onPerAppClick: () -> Unit,
+    val onAppearanceClick: () -> Unit,
+    val onModeClick: () -> Unit,
+    /** 切换界面风格。 */
+    val onStyleClick: () -> Unit,
+    /** 切换「减少动效」。 */
+    val onReduceMotionToggle: () -> Unit,
+    /** 运行 UDP 端到端自检。 */
+    val onUdpTest: () -> Unit,
+    /** 切换分流模式（传 RouteMode.key）。 */
+    val onRouteSet: (String) -> Unit,
+    /** 节点页动作：添加 / 选中 / 删除 / 收藏 / 测速。 */
+    val onCustomAdd: (com.callacat.ourplay.CustomNode) -> Unit,
+    val onCustomSelect: (com.callacat.ourplay.CustomNode?) -> Unit,
+    val onCustomDelete: (com.callacat.ourplay.CustomNode) -> Unit,
+    val onCustomFav: (com.callacat.ourplay.CustomNode) -> Unit,
+    val onCustomTest: (com.callacat.ourplay.CustomNode) -> Unit,
+    val onCustomTestAll: () -> Unit,
+    val onCustomImportSubscription: (String, String) -> Unit,
+    /** 刷新「推荐节点」面板。 */
+    val onRefreshRecommend: () -> Unit,
+    /** 试用/保存某个推荐节点（保存=加入自定义节点；试用=保存并选中）。 */
+    val onUseRecommend: (com.callacat.ourplay.RecommendedNode, Boolean) -> Unit,
+    /** 主界面：重新测速并自动选最优节点。 */
+    val onNodeRescan: () -> Unit,
+    /** 主界面：内联选择节点（空串=自动）。 */
+    val onInlineNodePick: (String) -> Unit,
+    /** 点权限行：按 key 去申请/跳系统设置。 */
+    val onPermissionClick: (String) -> Unit,
+)

@@ -1,0 +1,247 @@
+package com.callacat.ourplay
+
+import java.util.Base64
+
+/**
+ * 订阅内容解析（纯 JVM，无 Android 依赖 → 可被单元测试覆盖）。
+ *
+ * 支持三种常见形态：
+ * 1) base64 编码的链接列表（一元机场最常见）
+ * 2) 明文链接列表（每行 ss://…）
+ * 3) Clash YAML 的 proxies 段（块式 或 行内 {…}）
+ *
+ * 只产出 Shadowsocks 节点（本内核只实现 SS），其它协议计入 skipped。
+ */
+object SubscriptionParser {
+
+    data class Parsed(
+        val nodes: List<CustomNode>,
+        val skipped: Int,
+        /** 跳过节点按协议分组统计（如 vmess=3, trojan=1），用于生成准确提示。 */
+        val skippedProtocols: Map<String, Int> = emptyMap(),
+    )
+
+    /** 解析订阅正文；返回 null 表示无法识别格式。 */
+    fun parse(body: String, tag: String): Parsed? {
+        val text = body.trim()
+        if (text.isEmpty()) return null
+        return when {
+            Regex("""(?m)^\s*proxies\s*:""").containsMatchIn(text) -> parseClash(text, tag)
+            text.contains("://") -> parseUriList(text, tag)
+            else -> decodeBase64(text)
+                ?.takeIf { it.contains("://") }
+                ?.let { parseUriList(it, tag) }
+        }
+    }
+
+    /**
+     * 推荐源用的宽松解析：任何格式都尽量挖出 ss:// 节点（这些源常混着 vmess）。
+     */
+    fun parseLenient(body: String): List<CustomNode> {
+        val text = body.trim()
+        if (text.isEmpty()) return emptyList()
+        val candidates = mutableListOf<String>()
+        candidates += text
+        decodeBase64(text)?.let { candidates += it }
+        val out = mutableListOf<CustomNode>()
+        candidates.forEach { c ->
+            // 明文列表
+            c.lineSequence().map { it.trim() }.filter {
+                it.startsWith("ss://") || it.startsWith("trojan://")
+            }.forEach { line ->
+                val n = if (line.startsWith("trojan://")) parseTrojanUri(line) else parseSsUri(line)
+                n?.let { out += it }
+            }
+            // Clash YAML
+            if (Regex("""(?m)^\s*proxies\s*:""").containsMatchIn(c)) {
+                parseClash(c, "").nodes.let { out += it }
+            }
+        }
+        return out
+    }
+
+    /** trojan://password@host:port?sni=…&allowInsecure=1#name */
+    fun parseTrojanUri(uri: String): CustomNode? = runCatching {
+        var body = uri.removePrefix("trojan://").trim()
+        val name = body.substringAfter('#', "").let { decodePercent(it).ifBlank { "trojan 节点" } }
+        body = body.substringBefore('#')
+        val query = body.substringAfter('?', "")
+        body = body.substringBefore('?')
+        val at = body.lastIndexOf('@')
+        if (at <= 0) return null
+        val pass = java.net.URLDecoder.decode(body.substring(0, at), "UTF-8")
+        val hostPort = body.substring(at + 1)
+        val host = hostPort.substringBeforeLast(':')
+        val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
+        if (host.isBlank() || port <= 0 || pass.isBlank()) return null
+        var sni = ""
+        var insecure = false
+        query.split('&').forEach { kv ->
+            val k = kv.substringBefore('=').lowercase()
+            val v = kv.substringAfter('=', "")
+            when (k) {
+                "sni", "peer", "host" -> if (v.isNotBlank()) sni = java.net.URLDecoder.decode(v, "UTF-8")
+                "allowinsecure", "insecure", "skip-cert-verify" ->
+                    insecure = v == "1" || v.equals("true", true)
+            }
+        }
+        CustomNode(
+            name = cleanName(name), host = host, port = port, password = pass,
+            protocol = "trojan", sni = sni, insecure = insecure,
+        )
+    }.getOrNull()
+
+    /** ss:// 链接 → 节点。支持 SIP002（userinfo@host:port）与旧的 base64(method:pass@host:port)。 */
+    fun parseSsUri(uri: String): CustomNode? {
+        val body = uri.removePrefix("ss://").trim()
+        if (body.isEmpty()) return null
+        val name = body.substringAfter('#', "").let { decodePercent(it).ifBlank { "自定义节点" } }
+            .let { cleanName(it) }
+        val main = body.substringBefore('#')
+        return runCatching {
+            val decoded = if (main.contains('@')) {
+                val (userInfo, hostPort) = main.split('@', limit = 2)
+                val ui = decodeBase64(userInfo.trim().removeSuffix("/"))?.trim() ?: return null
+                "$ui@$hostPort"
+            } else {
+                decodeBase64(main)?.trim() ?: return null
+            }
+            val (cred, hostPort) = decoded.split('@', limit = 2)
+            val method = cred.substringBefore(':')
+            val pass = cred.substringAfter(':', "")
+            val host = hostPort.substringBeforeLast(':')
+            val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
+            if (host.isBlank() || port <= 0 || pass.isBlank()) return null
+            CustomNode(name = name, host = host, port = port, password = pass, method = method.ifBlank { "aes-256-gcm" })
+        }.getOrNull()
+    }
+
+    private fun parseUriList(text: String, tag: String): Parsed {
+        var skipped = 0
+        val skippedProtocols = mutableMapOf<String, Int>()
+        val out = mutableListOf<CustomNode>()
+        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+            when {
+                line.startsWith("ss://") -> {
+                    val n = parseSsUri(line)
+                    if (n == null) skipped++ else out += n.copy(name = qualify(tag, n.name))
+                }
+                line.startsWith("trojan://") -> {
+                    val n = parseTrojanUri(line)
+                    if (n == null) skipped++ else out += n.copy(name = qualify(tag, n.name))
+                }
+                line.contains("://") -> {
+                    skipped++
+                    val proto = line.substringBefore("://").lowercase()
+                    skippedProtocols[proto] = (skippedProtocols[proto] ?: 0) + 1
+                }
+            }
+        }
+        return Parsed(dedupe(out), skipped, skippedProtocols)
+    }
+
+    private fun parseClash(text: String, tag: String): Parsed {
+        val out = mutableListOf<CustomNode>()
+        var skipped = 0
+        var inProxies = false
+        var cur: MutableMap<String, String>? = null
+
+        fun flush() {
+            val m = cur ?: return
+            cur = null
+            val type = m["type"]?.lowercase().orEmpty()
+            if (type != "ss" && type != "shadowsocks") {
+                skipped++
+                return
+            }
+            val host = m["server"]?.trim('\'', '"') ?: return
+            val port = m["port"]?.trim('\'', '"')?.toIntOrNull() ?: return
+            val pass = m["password"]?.trim('\'', '"') ?: return
+            val cipher = m["cipher"]?.trim('\'', '"') ?: "aes-256-gcm"
+            val name = cleanName(m["name"]?.trim('\'', '"') ?: host)
+            out += CustomNode(qualify(tag, name), host, port, pass, cipher)
+        }
+
+        text.lineSequence().forEach { raw ->
+            val line = raw.trimEnd()
+            if (Regex("""^\s*proxies\s*:""").containsMatchIn(line)) { inProxies = true; return@forEach }
+            if (!inProxies) return@forEach
+            val t = line.trim()
+            val indent = line.length - line.trimStart().length
+            // 只有「零缩进且非列表项」才是顶层键（proxies 段结束）
+            if (indent == 0 && t.isNotEmpty() && !t.startsWith("-") && t.contains(':')) {
+                flush(); inProxies = false; return@forEach
+            }
+            if (t.startsWith("- ")) {
+                flush()
+                cur = mutableMapOf()
+                val rest = t.removePrefix("- ").trim()
+                if (rest.startsWith("{") && rest.endsWith("}")) {
+                    rest.trim('{', '}').split(',').forEach { kv ->
+                        val i = kv.indexOf(':')
+                        if (i > 0) {
+                            cur?.put(kv.substring(0, i).trim().trim('"'), kv.substring(i + 1).trim().trim('"'))
+                        }
+                    }
+                    flush()
+                } else {
+                    // 块式写法的首行常常直接带键值：`- name: "香港-A"`
+                    val i = rest.indexOf(':')
+                    if (i > 0) {
+                        val k = rest.substring(0, i).trim()
+                        if (k in setOf("name", "type", "server", "port", "cipher", "password")) {
+                            cur?.put(k, rest.substring(i + 1).trim())
+                        }
+                    }
+                }
+                return@forEach
+            }
+            val i = t.indexOf(':')
+            if (i > 0 && cur != null) {
+                val k = t.substring(0, i).trim()
+                if (k in setOf("name", "type", "server", "port", "cipher", "password", "uuid")) {
+                    cur?.put(k, t.substring(i + 1).trim())
+                }
+            }
+        }
+        flush()
+        return Parsed(dedupe(out), skipped)
+    }
+
+    private fun decodeBase64(text: String): String? {
+        val clean = text.trim().replace("\n", "").replace("\r", "").replace(" ", "")
+        if (clean.isEmpty()) return null
+        for (c in listOf(clean, clean.replace('-', '+').replace('_', '/'))) {
+            runCatching {
+                val padded = c + "=".repeat((4 - c.length % 4) % 4)
+                return String(Base64.getDecoder().decode(padded), Charsets.UTF_8)
+            }
+        }
+        return null
+    }
+
+    private fun decodePercent(s: String): String = runCatching {
+        java.net.URLDecoder.decode(s, "UTF-8")
+    }.getOrDefault(s)
+
+    /**
+     * 清洗节点名：公共订阅常把名字写成 "@lwwwv2nodes.com| ss-DE-1"，
+     * 直接显示会撑爆卡片。去前缀、压空白、截断到 18 字符。
+     */
+    fun cleanName(raw: String): String {
+        var n = raw.trim()
+        if (n.contains('|')) n = n.substringAfterLast('|').trim()
+        n = n.substringAfterLast('@').takeIf { raw.startsWith("@") && it.isNotBlank() } ?: n
+        n = n.replace(Regex("""\s+"""), " ").trim()
+        if (n.isBlank()) n = "节点"
+        return if (n.length > 18) n.substring(0, 18) + "…" else n
+    }
+
+    private fun qualify(tag: String, name: String): String =
+        if (tag.isBlank()) name else "$tag·$name"
+
+    private fun dedupe(list: List<CustomNode>): List<CustomNode> {
+        val seen = HashSet<String>()
+        return list.filter { seen.add(it.addr) }
+    }
+}
