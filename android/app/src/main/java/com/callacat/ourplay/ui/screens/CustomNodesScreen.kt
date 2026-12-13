@@ -165,7 +165,7 @@ fun CustomNodesScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .then(addPress)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(D.chipRadius))
                                 .clickable(interactionSource = addSource, indication = LocalIndication.current) {
                                     showAdd = true
                                 }
@@ -243,7 +243,7 @@ fun CustomNodesScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(start = D.cardPad, end = 6.dp),
+                                            .padding(start = D.cardPad, end = D.cardPad),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Column(
@@ -513,7 +513,7 @@ private fun RecommendPanel(
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(D.chipRadius))
                 .background(palette.stateConnecting.copy(alpha = 0.12f))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
         ) {
@@ -606,7 +606,7 @@ private fun RecommendPanel(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(D.chipRadius))
                             .background(palette.bgCard.copy(alpha = 0.7f))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -683,7 +683,7 @@ private fun PillAction(text: String, emphasized: Boolean = false, onClick: () ->
         fontWeight = FontWeight.Bold,
         modifier = Modifier
             .then(pressModifier)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(D.chipRadius))
             .background(palette.brandStart.copy(alpha = if (emphasized) 0.18f else 0.10f))
             .clickable(interactionSource = pressSource, indication = LocalIndication.current) { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),

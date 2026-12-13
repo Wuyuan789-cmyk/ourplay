@@ -267,7 +267,7 @@ private fun ModeCard(
     val palette = AppTheme
     AppCard(
         modifier = modifier
-            .height(58.dp)
+            .height(D.rowH)
             .clickable { onClick() },
         selected = selected,
         chip = true,
@@ -346,7 +346,7 @@ private fun AppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(D.rowH)
             .clip(RoundedCornerShape(D.chipRadius))
             .clickable(
                 interactionSource = rowSource,

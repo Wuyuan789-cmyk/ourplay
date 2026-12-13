@@ -357,9 +357,9 @@ private fun ConnectScreenBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(D.cardRadius))
                 .background(palette.bgCard)
-                .border(1.dp, palette.strokeCard, RoundedCornerShape(18.dp))
+                .border(1.dp, palette.strokeCard, RoundedCornerShape(D.cardRadius))
                 .padding(horizontal = D.cardPad, vertical = D.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -413,42 +413,6 @@ private fun ConnectScreenBody(
 
         // 下留白：与上方同权重（内容超高时两者为 0，正常滚动）
         Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-/**
- * 连接页分区卡片：标题 + 右侧操作 + 内容。
- * 参考 SFA/Clash 的做法——不靠「标题行 + 细线」分层，而是每块功能一张卡，
- * 卡片之间统一 12dp 间距，层级一眼能看清。
- */
-@Composable
-private fun SectionCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    actions: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    val palette = AppTheme
-    AppCard(
-        modifier = modifier.fillMaxWidth(),
-        chip = false,
-        // 卡片内容密集，角花会和标题/内容叠在一起 → 大卡不画角花
-        ) {
-        Column(Modifier.fillMaxWidth().padding(D.cardPad)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    color = palette.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
-                )
-                Spacer(Modifier.weight(1f))
-                actions?.invoke()
-            }
-            Spacer(Modifier.height(D.titleGap))
-            content()
         }
     }
 }

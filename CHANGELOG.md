@@ -39,8 +39,11 @@
   「端口模式不生效」，明示分流规则只对 VPN 模式套用。
 - **全应用间距统一走 D 令牌**：`object D` 新增 `groupTop=14dp`；分应用页边距 24/26→12dp
   （`D.screenH`，原本同页分裂按钮已用 12 而其余用 24/26）、页头左右边距 24→12dp 与内容对齐、
-  设置页四组标题上边距统一 `D.groupTop`；连接页/自定义节点页/分应用页里零散的 12/10/8dp 改为
-  `D.cardPad`/`D.gap`/`D.titleGap`/`D.chipRadius`。
+  设置页四组标题上边距统一 `D.groupTop`；行高：分应用应用行 52→48、模式卡 58→48（`D.rowH`）；
+  圆角：连接页底部控制面板 18→14（`D.cardRadius`）、自定义节点页 4 处小胶囊/警示条 10→12
+  （`D.chipRadius`）；自定义节点卡右侧内边距 6→12 对齐（`D.cardPad`）；删除连接页私有
+  `SectionCard`（与共享版重复）改用 `Ui.kt` 共享实现；其余零散 12/10/8dp 一并改为
+  `D.cardPad`/`D.gap`/`D.titleGap`。
 
 ### Fixed
 
