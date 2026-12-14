@@ -215,9 +215,12 @@ func (s *socksServer) relayUDPDatagram(pc *net.UDPConn, cli *net.UDPAddr, pkt []
 	if err != nil {
 		return
 	}
-	// 本协议的 UDP 也需要 preamble 鉴权：拼在前面再发（实验性，见 udpPreamble 注释）
-	if pre := s.pool.udpPreamble(target); len(pre) > 0 {
-		enc = append(append([]byte{}, pre...), enc...)
+	// 内置 zs 隧道的 UDP 需要 preamble 鉴权（实验性，见 udpPreamble 注释）；
+	// 自定义节点是标准 Shadowsocks，服务端不认 preamble，拼上必然被丢弃。
+	if s.pool.custom == nil {
+		if pre := s.pool.udpPreamble(target); len(pre) > 0 {
+			enc = append(append([]byte{}, pre...), enc...)
+		}
 	}
 
 	raddr, err := net.ResolveUDPAddr("udp", n.addr())

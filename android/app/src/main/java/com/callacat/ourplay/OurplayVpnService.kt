@@ -668,8 +668,16 @@ class OurplayVpnService : VpnService() {
                 // 分层诊断（3s 后跑一次）：tunnelPlain / tls / dns 三个数字即可定位断点
                 Thread.sleep(3000)
                 if (watchdogRunning) {
-                    val plain = probeTunnelPlain(vpnPortOrDefault())
-                    val tls = probeDataPlane(vpnPortOrDefault())
+                    var plain = probeTunnelPlain(vpnPortOrDefault())
+                    var tls = probeDataPlane(vpnPortOrDefault())
+                    // 节点抖动时单次探测很容易误判：失败再补两轮，仍失败才下「不通」的结论
+                    var retry = 0
+                    while (!plain && retry < 2 && watchdogRunning) {
+                        retry++
+                        Thread.sleep(1500)
+                        plain = probeTunnelPlain(vpnPortOrDefault())
+                        tls = probeDataPlane(vpnPortOrDefault())
+                    }
                     val dnsMs = resolveMs("api.ourplay.com.cn")
                     // 把「内核 ready ≠ 数据面可用」的真实结果回传 UI
                     runCatching {
@@ -682,7 +690,8 @@ class OurplayVpnService : VpnService() {
                     vpnLog(
                         "diag: tunnelPlain=$plain tls=$tls dnsMs=$dnsMs " +
                             "bypass=${VpnBypass.snapshot().size} " +
-                            "proxy=${protectedProxy?.port ?: 0}",
+                            "proxy=${protectedProxy?.port ?: 0}" +
+                            if (retry > 0) " retry=$retry" else "",
                     )
                     if (!plain && watchdogRunning) {
                         val proxyAlive = protectedProxy?.port ?: 0 > 0

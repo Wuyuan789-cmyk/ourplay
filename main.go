@@ -1146,6 +1146,29 @@ func (s *ssConn) SetReadDeadline(t time.Time) error  { return s.Conn.SetReadDead
 func (s *ssConn) SetWriteDeadline(t time.Time) error { return s.Conn.SetWriteDeadline(t) }
 
 // dialTunnel 建一条到 target 的 zs 隧道连接。
+// dialSlots 限制「同时正在建立」的节点隧道数。
+//
+// 全局路由模式下 App 的每条 TCP 连接都会新建一条隧道（本协议一条隧道绑定一个目标，
+// 无法复用），不限流就会把节点和受保护出口代理一起打满，表现为大面积
+// 「本地出口代理拒绝: ERR timeout」。只限建连阶段，已建立的连接不受影响。
+const maxConcurrentDials = 32
+
+// dialQueueTimeout 是排队等建连名额的上限：超过就快速失败，好过让客户端干等。
+const dialQueueTimeout = 5 * time.Second
+
+var dialSlots = make(chan struct{}, maxConcurrentDials)
+
+func acquireDialSlot(ctx context.Context) error {
+	select {
+	case dialSlots <- struct{}{}:
+		return nil
+	case <-time.After(dialQueueTimeout):
+		return fmt.Errorf("节点建连排队超时（并发上限 %d）", maxConcurrentDials)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (p *pool) dialTunnel(ctx context.Context, target string) (net.Conn, error) {
 	switch p.routes.decide(target) {
 	case actionDirect:
@@ -1204,7 +1227,12 @@ func (p *pool) dialTunnel(ctx context.Context, target string) (net.Conn, error) 
 			}
 		}
 		for _, n := range ordered {
+			// 名额拿不到就不再换候选：节点侧已经过载，继续试只会加重。
+			if err := acquireDialSlot(ctx); err != nil {
+				return nil, err
+			}
 			conn, err := p.dialOnce(ctx, n, ticket, host, port)
+			<-dialSlots
 			if err == nil {
 				p.mu.Lock()
 				p.cur = n

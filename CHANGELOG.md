@@ -7,6 +7,14 @@
 
 ### Added
 
+- **热点共享（移植自 VPN-share）**：底栏新增「共享」页，把本机 VPN 共享给热点设备。
+  通过无线 ADB 自连接拉起 uid 2000 的 shell 服务（`dev.shizzi.adb.ShellServerMain`），
+  在 shell 进程内创建测试网络 TUN + gvisor 数据面（`datapath.aar`，gomobile 编译），
+  把每条转发 socket 钉到宿主 VPN 的 network handle，再交给 OurPlay 的 hev + 内核出网。
+  仅 VPN 模式可用，需先连接 VPN；SPAKE2 配对走 `libspake2.so`（JNI）。
+  新增 `:adb` 模块（LibADB）、`android/datapath/`（Go 数据面 + gomobile aar）、
+  `dev/shizzi/**` 会话核心、`ui/screens/HotspotScreen.kt` 配对与共享页。
+
 - **全局动效系统（`ui/theme/Motion.kt`）**：全应用统一的时长与缓动令牌——进入 300 / 退出 200 /
   微交互 150ms，Material `FastOutSlowIn` / `FastOutLinear` 曲线、按压与弹出 spring、呼吸贝塞尔；
   页面切换为穿透式淡入淡出（`pageTransition()`），按压缩放反馈 `rememberPressScale()`。所有动效
@@ -17,6 +25,10 @@
   WebSocket / gRPC / REALITY / Mux / UDP 暂未支持。
 
 ### Changed
+
+- **底栏改为四页**：连接 / 节点 / 共享 / 设置。原「热点共享」从设置页弹窗升级为独立页；
+  图标重选——「节点」改三节点三角拓扑（`ic_tab_nodes.xml`）、「共享」用 Material Symbols
+  tethering 热点弧（`ic_tab_tethering.xml`），不再与节点页共用同一枚分享图形。
 
 - **连接页**：
   - 连接大按钮接入动效（强调色渐变、外圈扫光、描边、光晕、已连接呼吸、连接中弧线旋转），
@@ -52,6 +64,20 @@
   减少短连接密集时的缓冲分配与 GC 压力。
 
 ### Fixed
+
+- **自定义节点 UDP 必然失败**：内核 UDP 中继无条件拼 preamble 鉴权头，而标准 Shadowsocks
+  服务端不认这个头，包发出去就被丢弃；TCP 侧对自定义节点走 `dialPlain` 不拼，两条路径不一致。
+  已改为仅内置 zs 隧道拼 preamble。
+- **全局路由模式下大面积「本地出口代理拒绝: ERR timeout」**：每条 App 连接都会新建一条节点
+  隧道，不限流就会把节点与出口代理一起打满。两侧各加一道门：`ProtectedProxy` backlog
+  64→512、并发上限 256（超限直接回 `ERR busy` 而不是等满 connect 超时）；内核限制同时建连
+  32 条、排队 5s 超时，且拿不到名额时不再换候选继续砸。
+- **数据面诊断一次定牛死**：hev 起后 3s 的单次探测在节点抖动时容易误报。现失败自动补两轮
+  （间隔 1.5s）再下结论，日志带 `retry=N`；连接页文案改为「异常，正在自动重连…」，
+  与看门狗的实际行为一致。
+- **自定义节点操作重复注册广播**：`MainActivity` 里添加/选择/删除/收藏四个回调各被误插了一份
+  `registerReceiver(dataPlaneReceiver, ...)`（初始提交带入），点击即重复注册（异常被吞）。
+  已删除四处误插，保留 `onCreate` 里真正的那份。
 
 - **节点列表重复地址闪退**：后端节点目录偶发返回重复 `addr`（同机多端口条目重复），连接页
   `NodeChips` 的 `LazyVerticalGrid` 以 `addr` 为 key，重复 key 抛

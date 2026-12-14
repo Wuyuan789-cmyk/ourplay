@@ -24,7 +24,18 @@ import java.net.Socket
 class ProtectedProxy(private val vpn: VpnService) {
     private companion object {
         const val TAG = "ourplay-proxy"
+
+        /**
+         * 同时持有的上游连接上限。每条连接占 2 个线程，全局路由模式下 App 的每条
+         * TCP 连接都会变成一条节点隧道，不设上限会把代理自己的线程和 backlog 打满，
+         * 表现为大量「本地出口代理拒绝: ERR timeout」。超限立即回 ERR busy，
+         * 让内核马上知道是本地过载，而不是等满 connect 超时。
+         */
+        const val MAX_CONNECTIONS = 256
     }
+
+    /** 空闲槽位；tryAcquire 失败即快速拒绝。 */
+    private val slots = java.util.concurrent.Semaphore(MAX_CONNECTIONS)
 
     private var server: ServerSocket? = null
 
@@ -39,7 +50,7 @@ class ProtectedProxy(private val vpn: VpnService) {
     @Synchronized
     fun start(): Int {
         stop()
-        val s = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
+        val s = ServerSocket(0, 512, InetAddress.getByName("127.0.0.1"))
         server = s
         port = s.localPort
         running = true
@@ -58,6 +69,12 @@ class ProtectedProxy(private val vpn: VpnService) {
     private fun acceptLoop() {
         while (running) {
             val client = runCatching { server?.accept() }.getOrNull() ?: break
+            if (!slots.tryAcquire()) {
+                Log.w(TAG, "proxy 并发已满（$MAX_CONNECTIONS），拒绝新连接")
+                runCatching { client.getOutputStream().write("ERR busy\n".toByteArray()) }
+                runCatching { client.close() }
+                continue
+            }
             Thread({ handle(client) }, "ourplay-proxy-conn").apply { isDaemon = true }.start()
         }
     }
@@ -101,6 +118,7 @@ class ProtectedProxy(private val vpn: VpnService) {
         } finally {
             runCatching { up?.close() }
             runCatching { client.close() }
+            slots.release()
         }
     }
 
