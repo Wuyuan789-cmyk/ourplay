@@ -27,6 +27,7 @@ import com.callacat.ourplay.R
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.screens.ConnectScreen
 import com.callacat.ourplay.ui.screens.SettingsScreen
+import com.callacat.ourplay.ui.screens.HotspotScreen
 import com.callacat.ourplay.ui.theme.AppTheme
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.LocalIndication
@@ -54,10 +55,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 
-/** 底栏两个分区：图标用官方 Material 24dp 轨迹（资源文件，见 tools/icons/）。 */
+/** 底栏四页：图标为资源文件（Material 24dp 轨迹，见 tools/icons/）。 */
 enum class AppTab(val labelRes: Int, @androidx.annotation.DrawableRes val iconRes: Int) {
     Connect(R.string.nav_connect, R.drawable.ic_tab_power),
-    Nodes(R.string.nav_nodes, R.drawable.ic_nodes),
+    Nodes(R.string.nav_nodes, R.drawable.ic_tab_nodes),
+    Hotspot(R.string.nav_hotspot, R.drawable.ic_tab_tethering),
     Settings(R.string.nav_settings, R.drawable.ic_tab_settings),
 }
 
@@ -70,6 +72,8 @@ fun AppScaffold(
     connect: ConnectUiState,
     settings: SettingsUiState,
     actions: AppActions,
+    portMode: Boolean,
+    vpnConnected: Boolean,
     tab: AppTab,
     onTabSelected: (AppTab) -> Unit,
     customNodes: List<CustomNode>,
@@ -124,6 +128,12 @@ fun AppScaffold(
                             onRefreshRecommend = actions.onRefreshRecommend,
                             onUseRecommend = actions.onUseRecommend,
                         )
+                        AppTab.Hotspot -> HotspotScreen(
+                            portMode = portMode,
+                            vpnConnected = vpnConnected,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
                         AppTab.Settings -> SettingsScreen(settings, actions, Modifier.fillMaxSize())
                     }
                 }
@@ -245,8 +255,7 @@ private fun BottomBar(current: AppTab, onSelect: (AppTab) -> Unit) {
                         painter = painterResource(item.iconRes),
                         contentDescription = stringResource(item.labelRes),
                         modifier = Modifier
-                            .size(22.dp)
-                            
+                            .size(22.dp),
                     )
                 },
                 label = {

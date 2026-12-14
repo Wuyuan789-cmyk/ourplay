@@ -54,5 +54,6 @@
     <string name="group_appearance">外观</string>
     <string name="group_about">关于</string>
     <string name="nav_nodes">节点</string>
+    <string name="nav_hotspot">共享</string>
     <string name="state_connected_no_data">已连接 · 数据面异常</string>
 </resources>

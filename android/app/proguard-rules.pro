@@ -19,3 +19,21 @@
 # 协程/Compose 由各自的 consumer rules 处理；这里只压掉无关键告警
 -dontwarn org.jetbrains.annotations.**
 -dontwarn kotlinx.coroutines.**
+
+# ---- 热点共享（dev.shizzi 层，移植自 VPN-share） ----
+# ADB shell 进程用 app_process 按类名加载，类名/入口方法不能混淆
+-keep class dev.shizzi.TetherService { *; }
+-keep class dev.shizzi.adb.ShellBootstrap { public static void main(java.lang.String[]); }
+-keep class dev.shizzi.adb.ShellServerMain { public static void main(java.lang.String[]); }
+-keep class dev.shizzi.SessionService { *; }
+-keep class dev.shizzi.AdbPairingService { *; }
+-keep class dev.shizzi.App
+-keep class org.lsposed.hiddenapibypass.** { *; }
+-dontwarn org.lsposed.hiddenapibypass.**
+-keep class io.github.muntashirakon.crypto.spake2.Spake2Context { *; }
+-keep class go.** { *; }
+-dontwarn go.**
+-keep class datapath.** { *; }
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keepattributes SourceFile,LineNumberTable

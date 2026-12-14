@@ -111,41 +111,11 @@ class MainActivity : AppCompatActivity() {
             CustomNodeStore.add(this, node)
             reloadCustomNodes()
         nodeStats = NodeStatsStore.load(this)
-        runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(
-                    dataPlaneReceiver,
-                    android.content.IntentFilter(OurplayVpnService.ACTION_DATA_PLANE),
-                    android.content.Context.RECEIVER_NOT_EXPORTED,
-                )
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                registerReceiver(
-                    dataPlaneReceiver,
-                    android.content.IntentFilter(OurplayVpnService.ACTION_DATA_PLANE),
-                )
-            }
-        }
         },
         onCustomSelect = { node ->
             CustomNodeStore.select(this, node)
             reloadCustomNodes()
         nodeStats = NodeStatsStore.load(this)
-        runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(
-                    dataPlaneReceiver,
-                    android.content.IntentFilter(OurplayVpnService.ACTION_DATA_PLANE),
-                    android.content.Context.RECEIVER_NOT_EXPORTED,
-                )
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                registerReceiver(
-                    dataPlaneReceiver,
-                    android.content.IntentFilter(OurplayVpnService.ACTION_DATA_PLANE),
-                )
-            }
-        }
             // 切换节点需要重连才生效
             if (wantVpn || OurplayRuntime.running) {
                 Toast.makeText(this, "已切换，断开重连后生效", Toast.LENGTH_SHORT).show()
@@ -155,41 +125,11 @@ class MainActivity : AppCompatActivity() {
             CustomNodeStore.remove(this, node)
             reloadCustomNodes()
         nodeStats = NodeStatsStore.load(this)
-        runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(
-                    dataPlaneReceiver,
-                    android.content.IntentFilter(OurplayVpnService.ACTION_DATA_PLANE),
-                    android.content.Context.RECEIVER_NOT_EXPORTED,
-                )
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                registerReceiver(
-                    dataPlaneReceiver,
-                    android.content.IntentFilter(OurplayVpnService.ACTION_DATA_PLANE),
-                )
-            }
-        }
         },
         onCustomFav = { node ->
             CustomNodeStore.toggleFavorite(this, node)
             reloadCustomNodes()
         nodeStats = NodeStatsStore.load(this)
-        runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(
-                    dataPlaneReceiver,
-                    android.content.IntentFilter(OurplayVpnService.ACTION_DATA_PLANE),
-                    android.content.Context.RECEIVER_NOT_EXPORTED,
-                )
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                registerReceiver(
-                    dataPlaneReceiver,
-                    android.content.IntentFilter(OurplayVpnService.ACTION_DATA_PLANE),
-                )
-            }
-        }
         },
         onCustomTest = { node -> testCustomNode(node) },
         onCustomTestAll = { testAllCustomNodes() },
@@ -212,8 +152,8 @@ class MainActivity : AppCompatActivity() {
     /** 固定的节点 ip:port；空 = 自动选择（默认）。 */
     private var selectedNode: String = ""
     /** 当前连接模式：VPN（默认）/ 仅端口。 */
-    private var mode: String = ConnMode.MODE_VPN
-    private var wantVpn = false
+    private var mode by mutableStateOf(ConnMode.MODE_VPN)
+    private var wantVpn by mutableStateOf(false)
     private var latencyMs: Int? = null
     private var latencyJob: Job? = null
 
@@ -337,6 +277,8 @@ class MainActivity : AppCompatActivity() {
                     connect = connectState,
                     settings = settingsState,
                     actions = actions,
+                    portMode = mode == ConnMode.MODE_PORT,
+                    vpnConnected = isOn() && mode == ConnMode.MODE_VPN,
                     tab = tab,
                     onTabSelected = { tab = it },
                     customNodes = customNodes,
@@ -1378,6 +1320,7 @@ class MainActivity : AppCompatActivity() {
     /** 当前是否有连接在跑（VPN 的 TUN 或仅端口模式的内核进程）。 */
     private fun isOn(): Boolean =
         wantVpn || OurplayRuntime.running || OurplayVpnService.isRunning
+
 
     // ---------------------------------------------------------------- 检查更新
 

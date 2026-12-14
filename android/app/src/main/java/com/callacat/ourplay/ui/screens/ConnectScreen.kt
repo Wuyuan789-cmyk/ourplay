@@ -102,6 +102,7 @@ import com.callacat.ourplay.ui.components.AppCard
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.components.DelayBadge
 import com.callacat.ourplay.ui.components.D
+import com.callacat.ourplay.ui.components.SpaceBanner
 
 /** 地区宫格：每行 4 格、格间距 6dp、行间距 6dp、单元格高 64dp。 */
 private const val GridColumns = 4
@@ -155,6 +156,8 @@ private fun ConnectScreenBody(
         ) {
         // 上留白：与下面同权重 → 整块内容垂直居中，空白均分而非堆在中间
         Spacer(Modifier.weight(1f))
+        // 连接完成后：地区卡上方的太空装饰横幅（宇航员遨游 + 星空 + 小陨石，无限循环；断开即收起）
+        SpaceBanner(visible = state.buttonMode == ButtonMode.Connected)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(D.gap),
@@ -318,7 +321,7 @@ private fun ConnectScreenBody(
                                 "数据面",
                                 when (state.dataPlaneOk) {
                                     true -> "正常"
-                                    false -> "异常（无法出网）"
+                                    false -> "异常，正在自动重连…"
                                     null -> "检测中…"
                                 },
                                 valueColor = when (state.dataPlaneOk) {

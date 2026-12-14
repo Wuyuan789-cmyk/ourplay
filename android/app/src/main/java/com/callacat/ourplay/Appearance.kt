@@ -44,6 +44,7 @@ class OurplayApp : Application() {
         super.onCreate()
         AppCompatDelegate.setDefaultNightMode(Appearance.nightModeOf(Appearance.mode(this)))
         installCrashLogger()
+        dev.shizzi.AppBridge.init(this)
     }
 
     /**

@@ -1,6 +1,9 @@
 dist/
 ourplay-cli
 ourplay-cli.exe
+# 交叉编译产物，与 jniLibs 里的 libourplay.so 同源，不入库
+ourplay-cli-arm64
+ourplay-cli-x86_64
 *.test
 tools/mucha/mucha_paths.txt
 *.bak

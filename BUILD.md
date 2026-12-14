@@ -303,3 +303,35 @@ cd /root/workspace/ourplay-cli/android
 - 其余 API 33+ 用法（`POST_NOTIFICATIONS`、`RECEIVER_NOT_EXPORTED`、
   `FOREGROUND_SERVICE_TYPE_SPECIAL_USE`、`TileService.startActivityAndCollapse(PendingIntent)`）
   都已用 `Build.VERSION.SDK_INT` 守卫。
+
+## 4. 热点共享（`:adb` / datapath / dev.shizzi）
+
+热点共享新增了两个本地产物，必须在常规 APK 构建前准备好：
+
+| 产物 | 位置 | 生成方式 |
+| --- | --- | --- |
+| `datapath.aar` | `android/datapath/datapath.aar` | `gomobile bind -target=android/arm64 -androidapi 24`（Go 模块在 `/root/vpnshare-ref/datapath`，容器内用 Go 1.26.3 + 打过 arm64 宿主补丁的 gomobile） |
+| `libspake2.so` | `android/adb/src/main/jniLibs/arm64-v8a/libspake2.so` | 原生 clang 编译 `adb/src/main/cpp`（见下） |
+
+本容器的 NDK 只有 x86_64 prebuilt，跑不动 SDK 自带 CMake，因此 `:adb` 模块**不再走
+externalNativeBuild**；`CMakeLists.txt` 保留给常规构建机。重新生成 `libspake2.so`：
+
+```bash
+B=/root/workspace/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin
+CPP=android/adb/src/main/cpp
+$B/aarch64-linux-android30-clang -O2 -fvisibility=hidden -fstack-protector-strong -fPIC \
+  -I$CPP/spake2-c/include -I$CPP -c $CPP/spake2-c/sha512.c   -o /tmp/sha512.o
+$B/aarch64-linux-android30-clang -O2 -fvisibility=hidden -fstack-protector-strong -fPIC \
+  -I$CPP/spake2-c/include -I$CPP -c $CPP/spake2-c/spake2.c   -o /tmp/spake2.o
+$B/aarch64-linux-android30-clang -O2 -fvisibility=hidden -fstack-protector-strong -fPIC \
+  -I$CPP/spake2-c/include -I$CPP -c $CPP/spake2_jni.c        -o /tmp/spake2_jni.o
+$B/aarch64-linux-android30-clang -shared -Wl,-z,max-page-size=16384 -Wl,-z,relro -Wl,-z,now \
+  -o android/adb/src/main/jniLibs/arm64-v8a/libspake2.so /tmp/{sha512,spake2,spake2_jni}.o
+```
+
+注意：本容器里 `aarch64-linux-android*-clang` 这些包装脚本指向**原生 Alpine clang 19**
+（带 `--target/--sysroot/-resource-dir`），不是 qemu 转译；`.real/clang-19` 的 qemu 老链路已弃用。
+
+R8 需要保留 ADB shell 进程按类名加载的入口（`app/proguard-rules.pro` 已加）：
+`dev.shizzi.adb.ShellBootstrap#main`、`dev.shizzi.adb.ShellServerMain#main`、
+`dev.shizzi.TetherService`、`go.**`、`datapath.**`、`io.github.muntashirakon.crypto.spake2.**`。
