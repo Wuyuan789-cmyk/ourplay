@@ -101,6 +101,10 @@
 
 ### Fixed
 
+- **自定义节点数据面异常**：`seedBypassBeforeConnect()` 只登记了内置节点 IP，自定义节点的 host 没进
+  `VpnBypass`（excludeRoute），`protect()` 返回 false 时到节点的连接被自己的 TUN 捕获成回环（3500ms 超时 →
+  `本地出口代理拒绝: ERR timeout` → 数据面异常）。现在连接前会把自定义节点 host（域名先解析）也加入排除表
+
 - **自定义节点 UDP 必然失败**：内核 UDP 中继无条件拼 preamble 鉴权头，而标准 Shadowsocks
   服务端不认这个头，包发出去就被丢弃；TCP 侧对自定义节点走 `dialPlain` 不拼，两条路径不一致。
   已改为仅内置 zs 隧道拼 preamble。

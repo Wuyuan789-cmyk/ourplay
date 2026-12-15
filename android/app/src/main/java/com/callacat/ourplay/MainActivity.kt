@@ -1559,11 +1559,15 @@ class MainActivity : AppCompatActivity() {
      */
     private fun seedBypassBeforeConnect() {
         VpnBypass.add(preferNode().substringBefore(':'))
+        val hosts = mutableListOf("api.ourplay.com.cn", "zs.ourplay.com.cn")
+        // 自定义节点：内核经本地出口代理直连该节点，它的 IP 必须从 TUN 路由里摘出去，
+        // 否则 protect() 失败时会自环（proxy conn failed: SocketTimeoutException）。
+        CustomNodeStore.selected(this)?.host?.takeIf { it.isNotBlank() }?.let { hosts += it }
         runCatching {
             kotlinx.coroutines.runBlocking {
                 withTimeoutOrNull(1500L) {
                     withContext(Dispatchers.IO) {
-                        VpnBypass.seedHosts(listOf("api.ourplay.com.cn", "zs.ourplay.com.cn"))
+                        VpnBypass.seedHosts(hosts)
                     }
                 }
             }
