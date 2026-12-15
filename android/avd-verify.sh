@@ -46,8 +46,8 @@ capture_main() {
     adb pull /sdcard/du.xml "$SHOTS/main-dark.xml" >/dev/null 2>&1
 }
 
-# 设置入口行硬门：按文案找可点击节点（Compose 合并语义下 text 可能含多行），
-# bounds 是物理像素，48dp = 48 * density / 160 px。
+# 设置入口行硬门：按文案找节点，再找包含它的可点击节点（兼容 Compose 合并/未合并两种 dump 结构），
+# 高度 ≥ 48dp。bounds 是物理像素，48dp = 48 * density / 160 px。
 check_entry_rows() {
     python3 - "$1" "$2" "$3" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
@@ -58,18 +58,37 @@ try:
 except Exception as e:
     print(f"FAIL: uiautomator dump 不可解析（{e}）")
     sys.exit(1)
-hit = None
+nodes = []
 for n in root.iter("node"):
-    txt = (n.get("text") or "") + "|" + (n.get("content-desc") or "")
-    if label in txt and n.get("clickable") == "true":
-        hit = n
-        break
-if hit is None:
-    print(f"未找到可点击入口「{label}」")
+    m = re.findall(r"-?\d+", n.get("bounds") or "")
+    if len(m) != 4:
+        continue
+    x1, y1, x2, y2 = map(int, m)
+    nodes.append(dict(text=n.get("text") or "", desc=n.get("content-desc") or "",
+                      clickable=n.get("clickable") == "true",
+                      x1=x1, y1=y1, x2=x2, y2=y2,
+                      cx=(x1 + x2) // 2, cy=(y1 + y2) // 2))
+
+def summary():
+    for n in nodes[:40]:
+        print(f"  node text={n['text']!r} desc={n['desc']!r} clickable={n['clickable']} "
+              f"bounds=[{n['x1']},{n['y1']}][{n['x2']},{n['y2']}]")
+
+text_nodes = [n for n in nodes if label in (n["text"] + "|" + n["desc"])]
+if not text_nodes:
+    print(f"未找到文案「{label}」")
+    summary()
     sys.exit(1)
-x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", hit.get("bounds", "")))
-h = y2 - y1
-print(f"{label}: bounds={hit.get('bounds')} clickable={hit.get('clickable')} "
+t = text_nodes[0]
+click = [n for n in nodes if n["clickable"]
+         and n["x1"] <= t["cx"] <= n["x2"] and n["y1"] <= t["cy"] <= n["y2"]]
+if not click:
+    print(f"FAIL: 「{label}」所在位置没有可点击节点")
+    summary()
+    sys.exit(1)
+c = min(click, key=lambda n: (n["x2"] - n["x1"]) * (n["y2"] - n["y1"]))
+h = c["y2"] - c["y1"]
+print(f"{label}: bounds=[{c['x1']},{c['y1']}][{c['x2']},{c['y2']}] clickable=True "
       f"height={h}px ({h * 160 // density}dp)")
 if h < need:
     print(f"FAIL: {label} 高度 {h}px < 48dp（{need:.0f}px @ density {density}）")

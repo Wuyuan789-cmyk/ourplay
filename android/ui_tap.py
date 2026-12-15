@@ -46,26 +46,36 @@ def main() -> int:
         return 1
     screen_h = max(n["y2"] for n in nodes) or 1
 
-    def candidates(pred):
-        hits = [n for n in nodes if pred(n) and not (exclude_bottom and n["cy"] > screen_h * 0.80)]
-        hits.sort(key=lambda n: (not n["clickable"], n["cy"]))
-        return hits
+    def match_level(n, p):
+        if n["text"] == p:
+            return 0
+        if n["desc"] == p:
+            return 1
+        if p in n["text"]:
+            return 2
+        if p in n["desc"]:
+            return 3
+        return None
+
+    def visible(n):
+        return not (exclude_bottom and n["cy"] > screen_h * 0.80)
 
     for p in patterns:
-        for pred in (
-            lambda n, p=p: n["text"] == p,
-            lambda n, p=p: n["desc"] == p,
-            lambda n, p=p: p in n["text"],
-            lambda n, p=p: p in n["desc"],
-        ):
-            hits = candidates(pred)
-            if hits:
-                n = hits[0]
-                print(f"tap {p!r} at ({n['cx']},{n['cy']}) text={n['text']!r} desc={n['desc']!r}")
-                subprocess.run(
-                    ["adb", "shell", "input", "tap", str(n["cx"]), str(n["cy"])], check=True
-                )
-                return 0
+        hits = []
+        for n in nodes:
+            lv = match_level(n, p)
+            if lv is not None and visible(n):
+                hits.append((lv, n))
+        if hits:
+            # 可点击节点优先：同一段文案可能同时出现在不可点的分组标题和可点行里；
+            # 同档再看匹配等级与纵向位置
+            hits.sort(key=lambda t: (not t[1]["clickable"], t[0], t[1]["cy"]))
+            n = hits[0][1]
+            print(f"tap {p!r} at ({n['cx']},{n['cy']}) text={n['text']!r} desc={n['desc']!r}")
+            subprocess.run(
+                ["adb", "shell", "input", "tap", str(n["cx"]), str(n["cy"])], check=True
+            )
+            return 0
     print(f"not found: {patterns}")
     return 1
 
