@@ -24,6 +24,13 @@
   （`ServerName` 取 `sni`/`peer`，`allowInsecure` 可跳过证书校验）。当前覆盖 TCP + 普通 TLS；
   WebSocket / gRPC / REALITY / Mux / UDP 暂未支持。
 
+### Added
+
+- **诊断日志增强**：新增 `DiagnosticLogs` 统一读写 vpn/core/crash/session 日志并滚动截断；
+  「诊断日志」弹窗改为生成完整排障报告（设备信息 + 运行状态 + 各日志尾部 + 配对诊断 + 本进程 logcat），
+  支持复制 / 系统分享 / 刷新 / 清除；crash.log 追加设备与版本信息
+- 修复 `PredictiveBackHandler` 未消费 progress flow 导致的返回崩溃（`You must collect the progress flow`）
+
 ### Changed
 
 - **Jetpack Compose 界面回归 Material 3 原生基线**：

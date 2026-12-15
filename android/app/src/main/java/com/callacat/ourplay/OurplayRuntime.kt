@@ -249,14 +249,10 @@ object OurplayRuntime {
     /** 内核 stdout 也落一份到 filesDir/core.log（保留最近 64KB），真机排障可直接取用。 */
     private fun appendCoreLog(line: String) {
         val ctx = appContext ?: return
-        runCatching {
-            val f = File(ctx.filesDir, "core.log")
-            if (f.length() > 64 * 1024) {
-                val tail = f.readLines().takeLast(300)
-                f.writeText(tail.joinToString("\n"))
-            }
-            f.appendText(line + "\n")
-        }
+        DiagnosticLogs.append(
+            ctx.filesDir, "core.log", line,
+            maxBytes = 64 * 1024, keepLines = 300, withStamp = false,
+        )
     }
 
     private fun drainLog(p: Process) {

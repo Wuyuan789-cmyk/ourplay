@@ -883,15 +883,7 @@ class OurplayVpnService : VpnService() {
     /** VPN 启动链路日志：落 filesDir/vpn.log（滚动 32KB），真机排障时界面直接显示尾部。 */
     private fun vpnLog(msg: String) {
         Log.i(TAG, msg)
-        runCatching {
-            val f = File(filesDir, "vpn.log")
-            if (f.length() > 32 * 1024) {
-                f.writeText(f.readLines().takeLast(200).joinToString("\n"))
-            }
-            val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
-                .format(java.util.Date())
-            f.appendText("$stamp $msg\n")
-        }
+        DiagnosticLogs.append(filesDir, "vpn.log", msg, maxBytes = 32 * 1024, keepLines = 200)
     }
 
     /** 等内核进入 ready（SOCKS5 已监听）；期间不建 TUN，避免内核出网流量被自己的 TUN 捕获。 */
@@ -974,12 +966,8 @@ class OurplayVpnService : VpnService() {
         /** 供 UI 追加一行 vpn.log（UDP 自检等一次性结果）。 */
         @JvmStatic
         fun appendLog(line: String) {
-            runCatching {
-                val dir = appContextStatic?.filesDir ?: return
-                val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
-                    .format(java.util.Date())
-                java.io.File(dir, "vpn.log").appendText("$stamp $line\n")
-            }
+            val dir = appContextStatic?.filesDir ?: return
+            DiagnosticLogs.append(dir, "vpn.log", line, maxBytes = 32 * 1024, keepLines = 200)
         }
 
         /** 由 Activity 在回到前台时调用：让看门狗立即体检一次。 */

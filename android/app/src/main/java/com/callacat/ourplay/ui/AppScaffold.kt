@@ -89,7 +89,9 @@ fun AppScaffold(
     recommendPoolInfo: String,
     onAddRecommendSource: (String) -> Unit,
 ) {
-    PredictiveBackHandler(enabled = tab != AppTab.Connect) { _ ->
+    PredictiveBackHandler(enabled = tab != AppTab.Connect) { progress ->
+        // 必须消费 progress flow，否则返回手势触发时抛 IllegalStateException
+        progress.collect { }
         onTabSelected(AppTab.Connect)
     }
 

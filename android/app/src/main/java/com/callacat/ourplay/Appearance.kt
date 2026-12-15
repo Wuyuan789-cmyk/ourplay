@@ -59,10 +59,15 @@ class OurplayApp : Application() {
                     .format(java.util.Date())
                 val body = buildString {
                     append("=== $stamp 线程=${thread.name} ===\n")
+                    append(DiagnosticLogs.deviceInfo(this@OurplayApp))
                     append(error.stackTraceToString())
                     append("\n\n")
                 }
-                java.io.File(filesDir, "crash.log").appendText(body)
+                val f = java.io.File(filesDir, "crash.log")
+                if (f.length() > 64 * 1024) {
+                    f.writeText(f.readLines().takeLast(200).joinToString("\n") + "\n")
+                }
+                f.appendText(body)
             }
             previous?.uncaughtException(thread, error)
         }

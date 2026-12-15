@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.BuildConfig
+import com.callacat.ourplay.DiagnosticLogs
 import com.callacat.ourplay.R
 import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.SettingsUiState
@@ -286,18 +287,19 @@ private fun SettingRow(
     )
 }
 
-/** 诊断日志弹窗：直接读应用私有目录里的 core.log / vpn.log 尾部（排障时截图给开发用）。 */
+/** 诊断日志弹窗：设备信息 + vpn/core/crash/session 日志尾部 + 本进程 logcat，可复制 / 分享 / 刷新。 */
 @Composable
 private fun LogDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val text = remember { readLogTail(ctx) }
+    var refresh by remember { mutableStateOf(0) }
+    val text = remember(refresh) { DiagnosticLogs.buildReport(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("诊断日志 · ${BuildConfig.VERSION_NAME}") },
         text = {
             Column(Modifier.heightIn(max = 420.dp)) {
                 Text(
-                    text = "长按可复制；截图给开发即可定位",
+                    text = "含设备信息 + vpn/core/crash/session 日志尾部 + logcat；长按可复制",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -313,22 +315,22 @@ private fun LogDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                copyToClipboard(ctx, text)
-                Toast.makeText(ctx, "日志已复制", Toast.LENGTH_SHORT).show()
-            }) { Text("复制") }
+            Row {
+                TextButton(onClick = {
+                    copyToClipboard(ctx, text)
+                    Toast.makeText(ctx, "日志已复制", Toast.LENGTH_SHORT).show()
+                }) { Text("复制") }
+                TextButton(onClick = { DiagnosticLogs.share(ctx, text) }) { Text("分享") }
+            }
         },
         dismissButton = {
             Row {
                 TextButton(onClick = {
-                    runCatching {
-                        java.io.File(ctx.filesDir, "vpn.log").writeText("")
-                        java.io.File(ctx.filesDir, "core.log").writeText("")
-                        java.io.File(ctx.filesDir, "crash.log").writeText("")
-                    }
+                    DiagnosticLogs.clear(ctx)
+                    refresh++
                     Toast.makeText(ctx, "日志已清除，请重新连接复现", Toast.LENGTH_SHORT).show()
-                    onDismiss()
-                }) { Text("清除日志") }
+                }) { Text("清除") }
+                TextButton(onClick = { refresh++ }) { Text("刷新") }
                 TextButton(onClick = onDismiss) { Text("关闭") }
             }
         },
@@ -340,17 +342,6 @@ private fun copyToClipboard(ctx: android.content.Context, text: String) {
         val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
         cm.setPrimaryClip(android.content.ClipData.newPlainText("ourplay-log", text))
     }
-}
-
-private fun readLogTail(ctx: android.content.Context): String {
-    fun tail(name: String, n: Int): String = runCatching {
-        val f = java.io.File(ctx.filesDir, name)
-        if (!f.exists()) "（无 $name）"
-        else f.readLines().filter { it.isNotBlank() }.takeLast(n).joinToString("\n")
-    }.getOrDefault("（读取失败）")
-    return "== vpn.log ==\n" + tail("vpn.log", 20) +
-        "\n\n== core.log ==\n" + tail("core.log", 20) +
-        "\n\n== crash.log ==\n" + tail("crash.log", 12)
 }
 
 /** 权限行图标：复用已有单色矢量，按用途挑。 */
