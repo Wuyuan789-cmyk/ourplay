@@ -38,6 +38,10 @@
 
 ### Changed
 
+- **推荐节点源更新**：替换失效的默认源——去掉 4 个 404 / 1 个 2024 年后停更 / 2 个只剩 vless-vmess 的旧源，
+  改为 2026-12 实测可用且持续更新的 6 个源（ermaozi、NoMoreWalls、V2RayAggregator、openproxylist、
+  v2rayfree、radarhub），均只取其中的 ss:// 节点
+
 - **Jetpack Compose 界面回归 Material 3 原生基线**：
   - 主题：`OurplayTheme` 把色板映射到完整 M3 `colorScheme`（含 `surfaceContainer*` 角色）、
     `Typography()` 默认排版与 `OurplayShapes`（4/8/12/16/28dp）；屏幕内不再硬编码颜色/字号/圆角

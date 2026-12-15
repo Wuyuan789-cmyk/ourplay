@@ -13,16 +13,14 @@ package com.callacat.ourplay
  */
 object RecommendSources {
 
-    /** 默认公开源（社区免费节点集合，多为 base64 列表，偶有 Clash YAML）。 */
+    /** 默认公开源（2026-12 实测可用、持续更新；多为 base64 列表，内核只取其中的 ss:// 节点）。 */
     val DEFAULT: List<String> = listOf(
-        // 偏 SS 的源优先（其它源大多是 vmess/trojan，本内核用不了）
-        "https://raw.githubusercontent.com/ripaojiedian/freenode/main/ss",
-        "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-        "https://raw.githubusercontent.com/aiboboxx/v2rayfree/main/v2",
-        "https://raw.githubusercontent.com/freefq/free/master/v2",
-        "https://raw.githubusercontent.com/mfuu/v2ray/master/v2ray",
         "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
-        "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/All_Configs_Sub.txt",
+        "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt",
+        "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/Eternity.txt",
+        "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_RAW.txt",
+        "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
+        "https://radarhub.top/v2ray.txt",
     )
 
     private const val PREF_EXTRA = "recommend_extra_sources"
