@@ -1,7 +1,10 @@
 package com.callacat.ourplay.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -11,13 +14,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 
 /**
- * 穆夏皮肤色板（Compose 版）：值与 res/values{,-night}/colors.xml 一一对应，
- * 改色时两边一起改（XML 还在给 NodesActivity / PerAppProxyActivity 用）。
+ * 应用色板（Compose 版）：值与 res/values{,-night}/colors.xml 一一对应，
+ * 改色时两边一起改（XML 还在给 NodesActivity 等 View 页面用）。
  */
 @Immutable
 data class MuchaPalette(
@@ -146,14 +147,91 @@ val AppTheme: MuchaPalette
 val MuchaTheme: MuchaPalette
     @Composable @ReadOnlyComposable get() = LocalMucha.current
 
-/** 标题用：字距略开，像版画标题。 */
-val MuchaTypography = Typography(
-    titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
-    titleMedium = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
-    titleSmall = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp),
-    bodyMedium = TextStyle(fontSize = 13.sp, letterSpacing = 0.1.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, letterSpacing = 0.1.sp),
-    labelSmall = TextStyle(fontSize = 9.sp, letterSpacing = 2.sp),
+/** Material 3 形状令牌（原生基线 4 / 8 / 12 / 16 / 28dp）。 */
+val OurplayShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+/** 把项目色板映射到完整的 Material 3 colorScheme 角色（浅色）。 */
+private fun ourplayLightScheme(p: MuchaPalette): ColorScheme = lightColorScheme(
+    primary = p.brandStart,
+    onPrimary = Color.White,
+    primaryContainer = p.bgCardSelected,
+    onPrimaryContainer = p.goldDeep,
+    secondary = p.goldDeep,
+    onSecondary = Color.White,
+    secondaryContainer = p.bgCardSelected,
+    onSecondaryContainer = p.goldDeep,
+    tertiary = p.brandEnd,
+    onTertiary = Color.White,
+    tertiaryContainer = p.bgCardSelected,
+    onTertiaryContainer = p.goldDeep,
+    background = p.bgRoot,
+    onBackground = p.textPrimary,
+    surface = p.bgCard,
+    onSurface = p.textPrimary,
+    surfaceVariant = p.bgCard,
+    onSurfaceVariant = p.textSecondary,
+    surfaceTint = p.brandStart,
+    inverseSurface = p.textPrimary,
+    inverseOnSurface = p.bgRoot,
+    inversePrimary = p.brandStart,
+    outline = p.strokeCard,
+    outlineVariant = p.strokeCard.copy(alpha = 0.6f),
+    scrim = Color.Black,
+    surfaceBright = p.bgCard,
+    surfaceContainerLowest = p.bgRoot,
+    surfaceContainerLow = p.bgCard,
+    surfaceContainer = p.bgCard,
+    surfaceContainerHigh = p.bgCard,
+    surfaceContainerHighest = p.bgCardSelected,
+    error = p.stateError,
+    onError = Color.White,
+    errorContainer = p.stateError.copy(alpha = 0.12f),
+    onErrorContainer = p.stateError,
+)
+
+/** 把项目色板映射到完整的 Material 3 colorScheme 角色（深色）。 */
+private fun ourplayDarkScheme(p: MuchaPalette): ColorScheme = darkColorScheme(
+    primary = p.brandStart,
+    onPrimary = Color(0xFF00344F),
+    primaryContainer = p.bgCardSelected,
+    onPrimaryContainer = p.goldDeep,
+    secondary = p.goldDeep,
+    onSecondary = Color(0xFF00344F),
+    secondaryContainer = p.bgCardSelected,
+    onSecondaryContainer = p.goldDeep,
+    tertiary = p.brandEnd,
+    onTertiary = Color(0xFF3A0C52),
+    tertiaryContainer = p.bgCardSelected,
+    onTertiaryContainer = p.goldDeep,
+    background = p.bgRoot,
+    onBackground = p.textPrimary,
+    surface = p.bgCard,
+    onSurface = p.textPrimary,
+    surfaceVariant = p.bgCard,
+    onSurfaceVariant = p.textSecondary,
+    surfaceTint = p.brandStart,
+    inverseSurface = p.textPrimary,
+    inverseOnSurface = p.bgRoot,
+    inversePrimary = p.brandStart,
+    outline = p.strokeCard,
+    outlineVariant = p.strokeCard.copy(alpha = 0.6f),
+    scrim = Color.Black,
+    surfaceBright = p.bgCard,
+    surfaceContainerLowest = p.bgRoot,
+    surfaceContainerLow = p.bgCard,
+    surfaceContainer = p.bgCard,
+    surfaceContainerHigh = p.bgCard,
+    surfaceContainerHighest = p.bgCardSelected,
+    error = p.stateError,
+    onError = Color(0xFF3A0907),
+    errorContainer = p.stateError.copy(alpha = 0.18f),
+    onErrorContainer = p.stateError,
 )
 
 @Composable
@@ -173,38 +251,9 @@ fun OurplayTheme(
         LocalReduceMotion provides reduceMotion,
     ) {
         MaterialTheme(
-            // 显式覆盖 secondaryContainer/onSecondaryContainer：M3 SegmentedButton 等组件的选中态
-            // 用这两个角色；缺省会回落到 Material 基线淡紫，与蓝色主题冲突。
-            colorScheme = if (darkTheme) {
-                darkColorScheme(
-                    primary = palette.brandStart,
-                    onPrimary = Color.White,
-                    background = palette.bgRoot,
-                    onBackground = palette.textPrimary,
-                    surface = palette.bgCard,
-                    onSurface = palette.textPrimary,
-                    surfaceVariant = palette.bgCardSelected,
-                    secondaryContainer = palette.bgCardSelected,
-                    onSecondaryContainer = palette.goldDeep,
-                    outline = palette.strokeCard,
-                    error = palette.stateError,
-                )
-            } else {
-                lightColorScheme(
-                    primary = palette.brandStart,
-                    onPrimary = Color.White,
-                    background = palette.bgRoot,
-                    onBackground = palette.textPrimary,
-                    surface = palette.bgCard,
-                    onSurface = palette.textPrimary,
-                    surfaceVariant = palette.bgCardSelected,
-                    secondaryContainer = palette.bgCardSelected,
-                    onSecondaryContainer = palette.goldDeep,
-                    outline = palette.strokeCard,
-                    error = palette.stateError,
-                )
-            },
-            typography = MuchaTypography,
+            colorScheme = if (darkTheme) ourplayDarkScheme(palette) else ourplayLightScheme(palette),
+            typography = Typography(),
+            shapes = OurplayShapes,
             content = content,
         )
     }

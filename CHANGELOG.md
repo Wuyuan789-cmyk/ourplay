@@ -26,6 +26,18 @@
 
 ### Changed
 
+- **Jetpack Compose 界面回归 Material 3 原生基线**：
+  - 主题：`OurplayTheme` 把色板映射到完整 M3 `colorScheme`（含 `surfaceContainer*` 角色）、
+    `Typography()` 默认排版与 `OurplayShapes`（4/8/12/16/28dp）；屏幕内不再硬编码颜色/字号/圆角
+  - 骨架：`Scaffold` + `TopAppBar`（应用名 + 状态药丸）+ 自适应导航（compact 用 `NavigationBar`，
+    medium/expanded 用 `NavigationRail`）；`PredictiveBackHandler` 在非连接页返回连接页；
+    `MainActivity` / `PerAppProxyActivity` 启用 `enableEdgeToEdge()`，insets 交给 `Scaffold`
+  - 组件：Card/ListItem/IconButton/FilledTonalButton/TextButton/SegmentedButton/OutlinedTextField/
+    HorizontalDivider/AlertDialog/CircularProgressIndicator/LinearProgressIndicator 替换自绘表面；
+    触控目标 ≥48dp，均带 Material indication
+  - 公共组件 `Ui.kt` 改为 M3 实现（`Card`/`Surface`/`IconButton`/`HorizontalDivider`），
+    间距令牌 `D` 对齐 M3 基线（16/12/16/56/24dp）
+
 - **底栏改为四页**：连接 / 节点 / 共享 / 设置。原「热点共享」从设置页弹窗升级为独立页；
   图标重选——「节点」改三节点三角拓扑（`ic_tab_nodes.xml`）、「共享」用 Material Symbols
   tethering 热点弧（`ic_tab_tethering.xml`），不再与节点页共用同一枚分享图形。

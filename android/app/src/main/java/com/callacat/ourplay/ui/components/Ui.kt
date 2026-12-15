@@ -1,88 +1,80 @@
 package com.callacat.ourplay.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.callacat.ourplay.ui.theme.AppTheme
-import com.callacat.ourplay.ui.components.AppBackground
-import com.callacat.ourplay.ui.components.AppCard
-import com.callacat.ourplay.ui.components.SectionCard
-import com.callacat.ourplay.ui.components.GroupLabel
-import com.callacat.ourplay.ui.components.DelayBadge
-import com.callacat.ourplay.ui.components.IconAction
-import com.callacat.ourplay.ui.components.RowDivider
-import com.callacat.ourplay.ui.components.D
 
 /**
- * 全应用统一的密排尺度（参考 FlClash：内容紧凑、留白克制）。
- *
- * 之前每个页面各写一套间距，导致同一屏里出现 6/8/10/12/14/18/24dp 混用、
- * 卡片内边距不一致、行高不统一。这里集中定义，所有页面引用。
+ * 全应用统一间距令牌（Material 3 基线：16dp 页边距 / 12dp 区块间距 / 56dp 双行列表项）。
+ * 间距不是 M3 的 colorScheme/typography/shapes 角色，保留为项目命名令牌供各屏幕引用。
  */
 object D {
     /** 页面左右内边距。 */
-    val screenH: Dp = 12.dp
+    val screenH: Dp = 16.dp
 
     /** 卡片之间、区块之间的间距。 */
-    val gap: Dp = 10.dp
+    val gap: Dp = 12.dp
 
     /** 卡片内边距。 */
-    val cardPad: Dp = 12.dp
+    val cardPad: Dp = 16.dp
 
     /** 卡片标题到内容的间距。 */
     val titleGap: Dp = 8.dp
 
     /** 分组标题上方的留白。 */
-    val groupTop: Dp = 14.dp
+    val groupTop: Dp = 16.dp
 
-    /** 设置/列表行高。 */
-    val rowH: Dp = 48.dp
+    /** 双行列表项最小高度（M3 ListItem 基线）。 */
+    val rowH: Dp = 56.dp
 
     /** 小图标底片尺寸。 */
     val iconBox: Dp = 24.dp
 
-    /** 小图标尺寸。 */
-    val icon: Dp = 14.dp
+    /** 列表项前置图标尺寸（M3 24dp）。 */
+    val icon: Dp = 24.dp
 
-    /** 卡片圆角（大卡 / 小格）。 */
-    val cardRadius: Dp = 14.dp
-    val chipRadius: Dp = 12.dp
+    /** 卡片圆角（保留给 SpaceBanner 等非 M3 表面使用）。 */
+    val cardRadius: Dp = 12.dp
+    val chipRadius: Dp = 8.dp
 }
 
-/** 应用背景：纯色（装饰已移除）。 */
+/** 应用背景：colorScheme.background。 */
 @Composable
 fun AppBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(modifier = modifier.background(AppTheme.bgRoot), content = { content() })
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.background)) { content() }
 }
 
 /**
- * 通用卡片容器：填充色 + 单线描边，选中时换品牌色描边。
- * 不含任何装饰（角花/内框/纹理）。
+ * 通用卡片容器：M3 Card（tonal container，无阴影），选中态用 secondaryContainer。
+ * 触控/选中反馈由调用方的 clickable/selectable 提供（Material indication）。
  */
 @Composable
 fun AppCard(
@@ -91,27 +83,20 @@ fun AppCard(
     chip: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val palette = AppTheme
-    val shape = RoundedCornerShape(if (chip) D.chipRadius else D.cardRadius)
-    Box(
-        modifier = modifier
-            .background(if (selected) palette.bgCardSelected else palette.bgCard, shape)
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) {
-                    palette.brandStart.copy(alpha = 0.75f)
-                } else {
-                    palette.strokeCard
-                },
-                shape = shape,
-            ),
-        content = content,
-    )
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier,
+        shape = if (chip) MaterialTheme.shapes.small else MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
+            contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+        ),
+    ) {
+        Box(content = content)
+    }
 }
 
-/**
- * 分区卡片：标题 + 右侧操作 + 内容。全应用同一套内边距与间距。
- */
+/** 分区卡片：标题（titleSmall）+ 右侧操作 + 内容。 */
 @Composable
 fun SectionCard(
     title: String,
@@ -119,8 +104,11 @@ fun SectionCard(
     actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val palette = AppTheme
-    AppCard(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -129,10 +117,8 @@ fun SectionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
-                    color = palette.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.weight(1f))
                 actions?.invoke()
@@ -143,36 +129,37 @@ fun SectionCard(
     }
 }
 
-/** 分组标题（设置页等用）：11sp 粗体 + 品牌色，不再有装饰线。 */
+/** 分组标题：labelLarge + primary。 */
 @Composable
 fun GroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        color = AppTheme.brandStart,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.0.sp,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
         modifier = modifier,
     )
 }
 
-/** 延迟徽章：小色块 + 同色粗体字（FlClash 风格的延迟标识）。 */
+/** 延迟徽章：M3 Surface + labelSmall。 */
 @Composable
 fun DelayBadge(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        color = color,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.13f))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = color.copy(alpha = 0.14f),
+        contentColor = color,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
 }
 
-/** 小图标动作（替代原花瓣圆钮）：图标 14dp，触控区 28dp。 */
+/** 图标按钮：M3 IconButton（48dp 触控目标 + 原生 indication）。 */
 @Composable
 fun IconAction(
     onClick: () -> Unit,
@@ -181,61 +168,50 @@ fun IconAction(
     modifier: Modifier = Modifier,
     tint: Color? = null,
 ) {
-    val palette = AppTheme
-    Box(
-        modifier = modifier
-            .size(28.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
+    IconButton(onClick = onClick, modifier = modifier) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
-            tint = tint ?: palette.brandStart,
+            tint = tint ?: MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(D.icon),
         )
     }
 }
 
-/** 列表分隔线：左缩进与行内文字对齐。 */
+/** 列表分隔线：M3 HorizontalDivider，左缩进与行内文字对齐。 */
 @Composable
-fun RowDivider(indent: Dp = 46.dp) {
-    Box(
-        Modifier
-            .padding(start = indent, end = D.screenH)
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(AppTheme.strokeCard.copy(alpha = 0.6f)),
+fun RowDivider(indent: Dp = D.cardPad) {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = indent),
+        color = MaterialTheme.colorScheme.outlineVariant,
     )
 }
 
 /** 剩余空间的弹性留白（用于把内容块居中/推到底部）。 */
 @Composable
-fun androidx.compose.foundation.layout.ColumnScope.FlexibleSpace() {
+fun ColumnScope.FlexibleSpace() {
     Spacer(Modifier.fillMaxWidth().weight(1f))
 }
 
-/** 统一的行容器：固定行高 + 左右内边距。 */
+/** 统一的行容器：最小 48dp 触控高度 + 左右内边距。 */
 @Composable
 fun AppRow(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    content: @Composable RowScope.() -> Unit,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(D.rowH)
+            .heightIn(min = 48.dp)
             .let { if (onClick != null) it.clickable { onClick() } else it }
-            .padding(start = D.cardPad, end = D.cardPad),
+            .padding(horizontal = D.cardPad),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start,
         content = content,
     )
 }
 
-/** 全屏容器（原 MuchaBackground 的替代）。 */
+/** 全屏容器。 */
 @Composable
 fun AppScreen(content: @Composable BoxScope.() -> Unit) {
     AppBackground(Modifier.fillMaxSize()) {

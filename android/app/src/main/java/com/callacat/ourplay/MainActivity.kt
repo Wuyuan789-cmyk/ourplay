@@ -17,6 +17,7 @@ import android.util.Log
 import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
@@ -242,6 +243,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         selectedRegion = Regions.byCode(prefs().getString(OurplayVpnService.PREF_REGION, null))
         selectedNode = prefs().getString(OurplayVpnService.PREF_NODE, "").orEmpty()
