@@ -2,7 +2,7 @@
 
 这份文件是**本机可复现的编译步骤**，不是上游文档；上游说明见 `README.md`。
 
-- 源码：`callacat/ourplay-cli` 上游 `main`（v1.1.4，2026-12-01 快照）
+- 源码：`callacat/ourplay-cli` 上游 `main`（当前版本见 `VERSION`：1.4.0）
 - 位置：`/root/workspace/ourplay-cli`（手机存储备份：`/sdcard/Download/DSH-Go/ourplay-cli`）
 - 本机已实测：`go vet` 通过、`go test` 通过、6 平台交叉编译通过
 
@@ -14,8 +14,8 @@
 cd /root/workspace/ourplay-cli
 CGO_ENABLED=0 go vet ./...
 CGO_ENABLED=0 go test ./...          # 含抓包实测向量断言
-CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=1.1.4" -o ourplay-cli .
-./ourplay-cli -version               # → ourplay-cli 1.1.4
+CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=1.4.0" -o ourplay-cli .
+./ourplay-cli -version               # → ourplay-cli 1.4.0
 ```
 
 产物 `./ourplay-cli` 已被 `.gitignore` 忽略，重建不会污染仓库。
@@ -25,7 +25,7 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version
 一键六平台（与 CI 同参数，产物进 `dist/`）：
 
 ```bash
-cd /root/workspace/ourplay-cli && V=1.1.4 && mkdir -p dist
+cd /root/workspace/ourplay-cli && V=1.4.0 && mkdir -p dist
 for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
   os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$V" \
@@ -40,7 +40,7 @@ Go 核心在 Android 上是**当 .so 用**的（`jniLibs` + `nativeLibraryDir` e
 所以 APK 构建前必须先把 `libourplay.so` 交叉编译进 `jniLibs`：
 
 ```bash
-cd /root/workspace/ourplay-cli && V=1.1.4
+cd /root/workspace/ourplay-cli && V=1.4.0
 mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/x86_64
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" \
   -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
@@ -53,13 +53,13 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflag
 
 ### 三个 arm64 手机专属坑（都已在本机踩平）
 
-1. **JDK**：本机默认 `java-21-openjdk-arm64` 是 **JRE-only（没有 javac）**，
-   gradle 会报 `Toolchain ... does not provide the required capabilities: [JAVA_COMPILER]`。
-   必须指到 17：`org.gradle.java.home=/usr/lib/jvm/java-17-openjdk-arm64`。
+1. **JDK**：本机默认 `java` 是 21，容器里起不了 VM（`Failed to mark memory page as executable`），
+   必须用 17：`JAVA_HOME=/usr/lib/jvm/java-17-openjdk`（`~/.gradle/gradle.properties` 里也写了
+   `org.gradle.java.home=/usr/lib/jvm/java-17-openjdk`）。
 2. **aapt2**：Google 只发布 linux **x86_64** 版 aapt2，arm64 上 daemon 起不来
-   （`AAPT2 aapt2-8.5.2-... Daemon startup failed`）。本机用 box64 转译：
-   `/root/workspace/build-env/aapt2box/bin/aapt2` 是个 shell 包装脚本
-   （`exec /usr/bin/box64 .../aapt2-x64 "$@"`，二进制从 AGP 的
+   （`AAPT2 aapt2-8.5.2-... Daemon startup failed`）。本机用 qemu-x86_64 转译：
+   `/root/workspace/aapt2-shim/aapt2` 是个 shell 包装脚本
+   （`exec qemu-x86_64 -L /root/workspace/x86-sysroot .../aapt2-real "$@"`，二进制从 AGP 的
    `aapt2-8.5.2-11315950-linux.jar` 里解出，文件名必须叫 `aapt2`），
    gradle 通过 `android.aapt2FromMavenOverride` 指向它。
    - **shim 文件名必须以 `aapt2` 结尾**：AGP 8.5.2 的 `Aapt2FromMaven` 会校验
@@ -70,35 +70,36 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflag
 3. **内存**：手机 proot 内存紧，`org.gradle.jvmargs=-Xmx1536m`、`kotlin.daemon.jvmargs=-Xmx1024m`、
    `org.gradle.parallel=false`，否则容易 OOM/卡死。
 
-以上三项已写进 `android/gradle.properties`（本机改动，未提交上游）。
+JDK 与 aapt2 两项本机覆盖放在容器自己的 `~/.gradle/gradle.properties`（不入库）；
+项目 `android/gradle.properties` 只保留通用项（jvmargs / parallel）。
 
 ### SDK / Gradle / local.properties
 
 ```bash
 cd /root/workspace/ourplay-cli/android
-echo "sdk.dir=/root/workspace/compose-test/sdk" > local.properties   # 已被 gitignore
+echo "sdk.dir=/root/workspace/android-sdk" > local.properties   # 已被 gitignore
 ```
 
-- SDK：`/root/workspace/compose-test/sdk`（platforms android-34/35，build-tools 34.0.0/35.0.0）
-- Gradle：`/opt/gradle/gradle-8.11.1/bin/gradle`。工程 wrapper 写的 8.9 要从 services.gradle.org 下，
-  实测只有 ~8KB/s（136MB 要几小时），**不要用 `./gradlew`**，直接用本机 gradle 8.11.1（跑 AGP 8.5.2 没问题）。
+- SDK：`/root/workspace/android-sdk`
+- Gradle：系统 `gradle`（`/usr/bin/gradle`，8.11.1）。容器里 wrapper 下 8.9 只有 ~8KB/s，
+  本地**不要用 `./gradlew`**，直接用系统 gradle（跑 AGP 8.5.2 没问题）；CI 里 wrapper 正常。
 - 依赖解析：复用 `~/.gradle/caches`（845MB 旧缓存）即可，无需镜像
 
 ### 构建
 
 ```bash
 cd /root/workspace/ourplay-cli/android
-/opt/gradle/gradle-8.11.1/bin/gradle assembleDebug --no-daemon \
-  -PversionName=1.1.4-local -PversionCode=114 -PupdateFeedUrl=
+gradle assembleDebug --no-daemon \
+  -PversionName=1.4.0-local -PversionCode=140 -PupdateFeedUrl=
 ```
 
-产物：`android/app/build/outputs/apk/debug/ourplay-1.1.4-local-debug.apk`（约 21.8 MiB）。
+产物：`android/app/build/outputs/apk/debug/ourplay-1.4.0-local-debug.apk`（约 47 MiB）。
 文件名来自 `app/build.gradle` 的 `outputFileName = "ourplay-${versionName}-${buildType}.apk"`，
 所以**不叫** `app-debug.apk`。首次要拉 AGP/Kotlin 依赖约 1–2 分钟，之后 clean 重建 38–47 秒。
 
 **本机已实测通过**：`BUILD SUCCESSFUL`，APK 内含
 `lib/{arm64-v8a,x86_64}/libourplay.so` 与 `libhev-socks5-tunnel.so`，
-包名 `com.callacat.ourplay`，versionName `1.1.4-local`/versionCode `114`，应用名「OurPlay 加速」，
+包名 `com.callacat.ourplay`，versionName `1.4.0-local`/versionCode `140`，应用名「OurPlay 加速」，
 debug 签名（`C=US, O=Android, CN=Android Debug`，来自 `~/.android/debug.keystore`）。
 
 > 想和 CI 的滚动包签名一致，往 `android/keystore/ourplay-debug.jks` 放一份 keystore
@@ -193,7 +194,9 @@ python3 tools/mucha/gen_mucha_drawables.py   # 光环/角花/分隔纹/卡片/�
 git checkout <皮肤前的提交> -- android/app/src/main/res android/app/src/main/java/com/callacat/ourplay/MainActivity.kt
 ```
 
-## 6. UI 结构：底栏两页（连接 / 设置）
+## 6. UI 结构：底栏两页（历史，v1.3.0 起为 Compose 版）
+
+> 已被第 7 节 Compose 重写取代；当前底栏四页：连接 / 节点 / 共享 / 设置（`ui/AppScaffold.kt`）。
 
 结构参考 FlClash 的「底栏分区」形态：加速相关控件留在连接页，设置项独立成页。
 
@@ -271,7 +274,7 @@ MainActivity（业务 + 状态）
 
 ```bash
 cd /root/workspace/ourplay-cli/android
-/opt/gradle/gradle-8.11.1/bin/gradle assembleRelease --no-daemon --console=plain \
+gradle assembleRelease --no-daemon --console=plain \
   -PversionName=1.4.0 -PversionCode=140 -PupdateFeedUrl=
 # 产物：app/build/outputs/apk/release/ourplay-1.4.0-release.apk
 # 混淆映射：app/build/outputs/mapping/release/mapping.txt（排查线上崩溃必须留着，按版本归档）
@@ -304,7 +307,7 @@ cd /root/workspace/ourplay-cli/android
   `FOREGROUND_SERVICE_TYPE_SPECIAL_USE`、`TileService.startActivityAndCollapse(PendingIntent)`）
   都已用 `Build.VERSION.SDK_INT` 守卫。
 
-## 4. 热点共享（`:adb` / datapath / dev.shizzi）
+## 9. 热点共享（`:adb` / datapath / dev.shizzi）
 
 热点共享新增了两个本地产物，必须在常规 APK 构建前准备好：
 
