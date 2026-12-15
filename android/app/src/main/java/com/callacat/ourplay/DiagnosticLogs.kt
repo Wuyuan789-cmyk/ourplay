@@ -108,6 +108,28 @@ object DiagnosticLogs {
         }
     }
 
+    /** 页面用：按 Tab 拆好的各段文本（设备信息 / vpn / core / crash / 会话 / logcat）。 */
+    fun sections(ctx: Context): List<Pair<String, String>> {
+        val dir = ctx.filesDir
+        return listOf(
+            "设备" to deviceInfo(ctx),
+            "vpn.log" to tail(dir, "vpn.log", 200),
+            "core.log" to tail(dir, "core.log", 300),
+            "crash.log" to tail(dir, "crash.log", 200),
+            "会话" to sessionSection(ctx),
+            "logcat" to logcatTail(300),
+        )
+    }
+
+    private fun sessionSection(ctx: Context): String = buildString {
+        append(tail(ctx.filesDir, "session.log", 120))
+        val pair = File(ctx.noBackupFilesDir, "adb-pairing-diagnostic.txt")
+        if (pair.exists()) {
+            append("\n\n==== 配对诊断 ====\n")
+            append(runCatching { pair.readText() }.getOrDefault("（读取失败）"))
+        }
+    }
+
     /** 分享诊断报告（系统分享面板）。 */
     fun share(ctx: Context, text: String) {
         runCatching {

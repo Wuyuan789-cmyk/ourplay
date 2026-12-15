@@ -27,8 +27,8 @@
 ### Added
 
 - **诊断日志增强**：新增 `DiagnosticLogs` 统一读写 vpn/core/crash/session 日志并滚动截断；
-  「诊断日志」弹窗改为生成完整排障报告（设备信息 + 运行状态 + 各日志尾部 + 配对诊断 + 本进程 logcat），
-  支持复制 / 系统分享 / 刷新 / 清除；crash.log 追加设备与版本信息
+  「设置 → 诊断日志」改为独立页面 `DiagnosticLogsActivity`（顶栏 返回/刷新/分享/清除 + Tab 分页：
+  设备 / vpn.log / core.log / crash.log / 会话 / logcat），分享生成完整排障报告；crash.log 追加设备与版本信息
 - 修复 `PredictiveBackHandler` 未消费 progress flow 导致的返回崩溃（`You must collect the progress flow`）
 
 ### Changed

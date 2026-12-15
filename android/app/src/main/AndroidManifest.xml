@@ -58,6 +58,10 @@
             android:name=".PerAppProxyActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".DiagnosticLogsActivity"
+            android:exported="false" />
+
         <service
             android:name=".OurplayVpnService"
             android:exported="false"
