@@ -9,7 +9,8 @@ set -uo pipefail
 
 [ "${AVD_VERIFY_FAST:-0}" = "1" ] && sleep() { :; }
 
-PKG=com.callacat.ourplay
+PKG=com.wuyuan.ourplay
+ACT="$PKG/com.callacat.ourplay.MainActivity"
 SOCKS_PORT=1080
 # /proc/net/tcp 端口是 4 位十六进制：1080 = 0x0438
 SOCKS_HEX=":0438 "
@@ -37,7 +38,7 @@ fail() { echo "FAIL: $*"; FAILURES+=("$*"); }
 
 capture_main() {
     adb shell am force-stop "$PKG" >/dev/null 2>&1
-    adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
+    adb shell am start -W -n "$ACT" >/dev/null 2>&1
     sleep 3
     adb exec-out screencap -p > "$SHOTS/main-dark.png" 2>/dev/null
     echo "screenshot: $SHOTS/main-dark.png ($(stat -c%s "$SHOTS/main-dark.png" 2>/dev/null || echo 0) bytes)"
@@ -142,7 +143,7 @@ adb shell "dumpsys deviceidle whitelist +$PKG" >/dev/null 2>&1 || true
 adb shell "cmd deviceidle whitelist +$PKG" >/dev/null 2>&1 || true
 
 say "launch MainActivity + 主界面截图（深色）"
-adb shell am start -W -n "$PKG/.MainActivity"
+adb shell am start -W -n "$ACT"
 sleep 5
 capture_main
 

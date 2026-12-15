@@ -14,9 +14,11 @@ set -uo pipefail
 # 自测复用性：AVD_VERIFY_FAST=1 跳过所有等待
 [ "${AVD_VERIFY_FAST:-0}" = "1" ] && sleep() { :; }
 
-PKG=com.callacat.ourplay
+PKG=com.wuyuan.ourplay
+ACT="$PKG/com.callacat.ourplay.MainActivity"
+RECV="$PKG/com.callacat.ourplay.PortKeepaliveReceiver"
 PORT_HEX=0438
-ACTION_CHECK=com.callacat.ourplay.action.PORT_KEEPALIVE_CHECK
+ACTION_CHECK=com.wuyuan.ourplay.action.PORT_KEEPALIVE_CHECK
 
 say() { echo "=== $* ==="; }
 FAILURES=()
@@ -48,7 +50,7 @@ native_pids() {
 # 不能直接 grep 包名。挂起项是带 Alarm{...包名} 的行。
 ourplay_alarms() {
     adb shell "dumpsys alarm 2>/dev/null" | tr -d '\r' \
-        | grep -E 'Alarm\{[^}]*callacat\.ourplay' | head -5
+        | grep -E 'Alarm\{[^}]*wuyuan\.ourplay' | head -5
 }
 
 diag() {
@@ -100,7 +102,7 @@ say "启动 App，切到仅端口模式并连接"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb shell "dumpsys deviceidle whitelist +$PKG" >/dev/null 2>&1 || true
 adb shell "cmd deviceidle whitelist +$PKG" >/dev/null 2>&1 || true
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
+adb shell am start -W -n "$ACT" >/dev/null 2>&1
 sleep 4
 
 # 底栏「设置」→「连接模式」→「仅端口模式」→ 端口确认框确定
@@ -179,7 +181,7 @@ sleep 2
 echo "after force-stop native: $(native_pids | head -2)"
 echo "after force-stop listen: $(lan_listen_line)"
 [ -z "$(native_pids)" ] || fail "force-stop 后内核仍在（前置不成立）"
-BC=$(adb shell am broadcast -a "$ACTION_CHECK" -n "$PKG/.PortKeepaliveReceiver" -f 32 2>&1 | tr -d '\r')
+BC=$(adb shell am broadcast -a "$ACTION_CHECK" -n "$RECV" -f 32 2>&1 | tr -d '\r')
 echo "$BC"
 echo "$BC" | grep -q 'Broadcast completed' || fail "ACTION_CHECK 广播未被投递"
 RESTARTED=0
@@ -196,7 +198,7 @@ diag "ACTION_CHECK 拉起后"
 
 say "开机自启硬门：重启设备（BOOT_COMPLETED），仅端口模式应自启监听"
 # 先把 App 拉回前台一次，清掉 force-stop 的 stopped 标记，否则 BOOT_COMPLETED 不会投递
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
+adb shell am start -W -n "$ACT" >/dev/null 2>&1
 sleep 4
 adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
 sleep 1
@@ -216,7 +218,7 @@ echo "after boot listen: $(lan_listen_line)"
 diag "开机自启后"
 
 say "验收 #2：切回 VPN 模式 → 闹钟清除 → 连接后 tun0 接管、回环监听、通配释放"
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
+adb shell am start -W -n "$ACT" >/dev/null 2>&1
 sleep 4
 tap_text "ui_back_tab_settings" "设置" || fail "切回 VPN：底栏未找到「设置」页签"
 sleep 2
