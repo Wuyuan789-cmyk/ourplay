@@ -36,6 +36,9 @@ def main() -> int:
                 text=n.get("text") or "",
                 desc=n.get("content-desc") or "",
                 clickable=n.get("clickable") == "true",
+                x1=x1,
+                y1=y1,
+                x2=x2,
                 cx=(x1 + x2) // 2,
                 cy=(y1 + y2) // 2,
                 y2=y2,
@@ -60,20 +63,33 @@ def main() -> int:
     def visible(n):
         return not (exclude_bottom and n["cy"] > screen_h * 0.80)
 
+    def clickable_owner(n):
+        # Compose 的 dump 里文字常在不可点子节点上、clickable=true 在父容器上：
+        # 找包含该节点中心点的最小可点击节点；找不到返回 None
+        if n["clickable"]:
+            return n
+        owners = [
+            c for c in nodes
+            if c["clickable"] and c["x1"] <= n["cx"] <= c["x2"] and c["y1"] <= n["cy"] <= c["y2"]
+        ]
+        return min(owners, key=lambda c: (c["x2"] - c["x1"]) * (c["y2"] - c["y1"])) if owners else None
+
     for p in patterns:
         hits = []
         for n in nodes:
             lv = match_level(n, p)
             if lv is not None and visible(n):
-                hits.append((lv, n))
+                owner = clickable_owner(n)
+                hits.append((owner is None, lv, n["cy"], n, owner))
         if hits:
-            # 可点击节点优先：同一段文案可能同时出现在不可点的分组标题和可点行里；
+            # 能落到可点击节点的优先（同一段文案可能同时出现在分组标题和可点行里），
             # 同档再看匹配等级与纵向位置
-            hits.sort(key=lambda t: (not t[1]["clickable"], t[0], t[1]["cy"]))
-            n = hits[0][1]
-            print(f"tap {p!r} at ({n['cx']},{n['cy']}) text={n['text']!r} desc={n['desc']!r}")
+            hits.sort(key=lambda t: (t[0], t[1], t[2]))
+            _, _, _, n, owner = hits[0]
+            target = owner if owner is not None else n
+            print(f"tap {p!r} at ({target['cx']},{target['cy']}) text={n['text']!r} desc={n['desc']!r}")
             subprocess.run(
-                ["adb", "shell", "input", "tap", str(n["cx"]), str(n["cy"])], check=True
+                ["adb", "shell", "input", "tap", str(target["cx"]), str(target["cy"])], check=True
             )
             return 0
     print(f"not found: {patterns}")

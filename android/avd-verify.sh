@@ -79,9 +79,11 @@ if not text_nodes:
     print(f"未找到文案「{label}」")
     summary()
     sys.exit(1)
-t = text_nodes[0]
-click = [n for n in nodes if n["clickable"]
-         and n["x1"] <= t["cx"] <= n["x2"] and n["y1"] <= t["cy"] <= n["y2"]]
+# 同一文案可能既是分组标题又是可点行里的文字：对每个文案节点找包含它中心点的可点击节点
+click = []
+for t in text_nodes:
+    click += [n for n in nodes if n["clickable"]
+              and n["x1"] <= t["cx"] <= n["x2"] and n["y1"] <= t["cy"] <= n["y2"]]
 if not click:
     print(f"FAIL: 「{label}」所在位置没有可点击节点")
     summary()
