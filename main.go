@@ -1434,6 +1434,14 @@ func (s *socksServer) handle(c net.Conn) {
 		s.serveUDPAssociate(c)
 		return
 	}
+	// UDP-in-TCP（hev-socks5-tunnel 的 cmd=5 扩展）：同一条 TCP 流上带长度前缀的 UDP 数据报帧
+	if cmd == 5 {
+		if s.handshakeTimeout > 0 {
+			c.SetDeadline(time.Time{})
+		}
+		s.serveUDPInTCP(c)
+		return
+	}
 	if s.handshakeTimeout > 0 {
 		c.SetDeadline(time.Time{})
 	}
@@ -1543,8 +1551,8 @@ func (s *socksServer) readRequest(c net.Conn) (byte, string, error) {
 		return 0, "", fmt.Errorf("SOCKS 版本非 5：%d", hdr[0])
 	}
 	cmd := hdr[1]
-	if cmd != 1 && cmd != 3 {
-		return 0, "", fmt.Errorf("只支持 CONNECT/UDP ASSOCIATE（cmd=%d）", cmd)
+	if cmd != 1 && cmd != 3 && cmd != 5 {
+		return 0, "", fmt.Errorf("只支持 CONNECT/UDP ASSOCIATE/UDP-IN-TCP（cmd=%d）", cmd)
 	}
 	var host string
 	switch hdr[3] {

@@ -7,6 +7,11 @@
 
 ### Added
 
+- **UDP 支持（hev 的 UDP-in-TCP / cmd=5）**：内核新增 SOCKS5 cmd=5 处理——回标准 SOCKS5 应答后，
+  在同一条 TCP 流上按 `[datlen u16 BE][hdrlen u8][ATYP+ADDR+PORT][DATA]` 帧格式双向收发 UDP 数据报，
+  每个数据报经 SS UDP（自定义节点走标准 SS UDP，无 preamble）往返；配套单测 `TestUDPInTCPFraming`。
+  内置 zs 节点仍不回 UDP 包，需配合支持 UDP 的自定义 SS 节点使用
+
 - **热点共享（移植自 VPN-share）**：底栏新增「共享」页，把本机 VPN 共享给热点设备。
   通过无线 ADB 自连接拉起 uid 2000 的 shell 服务（`dev.shizzi.adb.ShellServerMain`），
   在 shell 进程内创建测试网络 TUN + gvisor 数据面（`datapath.aar`，gomobile 编译），

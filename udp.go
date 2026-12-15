@@ -20,6 +20,7 @@ import (
 	"log"
 	"net"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -200,20 +201,37 @@ func (s *socksServer) relayUDPDatagram(pc *net.UDPConn, cli *net.UDPAddr, pkt []
 	if err != nil {
 		return
 	}
+	dec, err := s.udpRoundTrip(target, data, verbose)
+	if err != nil {
+		log.Printf("[socks5] UDP %s %v", target, err)
+		return
+	}
+	// 回给客户端：SOCKS5 UDP 头（目标地址 + 数据）
+	hdr, err := encodeAddr(target)
+	if err != nil {
+		return
+	}
+	resp := append([]byte{0, 0, 0}, hdr...)
+	resp = append(resp, dec...)
+	_, _ = pc.WriteToUDP(resp, cli)
+}
+
+// udpRoundTrip 把一个 UDP 数据报经节点发到目标，最多等 3s 取回包，返回解密后的载荷（只有 DATA，无地址头）。
+func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]byte, error) {
 	n, _ := s.pool.snapshot()
 	if n.Password == "" {
-		return
+		return nil, errors.New("无节点密码")
 	}
 	key := evpBytesToKey([]byte(n.Password), 32)
 
 	plain, err := encodeAddr(target)
 	if err != nil {
-		return
+		return nil, err
 	}
 	plain = append(plain, data...)
 	enc, err := ssUDPEncrypt(key, plain)
 	if err != nil {
-		return
+		return nil, err
 	}
 	// 内置 zs 隧道的 UDP 需要 preamble 鉴权（实验性，见 udpPreamble 注释）；
 	// 自定义节点是标准 Shadowsocks，服务端不认 preamble，拼上必然被丢弃。
@@ -225,18 +243,17 @@ func (s *socksServer) relayUDPDatagram(pc *net.UDPConn, cli *net.UDPAddr, pkt []
 
 	raddr, err := net.ResolveUDPAddr("udp", n.addr())
 	if err != nil {
-		return
+		return nil, err
 	}
 	conn, err := net.DialUDP("udp", nil, raddr)
 	if err != nil {
-		return
+		return nil, err
 	}
 	defer conn.Close()
 
 	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
 	if _, err := conn.Write(enc); err != nil {
-		log.Printf("[socks5] UDP %s 发送失败: %v", target, err)
-		return
+		return nil, fmt.Errorf("发送失败: %v", err)
 	}
 	if verbose {
 		log.Printf("[socks5] UDP %s 发包 %dB", target, len(data))
@@ -244,23 +261,92 @@ func (s *socksServer) relayUDPDatagram(pc *net.UDPConn, cli *net.UDPAddr, pkt []
 	rbuf := make([]byte, 64*1024)
 	rn, err := conn.Read(rbuf)
 	if err != nil || rn <= 0 {
-		log.Printf("[socks5] UDP %s 无回包: %v", target, err)
-		return
+		return nil, fmt.Errorf("无回包: %v", err)
 	}
 	dec, err := ssUDPDecrypt(key, rbuf[:rn])
 	if err != nil {
-		log.Printf("[socks5] UDP %s 回包解密失败: %v", target, err)
-		return
+		return nil, fmt.Errorf("回包解密失败: %v", err)
 	}
 	if verbose {
 		log.Printf("[socks5] UDP %s 收包 %dB", target, len(dec))
 	}
-	// 回给客户端：SOCKS5 UDP 头（目标地址 + 数据）
-	hdr, err := encodeAddr(target)
-	if err != nil {
+	return dec, nil
+}
+
+// serveUDPInTCP 处理 SOCKS5 cmd=5（hev-socks5-tunnel 的 UDP-in-TCP 扩展）：
+// 请求头后回标准 SOCKS5 成功应答，随后在同一条 TCP 流上双向收发带长度前缀的 UDP 数据报帧：
+//
+//	[datlen u16 BE][hdrlen u8][ATYP+ADDR+PORT][DATA]   hdrlen = 3 + len(addr)
+//
+// 每个数据报独立往返（3s 超时），回包用请求帧里的地址头写回。
+func (s *socksServer) serveUDPInTCP(ctl net.Conn) {
+	if _, err := ctl.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
 		return
 	}
-	resp := append([]byte{0, 0, 0}, hdr...)
-	resp = append(resp, dec...)
-	_, _ = pc.WriteToUDP(resp, cli)
+	if s.logger {
+		log.Printf("[socks5] UDP-in-TCP %s", ctl.RemoteAddr())
+	}
+
+	var wmu sync.Mutex
+	writeFrame := func(addr, data []byte) error {
+		if len(data) > 65535 {
+			data = data[:65535]
+		}
+		hdrlen := 3 + len(addr)
+		if hdrlen > 255 {
+			return fmt.Errorf("hdrlen 超长 %d", hdrlen)
+		}
+		frame := make([]byte, 0, 3+len(addr)+len(data))
+		frame = append(frame, byte(len(data)>>8), byte(len(data)))
+		frame = append(frame, byte(hdrlen))
+		frame = append(frame, addr...)
+		frame = append(frame, data...)
+		wmu.Lock()
+		defer wmu.Unlock()
+		_, err := ctl.Write(frame)
+		return err
+	}
+
+	var pre [3]byte
+	first := true
+	for {
+		if _, err := io.ReadFull(ctl, pre[:]); err != nil {
+			return
+		}
+		datlen := int(binary.BigEndian.Uint16(pre[0:2]))
+		hdrlen := int(pre[2])
+		if hdrlen < 5 {
+			log.Printf("[socks5] UDP-in-TCP 非法帧 hdrlen=%d", hdrlen)
+			return
+		}
+		addrBuf := make([]byte, hdrlen-3)
+		if _, err := io.ReadFull(ctl, addrBuf); err != nil {
+			return
+		}
+		data := make([]byte, datlen)
+		if _, err := io.ReadFull(ctl, data); err != nil {
+			return
+		}
+		target, _, _, err := parseAddrPrefix(addrBuf)
+		if err != nil {
+			continue
+		}
+		verbose := first && s.logger
+		first = false
+		if verbose {
+			log.Printf("[socks5] UDP-in-TCP 首个数据报 %s %dB", target, len(data))
+		}
+		go func(target string, addrBuf, data []byte, verbose bool) {
+			resp, err := s.udpRoundTrip(target, data, verbose)
+			if err != nil {
+				if verbose {
+					log.Printf("[socks5] UDP-in-TCP %s %v", target, err)
+				}
+				return
+			}
+			if err := writeFrame(addrBuf, resp); err != nil {
+				log.Printf("[socks5] UDP-in-TCP 回写失败: %v", err)
+			}
+		}(target, addrBuf, data, verbose)
+	}
 }

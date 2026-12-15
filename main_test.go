@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -546,4 +547,118 @@ func base64RawURL(s string) string {
 		}
 	}
 	return string(out)
+}
+
+// cmd=5（hev-socks5-tunnel 的 UDP-in-TCP 扩展）：
+// 请求头后回标准 SOCKS5 应答，随后同一条 TCP 流上收发 [datlen][hdrlen][addr][data] 帧。
+func TestUDPInTCPFraming(t *testing.T) {
+	nodeConn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nodeConn.Close()
+	const password = "test-pass"
+	key := evpBytesToKey([]byte(password), 32)
+
+	got := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 64*1024)
+		n, from, err := nodeConn.ReadFromUDP(buf)
+		if err != nil {
+			return
+		}
+		dec, err := ssUDPDecrypt(key, buf[:n])
+		if err != nil {
+			got <- "decrypt error: " + err.Error()
+			return
+		}
+		target, data, _, err := parseAddrPrefix(dec)
+		if err != nil {
+			got <- "parse error: " + err.Error()
+			return
+		}
+		got <- target + "|" + string(data)
+		resp, err := ssUDPEncrypt(key, []byte("pong"))
+		if err != nil {
+			return
+		}
+		_, _ = nodeConn.WriteToUDP(resp, from)
+	}()
+
+	p := &pool{}
+	_, portStr, _ := net.SplitHostPort(nodeConn.LocalAddr().String())
+	port, _ := strconv.Atoi(portStr)
+	p.setCustom(node{Host: "127.0.0.1", Port: port, Password: password})
+
+	srv := &socksServer{pool: p, handshakeTimeout: time.Second, dialTimeout: time.Second}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go srv.serve(ln)
+
+	c, err := net.DialTimeout("tcp", ln.Addr().String(), 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+
+	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
+		t.Fatal(err)
+	}
+	hello := make([]byte, 2)
+	if _, err := io.ReadFull(c, hello); err != nil || hello[1] != 0 {
+		t.Fatalf("greeting: %v %v", hello, err)
+	}
+	// cmd=5 请求：ATYP=1, 0.0.0.0:0（hev 客户端固定填零地址）
+	if _, err := c.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
+		t.Fatal(err)
+	}
+	rep := make([]byte, 10)
+	if _, err := io.ReadFull(c, rep); err != nil {
+		t.Fatalf("cmd=5 reply: %v", err)
+	}
+	if rep[0] != 5 || rep[1] != 0 {
+		t.Fatalf("cmd=5 reply 应为成功: %v", rep)
+	}
+
+	addr, err := encodeAddr("1.2.3.4:53")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("ping")
+	frame := []byte{0, byte(len(payload)), byte(3 + len(addr))}
+	frame = append(frame, addr...)
+	frame = append(frame, payload...)
+	if _, err := c.Write(frame); err != nil {
+		t.Fatal(err)
+	}
+
+	var pre [3]byte
+	if _, err := io.ReadFull(c, pre[:]); err != nil {
+		t.Fatalf("回包前缀: %v", err)
+	}
+	datlen := int(pre[0])<<8 | int(pre[1])
+	hdrlen := int(pre[2])
+	if hdrlen != 3+len(addr) {
+		t.Fatalf("回包 hdrlen=%d，期望 %d", hdrlen, 3+len(addr))
+	}
+	rest := make([]byte, hdrlen-3+datlen)
+	if _, err := io.ReadFull(c, rest); err != nil {
+		t.Fatalf("回包体: %v", err)
+	}
+	if string(rest[hdrlen-3:]) != "pong" {
+		t.Fatalf("回包数据=%q，期望 pong", rest[hdrlen-3:])
+	}
+
+	select {
+	case s := <-got:
+		if s != "1.2.3.4:53|ping" {
+			t.Fatalf("节点收到=%q", s)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("节点未收到 UDP 数据报")
+	}
 }
