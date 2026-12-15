@@ -10,11 +10,11 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"net/url"
 	"crypto/tls"
 	"encoding/hex"
 	"fmt"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 )

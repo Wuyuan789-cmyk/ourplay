@@ -18,11 +18,11 @@ import (
 )
 
 const (
-	vlessVersion     = 0x00
-	vlessCmdTCP      = 0x01
-	vlessAtypIPv4    = 0x01
-	vlessAtypDomain  = 0x02
-	vlessAtypIPv6    = 0x03
+	vlessVersion    = 0x00
+	vlessCmdTCP     = 0x01
+	vlessAtypIPv4   = 0x01
+	vlessAtypDomain = 0x02
+	vlessAtypIPv6   = 0x03
 )
 
 // parseVlessUUID 解析 UUID 字符串为 16 字节原始数据。
@@ -104,11 +104,11 @@ func dialVless(ctx context.Context, n node, target string) (net.Conn, error) {
 
 	// 构造请求头
 	hs := make([]byte, 0, 1+16+1+1+len(addr))
-	hs = append(hs, vlessVersion)        // 版本
-	hs = append(hs, uuid[:]...)          // UUID (16 bytes)
-	hs = append(hs, 0x00)                // 附加信息长度 = 0
-	hs = append(hs, vlessCmdTCP)         // 指令 = TCP
-	hs = append(hs, addr...)             // 端口 + 地址
+	hs = append(hs, vlessVersion) // 版本
+	hs = append(hs, uuid[:]...)   // UUID (16 bytes)
+	hs = append(hs, 0x00)         // 附加信息长度 = 0
+	hs = append(hs, vlessCmdTCP)  // 指令 = TCP
+	hs = append(hs, addr...)      // 端口 + 地址
 
 	if _, err := tlsConn.Write(hs); err != nil {
 		tlsConn.Close()
