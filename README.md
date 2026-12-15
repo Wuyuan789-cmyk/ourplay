@@ -176,6 +176,13 @@ APK 由 CI 构建，push main 时覆盖发布到 **ci-latest**（滚动预览 pr
 - **风控**：同一设备标识高频拉取节点目录会把地址替换成占位 `10.0.0.1`。
 - 节点密码/票据只在内存中使用，不落盘、不打印。
 
+## 许可与署名
+
+热点共享移植自 [VPN-share](https://github.com/yufenghub/VPN-share)（MIT，Copyright (c) 2026 yufenghub），
+上游基于 carlelieser 的 Shizzi v0.4.0-rc.3；ADB 模块来自 LibADB Android 3.1.1（Apache-2.0）
+与 SPAKE2（LGPL-3.0-or-later）。完整声明见 `NOTICE.md`，许可证文本见
+`android/app/src/main/assets/licenses/` 与 `android/adb/NOTICE.md`。
+
 ## 免责
 
 仅用于自有网络的协议研究与连通性测试。请遵守服务条款与当地法律法规。
