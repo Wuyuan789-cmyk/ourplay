@@ -18,7 +18,8 @@ def main() -> int:
         return 2
     dump = args[0]
     exclude_bottom = "--exclude-bottom" in args[1:]
-    patterns = [a for a in args[1:] if a != "--exclude-bottom"]
+    exact = "--exact" in args[1:]
+    patterns = [a for a in args[1:] if a not in ("--exclude-bottom", "--exact")]
     try:
         root = ET.parse(dump).getroot()
     except Exception as e:
@@ -78,7 +79,9 @@ def main() -> int:
         hits = []
         for n in nodes:
             lv = match_level(n, p)
-            if lv is not None and visible(n):
+            if lv is None or (exact and lv > 1):
+                continue
+            if visible(n):
                 owner = clickable_owner(n)
                 hits.append((owner is None, lv, n["cy"], n, owner))
         if hits:

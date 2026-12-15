@@ -133,8 +133,8 @@ tap_text "ui_tab_connect" "连接" || fail "底栏未找到「连接」页签"
 sleep 2
 CONNECTED=0
 for i in 1 2 3 4 5 6; do
-    if tap_text "ui_connect_$i" --exclude-bottom "连接"; then CONNECTED=1; break; fi
-    scroll_top
+    if tap_text "ui_connect_$i" --exclude-bottom --exact "连接"; then CONNECTED=1; break; fi
+    scroll_bottom
     sleep 2
 done
 [ "$CONNECTED" = "1" ] || fail "未找到「连接」按钮"
@@ -240,6 +240,13 @@ ALARMS_GONE=$(ourplay_alarms)
 echo "--- alarm after switch back ---"; echo "${ALARMS_GONE:-<none>}"
 [ -z "$ALARMS_GONE" ] || fail "切回 VPN 后闹钟未取消（dumpsys alarm 仍有 ourplay）"
 
+# 切模式时原本已连接 → restartTunnel 会自动拉起 VPN，VpnService.prepare 授权框立刻弹出；
+# 先点掉授权框（否则连接看门狗 45s 超时会把刚起来的 VPN 停掉）
+for i in 1 2 3; do
+    tap_text "ui_vpn_auth_$i" "OK" "确定" "允许" "Allow" || break
+    sleep 1
+done
+
 # 原本已连接时切模式会自动重连；未自动连则回「连接」页签手动点连接
 AUTO=0
 for i in $(seq 1 15); do
@@ -250,8 +257,8 @@ if [ "$AUTO" = "0" ]; then
     tap_text "ui_vpn_tab_connect" "连接" || true
     sleep 2
     for i in 1 2 3 4 5; do
-        tap_text "ui_vpn_connect_$i" --exclude-bottom "连接" && break
-        scroll_top
+        tap_text "ui_vpn_connect_$i" --exclude-bottom --exact "连接" && break
+        scroll_bottom
         sleep 2
     done
     for i in 1 2 3; do
