@@ -90,15 +90,29 @@ func dialVless(ctx context.Context, n node, target string) (net.Conn, error) {
 		return nil, fmt.Errorf("VLESS TLS 握手失败: %w", err)
 	}
 
+	conn := net.Conn(tlsConn)
+	if n.Net == "ws" {
+		wsHost := n.HostHdr
+		if wsHost == "" {
+			wsHost = serverName
+		}
+		ws, err := dialWS(conn, wsHost, n.Path)
+		if err != nil {
+			tlsConn.Close()
+			return nil, err
+		}
+		conn = ws
+	}
+
 	uuid, err := parseVlessUUID(n.Password)
 	if err != nil {
-		tlsConn.Close()
+		conn.Close()
 		return nil, err
 	}
 
 	addr, err := encodeVlessAddr(target)
 	if err != nil {
-		tlsConn.Close()
+		conn.Close()
 		return nil, err
 	}
 
@@ -110,27 +124,27 @@ func dialVless(ctx context.Context, n node, target string) (net.Conn, error) {
 	hs = append(hs, vlessCmdTCP)  // 指令 = TCP
 	hs = append(hs, addr...)      // 端口 + 地址
 
-	if _, err := tlsConn.Write(hs); err != nil {
-		tlsConn.Close()
+	if _, err := conn.Write(hs); err != nil {
+		conn.Close()
 		return nil, fmt.Errorf("VLESS 握手写入失败: %w", err)
 	}
 
 	// 读取响应头（版本 1 字节 + 附加信息长度 1 字节 + 附加信息 N 字节）
 	var respHdr [2]byte
-	if _, err := tlsConn.Read(respHdr[:]); err != nil {
-		tlsConn.Close()
+	if _, err := conn.Read(respHdr[:]); err != nil {
+		conn.Close()
 		return nil, fmt.Errorf("VLESS 响应头读取失败: %w", err)
 	}
 	addonLen := int(respHdr[1])
 	if addonLen > 0 {
 		addons := make([]byte, addonLen)
-		if _, err := tlsConn.Read(addons); err != nil {
-			tlsConn.Close()
+		if _, err := conn.Read(addons); err != nil {
+			conn.Close()
 			return nil, fmt.Errorf("VLESS 附加信息读取失败: %w", err)
 		}
 	}
 
-	return tlsConn, nil
+	return conn, nil
 }
 
 // parseVlessURI 解析 vless://uuid@host:port?encryption=none&security=tls&sni=...&allowInsecure=1#name
@@ -173,10 +187,20 @@ func parseVlessURI(uri string) (node, error) {
 			continue
 		}
 		switch strings.ToLower(k) {
-		case "sni", "peer", "host":
+		case "sni", "peer":
 			if v != "" {
 				n.SNI = v
 			}
+		case "host":
+			if v != "" {
+				n.HostHdr = v
+			}
+		case "type", "net":
+			if v != "" {
+				n.Net = strings.ToLower(v)
+			}
+		case "path":
+			n.Path = v
 		case "allowinsecure", "insecure", "skip-cert-verify":
 			n.Insecure = v == "1" || strings.EqualFold(v, "true")
 		case "security":

@@ -25,6 +25,13 @@ data class CustomNode(
     val sni: String = "",
     /** trojan 是否跳过证书校验（公共节点常见自签）。 */
     val insecure: Boolean = false,
+    /** VLESS / VMess 传输与参数（仅自定义节点）。 */
+    val net: String = "tcp",
+    val path: String = "",
+    val hostHdr: String = "",
+    val aid: Int = 0,
+    val scy: String = "auto",
+    val tls: Boolean = false,
 ) {
     val addr: String get() = "$host:$port"
     /** 显示用协议名。 */
@@ -32,8 +39,8 @@ data class CustomNode(
 
     /** 传给内核 -custom-node 的值：统一用 URI，内核按协议分派。 */
     val coreArg: String
-        get() = if (protocol == "trojan") {
-            buildString {
+        get() = when (protocol) {
+            "trojan" -> buildString {
                 append("trojan://")
                 append(java.net.URLEncoder.encode(password, "UTF-8"))
                 append("@")
@@ -45,13 +52,51 @@ data class CustomNode(
                 if (insecure) q += "allowInsecure=1"
                 if (q.isNotEmpty()) append("?" + q.joinToString("&"))
             }
-        } else {
-            val userInfo = android.util.Base64.encodeToString(
-                "$method:$password".toByteArray(),
-                android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
-                    or android.util.Base64.URL_SAFE,
-            )
-            "ss://$userInfo@$host:$port"
+            "vless" -> buildString {
+                append("vless://")
+                append(java.net.URLEncoder.encode(password, "UTF-8"))
+                append("@")
+                append(host)
+                append(":")
+                append(port)
+                val q = mutableListOf("encryption=none", "security=tls")
+                if (sni.isNotBlank()) q += "sni=${java.net.URLEncoder.encode(sni, "UTF-8")}"
+                if (insecure) q += "allowInsecure=1"
+                if (net.isNotBlank() && net != "tcp") q += "type=$net"
+                if (hostHdr.isNotBlank()) q += "host=${java.net.URLEncoder.encode(hostHdr, "UTF-8")}"
+                if (path.isNotBlank()) q += "path=${java.net.URLEncoder.encode(path, "UTF-8")}"
+                append("?" + q.joinToString("&"))
+                if (name.isNotBlank()) append("#" + java.net.URLEncoder.encode(name, "UTF-8"))
+            }
+            "vmess" -> {
+                val json = org.json.JSONObject()
+                    .put("v", "2")
+                    .put("ps", name)
+                    .put("add", host)
+                    .put("port", port)
+                    .put("id", password)
+                    .put("aid", aid)
+                    .put("scy", scy.ifBlank { "auto" })
+                    .put("net", net.ifBlank { "tcp" })
+                    .put("type", "none")
+                    .put("host", hostHdr)
+                    .put("path", path)
+                    .put("tls", if (tls) "tls" else "")
+                    .put("sni", sni)
+                val b64 = android.util.Base64.encodeToString(
+                    json.toString().toByteArray(),
+                    android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+                )
+                "vmess://$b64"
+            }
+            else -> {
+                val userInfo = android.util.Base64.encodeToString(
+                    "$method:$password".toByteArray(),
+                    android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+                        or android.util.Base64.URL_SAFE,
+                )
+                "ss://$userInfo@$host:$port"
+            }
         }
 }
 
@@ -78,6 +123,12 @@ object CustomNodeStore {
                     protocol = o.optString("protocol", "ss"),
                     sni = o.optString("sni"),
                     insecure = o.optBoolean("insecure"),
+                    net = o.optString("net", "tcp"),
+                    path = o.optString("path"),
+                    hostHdr = o.optString("hostHdr"),
+                    aid = o.optInt("aid"),
+                    scy = o.optString("scy", "auto"),
+                    tls = o.optBoolean("tls"),
                 )
             }.getOrNull()?.takeIf { it.host.isNotBlank() && it.port > 0 && it.password.isNotBlank() }
         }.sortedByDescending { it.favorite }
@@ -96,7 +147,13 @@ object CustomNodeStore {
                     .put("favorite", n.favorite)
                     .put("protocol", n.protocol)
                     .put("sni", n.sni)
-                    .put("insecure", n.insecure),
+                    .put("insecure", n.insecure)
+                    .put("net", n.net)
+                    .put("path", n.path)
+                    .put("hostHdr", n.hostHdr)
+                    .put("aid", n.aid)
+                    .put("scy", n.scy)
+                    .put("tls", n.tls),
             )
         }
         prefs(ctx).edit().putString(PREF_LIST, arr.toString()).apply()

@@ -35,7 +35,7 @@ object SubscriptionParser {
     }
 
     /**
-     * 推荐源用的宽松解析：任何格式都尽量挖出 ss:// 节点（这些源常混着 vmess）。
+     * 推荐源用的宽松解析：任何格式都尽量挖出 ss/trojan/vless/vmess 节点（这些源常混着各种协议）。
      */
     fun parseLenient(body: String): List<CustomNode> {
         val text = body.trim()
@@ -47,9 +47,15 @@ object SubscriptionParser {
         candidates.forEach { c ->
             // 明文列表
             c.lineSequence().map { it.trim() }.filter {
-                it.startsWith("ss://") || it.startsWith("trojan://")
+                it.startsWith("ss://") || it.startsWith("trojan://") ||
+                    it.startsWith("vless://") || it.startsWith("vmess://")
             }.forEach { line ->
-                val n = if (line.startsWith("trojan://")) parseTrojanUri(line) else parseSsUri(line)
+                val n = when {
+                    line.startsWith("trojan://") -> parseTrojanUri(line)
+                    line.startsWith("vless://") -> parseVlessUri(line)
+                    line.startsWith("vmess://") -> parseVmessUri(line)
+                    else -> parseSsUri(line)
+                }
                 n?.let { out += it }
             }
             // Clash YAML
@@ -91,6 +97,82 @@ object SubscriptionParser {
         )
     }.getOrNull()
 
+    /** vless://uuid@host:port?encryption=none&security=tls&sni=…&type=tcp&allowInsecure=1#name */
+    fun parseVlessUri(uri: String): CustomNode? = runCatching {
+        var body = uri.removePrefix("vless://").trim()
+        val name = body.substringAfter('#', "").let { decodePercent(it).ifBlank { "vless 节点" } }
+        body = body.substringBefore('#')
+        val query = body.substringAfter('?', "")
+        body = body.substringBefore('?')
+        val at = body.lastIndexOf('@')
+        if (at <= 0) return null
+        val uuid = decodePercent(body.substring(0, at))
+        val hostPort = body.substring(at + 1)
+        val host = if (hostPort.startsWith("[")) {
+            hostPort.substringAfter('[').substringBefore(']')
+        } else {
+            hostPort.substringBeforeLast(':')
+        }
+        val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
+        if (host.isBlank() || port <= 0 || uuid.isBlank()) return null
+        var sni = ""
+        var insecure = false
+        var net = "tcp"
+        var path = ""
+        var hostHdr = ""
+        var security = "tls"
+        query.split('&').forEach { kv ->
+            val k = kv.substringBefore('=').lowercase()
+            val v = decodePercent(kv.substringAfter('=', ""))
+            when (k) {
+                "sni", "peer" -> if (v.isNotBlank()) sni = v
+                "allowinsecure", "insecure" -> insecure = v == "1" || v.equals("true", true)
+                "type", "net" -> if (v.isNotBlank()) net = v.lowercase()
+                "host" -> hostHdr = v
+                "path" -> path = v
+                "security" -> if (v.isNotBlank()) security = v.lowercase()
+            }
+        }
+        // 内核 VLESS 只支持 TLS（+ 可选 WS）；reality / none 暂不接收
+        if (security != "tls") return null
+        CustomNode(
+            name = cleanName(name), host = host, port = port, password = uuid,
+            protocol = "vless", sni = sni, insecure = insecure,
+            net = net, path = path, hostHdr = hostHdr, tls = true,
+        )
+    }.getOrNull()
+
+    /** vmess://base64(JSON) → 节点。JSON 是扁平结构，用轻量字段提取（不依赖 org.json，便于 JVM 单测）。 */
+    fun parseVmessUri(uri: String): CustomNode? = runCatching {
+        val body = uri.removePrefix("vmess://").trim().substringBefore('#')
+        if (body.isBlank()) return null
+        val json = decodeBase64(body)?.takeIf { it.trimStart().startsWith("{") } ?: return null
+        val host = jsonField(json, "add").trim()
+        val port = jsonField(json, "port").trim().toIntOrNull() ?: return null
+        val id = jsonField(json, "id").trim()
+        if (host.isBlank() || port <= 0 || id.isBlank()) return null
+        val tls = jsonField(json, "tls").equals("tls", true)
+        val net = jsonField(json, "net").ifBlank { "tcp" }.lowercase()
+        val scy = jsonField(json, "scy").ifBlank { "auto" }.lowercase()
+        val aid = jsonField(json, "aid").trim().toIntOrNull() ?: 0
+        val sni = jsonField(json, "sni").ifBlank { if (tls) host else "" }
+        CustomNode(
+            name = cleanName(jsonField(json, "ps").ifBlank { host }),
+            host = host, port = port, password = id, protocol = "vmess",
+            sni = sni, insecure = false,
+            net = net, path = jsonField(json, "path"), hostHdr = jsonField(json, "host"),
+            aid = aid, scy = scy, tls = tls,
+        )
+    }.getOrNull()
+
+    /** 从扁平 JSON 里取字段：值可以是字符串或数字/布尔；不存在返回空串。 */
+    private fun jsonField(json: String, key: String): String {
+        val m = Regex("\\\"" + Regex.escape(key) + "\\\"\\s*:\\s*(?:\\\"((?:[^\\\"\\\\]|\\\\.)*)\\\"|([^,}\\s]+))")
+            .find(json) ?: return ""
+        val str = m.groupValues[1]
+        return if (str.isNotEmpty()) str.replace("\\\"", "\"") else m.groupValues[2].trim()
+    }
+
     /** ss:// 链接 → 节点。支持 SIP002（userinfo@host:port）与旧的 base64(method:pass@host:port)。 */
     fun parseSsUri(uri: String): CustomNode? {
         val body = uri.removePrefix("ss://").trim()
@@ -124,11 +206,31 @@ object SubscriptionParser {
             when {
                 line.startsWith("ss://") -> {
                     val n = parseSsUri(line)
-                    if (n == null) skipped++ else out += n.copy(name = qualify(tag, n.name))
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["ss"] = (skippedProtocols["ss"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
                 }
                 line.startsWith("trojan://") -> {
                     val n = parseTrojanUri(line)
-                    if (n == null) skipped++ else out += n.copy(name = qualify(tag, n.name))
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["trojan"] = (skippedProtocols["trojan"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
+                }
+                line.startsWith("vless://") -> {
+                    val n = parseVlessUri(line)
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["vless"] = (skippedProtocols["vless"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
+                }
+                line.startsWith("vmess://") -> {
+                    val n = parseVmessUri(line)
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["vmess"] = (skippedProtocols["vmess"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
                 }
                 line.contains("://") -> {
                     skipped++

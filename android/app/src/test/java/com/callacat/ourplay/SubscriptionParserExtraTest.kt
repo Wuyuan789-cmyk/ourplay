@@ -70,13 +70,63 @@ class SubscriptionParserExtraTest {
             ss,
             "vmess://eyJhZGQiOiIyLjIuMi4yIn0=",
             "vmess://eyJhZGQiOiIzLjMuMy4zIn0=",
-            "vless://uuid@4.4.4.4:443",
+            "hysteria2://pw@4.4.4.4:443",
         ).joinToString("\n")
         val parsed = SubscriptionParser.parse(text, "")
         assertNotNull(parsed)
         assertEquals("1 个可用", 1, parsed!!.nodes.size)
         assertEquals("3 个被跳过", 3, parsed.skipped)
-        assertEquals("vmess 2 个", 2, parsed.skippedProtocols["vmess"])
-        assertEquals("vless 1 个", 1, parsed.skippedProtocols["vless"])
+        assertEquals("vmess 2 个（缺 port/id）", 2, parsed.skippedProtocols["vmess"])
+        assertEquals("hysteria2 1 个", 1, parsed.skippedProtocols["hysteria2"])
+    }
+
+    @Test
+    fun `vless 基础形态与参数`() {
+        val node = SubscriptionParser.parseVlessUri(
+            "vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443" +
+                "?encryption=none&security=tls&sni=cdn.example.com&type=ws&host=h.example.com&path=%2Fws&allowInsecure=1#VLESS-01",
+        )
+        assertNotNull(node)
+        assertEquals("vless", node!!.protocol)
+        assertEquals("b831381d-6324-4d53-ad4f-8cda48b30811", node.password)
+        assertEquals("example.com", node.host)
+        assertEquals(443, node.port)
+        assertEquals("cdn.example.com", node.sni)
+        assertEquals("ws", node.net)
+        assertEquals("h.example.com", node.hostHdr)
+        assertEquals("/ws", node.path)
+        assertTrue(node.insecure)
+        assertTrue(node.tls)
+    }
+
+    @Test
+    fun `vless reality 被拒绝`() {
+        assertNull(SubscriptionParser.parseVlessUri("vless://uuid@1.2.3.4:443?security=reality&pbk=xx"))
+    }
+
+    @Test
+    fun `vmess 基础形态`() {
+        val json = """{"v":"2","ps":"VM-01","add":"2.2.2.2","port":"443","id":"b831381d-6324-4d53-ad4f-8cda48b30811","aid":"0","scy":"auto","net":"tcp","tls":"tls","sni":"s.example.com"}"""
+        val b64 = java.util.Base64.getEncoder().encodeToString(json.toByteArray())
+        val node = SubscriptionParser.parseVmessUri("vmess://$b64")
+        assertNotNull(node)
+        assertEquals("vmess", node!!.protocol)
+        assertEquals("2.2.2.2", node.host)
+        assertEquals(443, node.port)
+        assertEquals("b831381d-6324-4d53-ad4f-8cda48b30811", node.password)
+        assertEquals("auto", node.scy)
+        assertTrue(node.tls)
+        assertEquals("s.example.com", node.sni)
+    }
+
+    @Test
+    fun `parseLenient 支持 vless 与 vmess`() {
+        val vless = "vless://uuid@4.4.4.4:443?security=tls&sni=a.com#v"
+        val vmessJson = """{"v":"2","ps":"m","add":"5.5.5.5","port":443,"id":"uuid2","aid":0,"scy":"auto","net":"tcp"}"""
+        val vmess = "vmess://" + java.util.Base64.getEncoder().encodeToString(vmessJson.toByteArray())
+        val list = SubscriptionParser.parseLenient("$vless\n$vmess")
+        assertEquals(2, list.size)
+        assertEquals("vless", list[0].protocol)
+        assertEquals("vmess", list[1].protocol)
     }
 }

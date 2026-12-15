@@ -1,12 +1,20 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -660,5 +668,256 @@ func TestUDPInTCPFraming(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("节点未收到 UDP 数据报")
+	}
+}
+
+// v2ray-core 的 KDF 测试向量（proxy/vmess/aead/kdf_test.go）。
+func TestVmessKDFVector(t *testing.T) {
+	got := vmessKDF([]byte("Demo Key for KDF Value Test"),
+		"Demo Path for KDF Value Test", "Demo Path for KDF Value Test2", "Demo Path for KDF Value Test3")
+	want := "53e9d7e1bd7bd25022b71ead07d8a596efc8a845c7888652fd684b4903dc8892"
+	if hex.EncodeToString(got) != want {
+		t.Fatalf("KDF=%x want=%s", got, want)
+	}
+}
+
+// vmess://base64(JSON) 解析。
+func TestParseVmessURI(t *testing.T) {
+	raw := `{"v":"2","ps":"n1","add":"1.2.3.4","port":"443","id":"b831381d-6324-4d53-ad4f-8cda48b30811","aid":"0","scy":"auto","net":"tcp","tls":"tls","sni":"example.com"}`
+	uri := "vmess://" + base64StdEncode(raw)
+	n, err := parseVmessURI(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Host != "1.2.3.4" || n.Port != 443 || n.Protocol != "vmess" || n.Password != "b831381d-6324-4d53-ad4f-8cda48b30811" {
+		t.Fatalf("解析结果不对: %+v", n)
+	}
+	if !n.TLS || n.SNI != "example.com" || n.Net != "tcp" || n.Scy != "auto" || n.Aid != 0 {
+		t.Fatalf("参数不对: %+v", n)
+	}
+}
+
+func base64StdEncode(s string) string {
+	return base64.StdEncoding.EncodeToString([]byte(s))
+}
+
+// VMess AEAD 握手 + chunk 流往返：假服务端按协议解开请求头、回响应头，再收发一个 chunk。
+func TestVmessDialRoundTrip(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	const uuidStr = "b831381d-6324-4d53-ad4f-8cda48b30811"
+	uuid, _ := parseVmessUUID(uuidStr)
+	cmdKey := vmessCmdKey(uuid)
+
+	srvErr := make(chan error, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			srvErr <- err
+			return
+		}
+		defer c.Close()
+		var authID [16]byte
+		if _, err := io.ReadFull(c, authID[:]); err != nil {
+			srvErr <- err
+			return
+		}
+		var encLen [18]byte
+		if _, err := io.ReadFull(c, encLen[:]); err != nil {
+			srvErr <- err
+			return
+		}
+		var nonce [8]byte
+		if _, err := io.ReadFull(c, nonce[:]); err != nil {
+			srvErr <- err
+			return
+		}
+		lenGCM, _ := vmessGCM(vmessKDF16(cmdKey, vmessHeaderLenKeySalt, string(authID[:]), string(nonce[:])))
+		lenIV := vmessKDF(cmdKey, vmessHeaderLenIVSalt, string(authID[:]), string(nonce[:]))[:12]
+		decLen, err := lenGCM.Open(nil, lenIV, encLen[:], authID[:])
+		if err != nil {
+			srvErr <- err
+			return
+		}
+		length := int(binary.BigEndian.Uint16(decLen))
+		hdrGCM, _ := vmessGCM(vmessKDF16(cmdKey, vmessHeaderKeySalt, string(authID[:]), string(nonce[:])))
+		hdrIV := vmessKDF(cmdKey, vmessHeaderIVSalt, string(authID[:]), string(nonce[:]))[:12]
+		encHdr := make([]byte, length+16)
+		if _, err := io.ReadFull(c, encHdr); err != nil {
+			srvErr <- err
+			return
+		}
+		hdr, err := hdrGCM.Open(nil, hdrIV, encHdr, authID[:])
+		if err != nil {
+			srvErr <- err
+			return
+		}
+		if len(hdr) < 40 || hdr[0] != 0x01 {
+			srvErr <- errors.New("bad header")
+			return
+		}
+		// fnv1a32 校验
+		h := fnv.New32a()
+		_, _ = h.Write(hdr[:len(hdr)-4])
+		if binary.BigEndian.Uint32(hdr[len(hdr)-4:]) != h.Sum32() {
+			srvErr <- errors.New("fnv mismatch")
+			return
+		}
+		reqIV := hdr[1:17]
+		reqKey := hdr[17:33]
+		respHdr := hdr[33]
+		security := hdr[35] & 0x0f
+		if security != vmessSecAES128GCM {
+			srvErr <- errors.New("unexpected security")
+			return
+		}
+		// 目标地址（ATYP+ADDR+PORT）在 cmd 之后
+		_, _, _, err = parseAddrPrefix(hdr[38 : len(hdr)-4])
+		if err != nil {
+			srvErr <- err
+			return
+		}
+		// 响应头
+		rk := sha256.Sum256(reqKey)
+		rv := sha256.Sum256(reqIV)
+		respKey := rk[:16]
+		respIV := rv[:16]
+		plainResp := []byte{respHdr, 0, 0, 0}
+		lg, _ := vmessGCM(vmessKDF16(respKey, vmessRespLenKeySalt))
+		liv := vmessKDF(respIV, vmessRespLenIVSalt)[:12]
+		var lb [2]byte
+		binary.BigEndian.PutUint16(lb[:], uint16(len(plainResp)))
+		if _, err := c.Write(lg.Seal(nil, liv, lb[:], nil)); err != nil {
+			srvErr <- err
+			return
+		}
+		pg, _ := vmessGCM(vmessKDF16(respKey, vmessRespHeaderKeySalt))
+		piv := vmessKDF(respIV, vmessRespHeaderIVSalt)[:12]
+		if _, err := c.Write(pg.Seal(nil, piv, plainResp, nil)); err != nil {
+			srvErr <- err
+			return
+		}
+		// 读请求 chunk
+		var clb [2]byte
+		if _, err := io.ReadFull(c, clb[:]); err != nil {
+			srvErr <- err
+			return
+		}
+		ct := make([]byte, int(binary.BigEndian.Uint16(clb[:])))
+		if _, err := io.ReadFull(c, ct); err != nil {
+			srvErr <- err
+			return
+		}
+		qg, _ := vmessGCM(reqKey)
+		got, err := qg.Open(nil, vmessChunkNonce(reqIV, 0), ct, nil)
+		if err != nil {
+			srvErr <- err
+			return
+		}
+		if string(got) != "ping" {
+			srvErr <- errors.New("unexpected payload: " + string(got))
+			return
+		}
+		// 回响应 chunk + EOF chunk
+		rg, _ := vmessGCM(respKey)
+		out := rg.Seal(nil, vmessChunkNonce(respIV, 0), []byte("pong"), nil)
+		binary.BigEndian.PutUint16(lb[:], uint16(len(out)))
+		_, _ = c.Write(lb[:])
+		_, _ = c.Write(out)
+		ef := rg.Seal(nil, vmessChunkNonce(respIV, 1), nil, nil)
+		binary.BigEndian.PutUint16(lb[:], uint16(len(ef)))
+		_, _ = c.Write(lb[:])
+		_, _ = c.Write(ef)
+		srvErr <- nil
+	}()
+
+	_, portStr, _ := net.SplitHostPort(ln.Addr().String())
+	port, _ := strconv.Atoi(portStr)
+	n := node{Host: "127.0.0.1", Port: port, Password: uuidStr, Protocol: "vmess", Scy: "aes-128-gcm"}
+
+	conn, err := dialVmess(context.Background(), n, "example.com:80")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 16)
+	rn, err := conn.Read(buf)
+	if err != nil || string(buf[:rn]) != "pong" {
+		t.Fatalf("read=%q err=%v", buf[:rn], err)
+	}
+	if _, err := conn.Read(buf); err != io.EOF {
+		t.Fatalf("期望 EOF，得到 %v", err)
+	}
+	if err := <-srvErr; err != nil {
+		t.Fatalf("服务端: %v", err)
+	}
+}
+
+// WebSocket 传输：握手升级 + 掩码二进制帧往返。
+func TestWSDialAndEcho(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		br := bufio.NewReader(c)
+		req, err := http.ReadRequest(br)
+		if err != nil {
+			return
+		}
+		key := req.Header.Get("Sec-WebSocket-Key")
+		h := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+		accept := base64.StdEncoding.EncodeToString(h[:])
+		_, _ = c.Write([]byte("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n"))
+		// 读一个掩码客户端帧（短长度）
+		var fh [2]byte
+		if _, err := io.ReadFull(br, fh[:]); err != nil {
+			return
+		}
+		ln2 := int(fh[1] & 0x7f)
+		var mk [4]byte
+		if _, err := io.ReadFull(br, mk[:]); err != nil {
+			return
+		}
+		payload := make([]byte, ln2)
+		if _, err := io.ReadFull(br, payload); err != nil {
+			return
+		}
+		for i := range payload {
+			payload[i] ^= mk[i%4]
+		}
+		// 回未掩码二进制帧
+		_, _ = c.Write([]byte{0x82, byte(len(payload))})
+		_, _ = c.Write(payload)
+	}()
+
+	raw, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := dialWS(raw, "example.com", "/ws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ws.Write([]byte("hello-ws")); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 32)
+	n, err := ws.Read(buf)
+	if err != nil || string(buf[:n]) != "hello-ws" {
+		t.Fatalf("read=%q err=%v", buf[:n], err)
 	}
 }

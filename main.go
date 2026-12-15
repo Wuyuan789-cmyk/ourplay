@@ -154,11 +154,19 @@ type node struct {
 	ISP      string
 	Password string
 	Method   string
-	// 自定义节点的协议扩展：ss（默认）/ trojan
+	// 自定义节点的协议扩展：ss（默认）/ trojan / vless / vmess
 	Protocol string
 	Name     string
 	SNI      string
 	Insecure bool
+	// VMess 参数（仅自定义节点）：alterId（只支持 0/AEAD）、加密 scy、传输 net/path/host
+	Aid     int
+	Scy     string
+	Net     string
+	Path    string
+	HostHdr string
+	// 外层是否套 TLS（vmess 由 tls=tls 决定；vless 固定走 TLS，不看该字段）
+	TLS bool
 }
 
 func (n node) addr() string { return net.JoinHostPort(n.Host, strconv.Itoa(n.Port)) }
@@ -1264,6 +1272,8 @@ func parseCustomNode(v string) (node, error) {
 			return parseSSURI(v)
 		case strings.HasPrefix(lower, "vless://"):
 			return parseVlessURI(v)
+		case strings.HasPrefix(lower, "vmess://"):
+			return parseVmessURI(v)
 		default:
 			return node{}, fmt.Errorf("暂不支持的协议: %s", lower[:strings.Index(lower, "://")])
 		}
@@ -1303,6 +1313,9 @@ func (p *pool) dialPlain(ctx context.Context, n node, target string) (net.Conn, 
 	}
 	if n.Protocol == "vless" {
 		return dialVless(ctx, n, target)
+	}
+	if n.Protocol == "vmess" {
+		return dialVmess(ctx, n, target)
 	}
 	raw, err := dialTCP(ctx, n.addr())
 	if err != nil {

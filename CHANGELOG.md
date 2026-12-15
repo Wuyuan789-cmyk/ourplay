@@ -7,6 +7,14 @@
 
 ### Added
 
+- **VLESS / VMess 支持（自定义节点 + 推荐源）**：
+  - App：`CustomNode` 增加 vless/vmess 字段（net/path/hostHdr/aid/scy/tls），`coreArg` 生成 vless:// / vmess:// URI；
+    `SubscriptionParser` 新增 `parseVlessUri` / `parseVmessUri`，`parseLenient`、订阅导入与「添加节点」均接收
+    `vless://`（TLS）与 `vmess://`（base64 JSON）
+  - 内核：新增 `vmess.go`（VMess AEAD 请求头/响应头 + AES-128-GCM chunk 流，TCP/TLS，可选 WS）；
+    `vless.go` 支持 `type=ws` 传输；新增 `ws.go`（RFC 6455 握手 + 掩码帧，VLESS/VMess 共用）
+  - 测试：`TestVmessKDFVector`（v2ray 官方向量）、`TestParseVmessURI`、`TestVmessDialRoundTrip`、`TestWSDialAndEcho`
+
 - **UDP 支持（hev 的 UDP-in-TCP / cmd=5）**：内核新增 SOCKS5 cmd=5 处理——回标准 SOCKS5 应答后，
   在同一条 TCP 流上按 `[datlen u16 BE][hdrlen u8][ATYP+ADDR+PORT][DATA]` 帧格式双向收发 UDP 数据报，
   每个数据报经 SS UDP（自定义节点走标准 SS UDP，无 preamble）往返；配套单测 `TestUDPInTCPFraming`。

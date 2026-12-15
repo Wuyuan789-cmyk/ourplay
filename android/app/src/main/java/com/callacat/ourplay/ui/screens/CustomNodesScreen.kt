@@ -360,15 +360,17 @@ private fun AddNodeDialog(onDismiss: () -> Unit, onSave: (CustomNode) -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 val raw = address.trim()
-                val parsed = if (raw.startsWith("trojan://")) {
-                    com.callacat.ourplay.SubscriptionParser.parseTrojanUri(raw)
-                } else if (raw.startsWith("ss://")) {
-                    com.callacat.ourplay.CustomNodeStore.parseSsUri(raw)
-                } else {
-                    val host = raw.substringBeforeLast(':', "")
-                    val port = raw.substringAfterLast(':', "").toIntOrNull() ?: 0
-                    if (host.isBlank() || port <= 0 || password.isBlank()) null
-                    else CustomNode(name.ifBlank { host }, host, port, password, method.ifBlank { "aes-256-gcm" })
+                val parsed = when {
+                    raw.startsWith("trojan://") -> com.callacat.ourplay.SubscriptionParser.parseTrojanUri(raw)
+                    raw.startsWith("vless://") -> com.callacat.ourplay.SubscriptionParser.parseVlessUri(raw)
+                    raw.startsWith("vmess://") -> com.callacat.ourplay.SubscriptionParser.parseVmessUri(raw)
+                    raw.startsWith("ss://") -> com.callacat.ourplay.CustomNodeStore.parseSsUri(raw)
+                    else -> {
+                        val host = raw.substringBeforeLast(':', "")
+                        val port = raw.substringAfterLast(':', "").toIntOrNull() ?: 0
+                        if (host.isBlank() || port <= 0 || password.isBlank()) null
+                        else CustomNode(name.ifBlank { host }, host, port, password, method.ifBlank { "aes-256-gcm" })
+                    }
                 }
                 if (parsed == null) error = "地址或密码不完整" else onSave(parsed)
             }) { Text("保存") }
