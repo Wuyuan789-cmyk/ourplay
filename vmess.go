@@ -470,7 +470,11 @@ func parseVmessURI(uri string) (node, error) {
 	if strings.EqualFold(strings.TrimSpace(p.TLS), "tls") {
 		n.TLS = true
 		if n.SNI == "" {
-			n.SNI = host
+			if n.HostHdr != "" {
+				n.SNI = n.HostHdr
+			} else {
+				n.SNI = host
+			}
 		}
 	}
 	return n, nil

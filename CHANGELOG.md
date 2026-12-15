@@ -101,6 +101,9 @@
 
 ### Fixed
 
+- **vmess/vless 的 SNI 默认值**：URI 里 `sni` 为空时应优先用 ws 的 `host` 头（CDN 节点靠它路由），
+  之前默认填了 `add`（IP），CDN 节点会 `tls: handshake failure`；App 解析与内核解析/dial 都改为 host 优先
+
 - **自定义节点数据面异常**：`seedBypassBeforeConnect()` 只登记了内置节点 IP，自定义节点的 host 没进
   `VpnBypass`（excludeRoute），`protect()` 返回 false 时到节点的连接被自己的 TUN 捕获成回环（3500ms 超时 →
   `本地出口代理拒绝: ERR timeout` → 数据面异常）。现在连接前会把自定义节点 host（域名先解析）也加入排除表

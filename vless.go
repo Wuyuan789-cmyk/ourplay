@@ -75,6 +75,9 @@ func dialVless(ctx context.Context, n node, target string) (net.Conn, error) {
 
 	serverName := n.SNI
 	if serverName == "" {
+		serverName = n.HostHdr
+	}
+	if serverName == "" {
 		serverName = n.Host
 	}
 	cfg := &tls.Config{
