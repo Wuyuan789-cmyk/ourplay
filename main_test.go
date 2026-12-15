@@ -775,10 +775,9 @@ func TestVmessDialRoundTrip(t *testing.T) {
 			srvErr <- errors.New("unexpected security")
 			return
 		}
-		// 目标地址（ATYP+ADDR+PORT）在 cmd 之后
-		_, _, _, err = parseAddrPrefix(hdr[38 : len(hdr)-4])
-		if err != nil {
-			srvErr <- err
+		// 目标地址：端口(2) + ATYP + ADDR（VMess 是 PortThenAddress，ATYP 2=域名）
+		if binary.BigEndian.Uint16(hdr[38:40]) != 80 || hdr[40] != 2 || int(hdr[41]) != len("example.com") || string(hdr[42:42+len("example.com")]) != "example.com" {
+			srvErr <- errors.New("bad target addr")
 			return
 		}
 		// 响应头

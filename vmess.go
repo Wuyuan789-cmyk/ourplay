@@ -51,8 +51,8 @@ const (
 	vmessRespHeaderIVSalt  = "AEAD Resp Header IV"
 
 	vmessCmdTCP         = 0x01
-	vmessSecAES128GCM   = 0x02
-	vmessSecNone        = 0x04
+	vmessSecAES128GCM   = 0x03
+	vmessSecNone        = 0x05
 	vmessOptChunkStream = 0x01
 
 	vmessMaxChunk = 4096
@@ -75,13 +75,12 @@ func vmessKDF(key []byte, path ...string) []byte {
 
 func vmessKDF16(key []byte, path ...string) []byte { return vmessKDF(key, path...)[:16] }
 
-// vmessCmdKey = md5(uuid || uuid)。
+// vmessCmdKey = md5(uuid || "c48619fe-8f02-49e0-b9e9-edf763e17e21")，与 v2ray-core/Xray 的 protocol.NewID 一致。
 func vmessCmdKey(uuid [16]byte) []byte {
-	var buf [32]byte
-	copy(buf[:16], uuid[:])
-	copy(buf[16:], uuid[:])
-	sum := md5.Sum(buf[:])
-	return sum[:]
+	h := md5.New()
+	h.Write(uuid[:])
+	h.Write([]byte("c48619fe-8f02-49e0-b9e9-edf763e17e21"))
+	return h.Sum(nil)
 }
 
 // vmessAuthID 生成 16 字节 AuthID：AES-ECB(KDF16(cmdKey,"AES Auth ID Encryption")) 加密
@@ -162,6 +161,7 @@ type vmessConn struct {
 	wmu     sync.Mutex
 	rmu     sync.Mutex
 	rbuf    []byte
+	hdrDone bool
 }
 
 // dialVmess 建立 VMess（AEAD、TCP、AES-128-GCM chunk）连接并完成请求/响应头握手。
@@ -226,11 +226,25 @@ func dialVmess(ctx context.Context, n node, target string) (net.Conn, error) {
 	_, _ = rand.Read(rb[:])
 	respHdr := rb[0]
 
-	addr, err := encodeAddr(target)
+	host, portStr, err := net.SplitHostPort(target)
+	if err != nil {
+		raw.Close()
+		return nil, fmt.Errorf("vmess 目标地址格式错误: %w", err)
+	}
+	port, err := strconvAtoi(portStr)
+	if err != nil || port <= 0 || port > 65535 {
+		raw.Close()
+		return nil, fmt.Errorf("vmess 目标端口非法")
+	}
+	addrPart, err := encodeProxyAddr(host)
 	if err != nil {
 		raw.Close()
 		return nil, err
 	}
+	// VMess 地址格式：端口(2) + ATYP + ADDR（v2ray-core 的 PortThenAddress）
+	addr := make([]byte, 0, len(addrPart)+2)
+	addr = append(addr, byte(port>>8), byte(port&0xFF))
+	addr = append(addr, addrPart...)
 	hdr := make([]byte, 0, 64+len(addr))
 	hdr = append(hdr, 0x01) // version
 	hdr = append(hdr, reqIV[:]...)
@@ -264,10 +278,8 @@ func dialVmess(ctx context.Context, n node, target string) (net.Conn, error) {
 		respHdr:  respHdr,
 		security: security,
 	}
-	if err := c.readResponseHeader(); err != nil {
-		raw.Close()
-		return nil, err
-	}
+	// 响应头也是懒发送的（服务端 SetFlushNext，等首次回程数据才刷），
+	// 放到首次 Read 时再解，避免和「客户端先发数据」互相等待。
 	return c, nil
 }
 
@@ -355,6 +367,12 @@ func (c *vmessConn) Write(p []byte) (int, error) {
 func (c *vmessConn) Read(p []byte) (int, error) {
 	c.rmu.Lock()
 	defer c.rmu.Unlock()
+	if !c.hdrDone {
+		if err := c.readResponseHeader(); err != nil {
+			return 0, err
+		}
+		c.hdrDone = true
+	}
 	if len(c.rbuf) > 0 {
 		n := copy(p, c.rbuf)
 		c.rbuf = c.rbuf[n:]

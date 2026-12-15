@@ -12,8 +12,11 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,9 +44,27 @@ func parseVlessUUID(s string) ([16]byte, error) {
 	return uuid, nil
 }
 
-// encodeVlessAddr 编码目标地址（复用 SOCKS5 地址头格式）。
+// encodeProxyAddr 按 VLESS/VMess 的地址类型编码主机（1=IPv4, 2=域名, 3=IPv6），不含端口。
+// 注意与 SOCKS5 的 1/3/4 不同（见 v2ray-core common/protocol/headers.go AddressType*）。
+func encodeProxyAddr(host string) ([]byte, error) {
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil {
+			return append([]byte{1}, v4...), nil
+		}
+		return append([]byte{3}, ip.To16()...), nil
+	}
+	if len(host) > 255 {
+		return nil, fmt.Errorf("域名过长")
+	}
+	b := make([]byte, 0, 2+len(host))
+	b = append(b, 2, byte(len(host)))
+	b = append(b, host...)
+	return b, nil
+}
+
+// encodeVlessAddr 编码 VLESS 目标地址：端口(2, 大端) + ATYP + ADDR。
 func encodeVlessAddr(target string) ([]byte, error) {
-	_, port, err := net.SplitHostPort(target)
+	host, port, err := net.SplitHostPort(target)
 	if err != nil {
 		return nil, fmt.Errorf("VLESS 目标地址格式错误: %w", err)
 	}
@@ -51,17 +72,13 @@ func encodeVlessAddr(target string) ([]byte, error) {
 	if err != nil || p <= 0 || p > 65535 {
 		return nil, fmt.Errorf("VLESS 端口非法")
 	}
-
-	// 复用 encodeAddr 的逻辑（IPv4/IPv6/域名）
-	addrBytes, err := encodeAddr(target)
+	addr, err := encodeProxyAddr(host)
 	if err != nil {
 		return nil, err
 	}
-	// encodeAddr 返回的格式是：地址类型(1) + 地址(S)，直接拼接端口(2)
-	result := make([]byte, 0, len(addrBytes)+2)
-	// 端口（大端）
+	result := make([]byte, 0, len(addr)+2)
 	result = append(result, byte(p>>8), byte(p&0xFF))
-	result = append(result, addrBytes...)
+	result = append(result, addr...)
 	return result, nil
 }
 
@@ -132,22 +149,35 @@ func dialVless(ctx context.Context, n node, target string) (net.Conn, error) {
 		return nil, fmt.Errorf("VLESS 握手写入失败: %w", err)
 	}
 
-	// 读取响应头（版本 1 字节 + 附加信息长度 1 字节 + 附加信息 N 字节）
-	var respHdr [2]byte
-	if _, err := conn.Read(respHdr[:]); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("VLESS 响应头读取失败: %w", err)
-	}
-	addonLen := int(respHdr[1])
-	if addonLen > 0 {
-		addons := make([]byte, addonLen)
-		if _, err := conn.Read(addons); err != nil {
-			conn.Close()
-			return nil, fmt.Errorf("VLESS 附加信息读取失败: %w", err)
-		}
-	}
+	// VLESS 服务端的响应头是懒发送的（有回程数据时才写），不能在这里阻塞等；
+	// 包一层 vlessConn，在第一次 Read 时剥掉 [版本][附加信息长度][附加信息]。
+	return &vlessConn{Conn: conn}, nil
+}
 
-	return conn, nil
+// vlessConn 在首次 Read 时消费 VLESS 响应头（版本 1 字节 + 附加信息长度 1 字节 + 附加信息 N 字节）。
+type vlessConn struct {
+	net.Conn
+	rmu     sync.Mutex
+	hdrDone bool
+}
+
+func (c *vlessConn) Read(p []byte) (int, error) {
+	c.rmu.Lock()
+	defer c.rmu.Unlock()
+	if !c.hdrDone {
+		var h [2]byte
+		if _, err := io.ReadFull(c.Conn, h[:]); err != nil {
+			return 0, fmt.Errorf("VLESS 响应头读取失败: %w", err)
+		}
+		if n := int(h[1]); n > 0 {
+			addons := make([]byte, n)
+			if _, err := io.ReadFull(c.Conn, addons); err != nil {
+				return 0, fmt.Errorf("VLESS 附加信息读取失败: %w", err)
+			}
+		}
+		c.hdrDone = true
+	}
+	return c.Conn.Read(p)
 }
 
 // parseVlessURI 解析 vless://uuid@host:port?encryption=none&security=tls&sni=...&allowInsecure=1#name
@@ -188,6 +218,9 @@ func parseVlessURI(uri string) (node, error) {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok {
 			continue
+		}
+		if d, err := url.QueryUnescape(v); err == nil {
+			v = d
 		}
 		switch strings.ToLower(k) {
 		case "sni", "peer":

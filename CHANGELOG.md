@@ -101,6 +101,15 @@
 
 ### Fixed
 
+- **VLESS/VMess 端到端修复**（用 Xray 26.11.9 搭本地服务端逐项验证）：
+  - VMess cmdKey 推导：`md5(uuid || "c48619fe-8f02-49e0-b9e9-edf763e17e21")`（原来错写成 uuid||uuid，服务端报 `user do not exist`）
+  - VLESS/VMess 目标地址格式：ATYP 是 1=IPv4 / 2=域名 / 3=IPv6（不是 SOCKS5 的 1/3/4）；
+    VMess 地址是「端口在前」+ ATYP + ADDR（v2ray-core 的 PortThenAddress）
+  - VMess security 枚举值：AES128_GCM=3、NONE=5（Xray 2023-06 起的编号）
+  - VLESS/VMess 响应头改为首次 Read 时懒解析（服务端响应头懒发送，原先阻塞读会死锁）
+  - VLESS 查询参数做 percent-decode（`path=%2Fws` 之前没解码，WS 请求 404）
+  - 验证覆盖：VLESS TCP+TLS / WS+TLS、VMess TCP / WS+TLS / TCP+TLS，IP 与域名目标均通
+
 - **vmess/vless 的 SNI 默认值**：URI 里 `sni` 为空时应优先用 ws 的 `host` 头（CDN 节点靠它路由），
   之前默认填了 `add`（IP），CDN 节点会 `tls: handshake failure`；App 解析与内核解析/dial 都改为 host 优先
 
