@@ -237,6 +237,10 @@ func parseVlessURI(uri string) (node, error) {
 			}
 		case "path":
 			n.Path = v
+		case "flow":
+			if v != "" {
+				return node{}, fmt.Errorf("vless 不支持 flow=%s（xtls-rprx-vision 未实现）", v)
+			}
 		case "allowinsecure", "insecure", "skip-cert-verify":
 			n.Insecure = v == "1" || strings.EqualFold(v, "true")
 		case "security":

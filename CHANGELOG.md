@@ -101,6 +101,9 @@
 
 ### Fixed
 
+- 推荐源里带 `flow=xtls-rprx-vision` 的 VLESS 节点（未实现）不再展示/选中；内核解析遇到 flow 直接报明确错误
+- vmess:// JSON 支持 `allowInsecure` / `insecure` 字段（免费节点证书多为旧式 CN，需跳过校验）
+
 - **VLESS/VMess 端到端修复**（用 Xray 26.11.9 搭本地服务端逐项验证）：
   - VMess cmdKey 推导：`md5(uuid || "c48619fe-8f02-49e0-b9e9-edf763e17e21")`（原来错写成 uuid||uuid，服务端报 `user do not exist`）
   - VLESS/VMess 目标地址格式：ATYP 是 1=IPv4 / 2=域名 / 3=IPv6（不是 SOCKS5 的 1/3/4）；

@@ -121,6 +121,7 @@ object SubscriptionParser {
         var path = ""
         var hostHdr = ""
         var security = "tls"
+        var flow = ""
         query.split('&').forEach { kv ->
             val k = kv.substringBefore('=').lowercase()
             val v = decodePercent(kv.substringAfter('=', ""))
@@ -131,10 +132,13 @@ object SubscriptionParser {
                 "host" -> hostHdr = v
                 "path" -> path = v
                 "security" -> if (v.isNotBlank()) security = v.lowercase()
+                "flow" -> flow = v.lowercase()
             }
         }
         // 内核 VLESS 只支持 TLS（+ 可选 WS）；reality / none 暂不接收
         if (security != "tls") return null
+        // xtls-rprx-vision 流控未实现，带 flow 的节点连上也会被服务端拒绝
+        if (flow.isNotBlank()) return null
         if (sni.isBlank() && hostHdr.isNotBlank()) sni = hostHdr
         CustomNode(
             name = cleanName(name), host = host, port = port, password = uuid,
@@ -153,6 +157,8 @@ object SubscriptionParser {
         val id = jsonField(json, "id").trim()
         if (host.isBlank() || port <= 0 || id.isBlank()) return null
         val tls = jsonField(json, "tls").equals("tls", true)
+        val insecure = jsonField(json, "allowInsecure").let { it == "1" || it.equals("true", true) } ||
+            jsonField(json, "insecure").let { it == "1" || it.equals("true", true) }
         val net = jsonField(json, "net").ifBlank { "tcp" }.lowercase()
         val scy = jsonField(json, "scy").ifBlank { "auto" }.lowercase()
         val aid = jsonField(json, "aid").trim().toIntOrNull() ?: 0
@@ -162,7 +168,7 @@ object SubscriptionParser {
         CustomNode(
             name = cleanName(jsonField(json, "ps").ifBlank { host }),
             host = host, port = port, password = id, protocol = "vmess",
-            sni = sni, insecure = false,
+            sni = sni, insecure = insecure,
             net = net, path = jsonField(json, "path"), hostHdr = hostHdr,
             aid = aid, scy = scy, tls = tls,
         )
