@@ -64,27 +64,12 @@ dump_ui() {
     adb pull "/sdcard/$1.xml" "/tmp/$1.xml" >/dev/null 2>&1
 }
 
-tap_text() { # usage: tap_text <dump名> <文案...>；任一文案命中即点击并返回 0
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+tap_text() { # usage: tap_text <dump名> [--exclude-bottom] <文案...>；任一文案命中即点击并返回 0
     local dump="$1"; shift
     dump_ui "$dump"
-    python3 - "$dump" "$@" <<'PY'
-import re, subprocess, sys
-dump = sys.argv[1]
-try:
-    xml = open(f'/tmp/{dump}.xml', encoding='utf-8').read()
-except OSError:
-    sys.exit(1)
-for txt in sys.argv[2:]:
-    m = re.search(rf'text="{re.escape(txt)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-    if m:
-        x = (int(m.group(1)) + int(m.group(3))) // 2
-        y = (int(m.group(2)) + int(m.group(4))) // 2
-        print(f"tap {txt} at ({x},{y})")
-        subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)], check=True)
-        sys.exit(0)
-print(f"not found among {sys.argv[2:]}")
-sys.exit(1)
-PY
+    python3 "$HERE/ui_tap.py" "/tmp/$dump.xml" "$@"
 }
 
 wait_core() { # $1 = 超时秒数；等 native + 通配监听同时就绪
@@ -118,9 +103,12 @@ adb shell "cmd deviceidle whitelist +$PKG" >/dev/null 2>&1 || true
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
 sleep 4
 
+# 底栏「设置」→「连接模式」→「仅端口模式」→ 端口确认框确定
+tap_text "ui_tab_settings" "设置" || fail "底栏未找到「设置」页签"
+sleep 2
 SWITCHED=0
 for i in 1 2 3 4 5 6; do
-    if tap_text "ui_mode_$i" "VPN 模式（全流量）"; then SWITCHED=1; break; fi
+    if tap_text "ui_mode_$i" "连接模式"; then SWITCHED=1; break; fi
     scroll_bottom
     sleep 2
 done
@@ -128,7 +116,7 @@ done
 
 PICKED=0
 for i in 1 2 3 4 5; do
-    if tap_text "ui_mode_port_$i" "仅端口模式 · 1080"; then PICKED=1; break; fi
+    if tap_text "ui_mode_port_$i" "仅端口模式"; then PICKED=1; break; fi
     sleep 2
 done
 [ "$PICKED" = "1" ] || fail "模式对话框未出现「仅端口模式」选项"
@@ -138,11 +126,12 @@ for i in 1 2 3; do
     sleep 1
 done
 
-# 连接按钮在页面上方：滚回顶部再点
-for _ in 1 2 3; do scroll_top; done
+# 回「连接」页签，点连接按钮（--exclude-bottom 跳过底栏页签）
+tap_text "ui_tab_connect" "连接" || fail "底栏未找到「连接」页签"
+sleep 2
 CONNECTED=0
 for i in 1 2 3 4 5 6; do
-    if tap_text "ui_connect_$i" "连接"; then CONNECTED=1; break; fi
+    if tap_text "ui_connect_$i" --exclude-bottom "连接"; then CONNECTED=1; break; fi
     scroll_top
     sleep 2
 done
@@ -229,17 +218,18 @@ diag "开机自启后"
 say "验收 #2：切回 VPN 模式 → 闹钟清除 → 连接后 tun0 接管、回环监听、通配释放"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
 sleep 4
-for _ in 1 2 3; do scroll_bottom; done
+tap_text "ui_back_tab_settings" "设置" || fail "切回 VPN：底栏未找到「设置」页签"
+sleep 2
 BACK=0
 for i in 1 2 3 4 5 6; do
-    if tap_text "ui_back_mode_$i" "仅端口模式 · 1080"; then BACK=1; break; fi
+    if tap_text "ui_back_mode_$i" "连接模式"; then BACK=1; break; fi
     scroll_bottom
     sleep 2
 done
 [ "$BACK" = "1" ] || fail "切回 VPN：未找到模式入口"
 PICK_VPN=0
 for i in 1 2 3 4 5; do
-    if tap_text "ui_back_vpn_$i" "VPN 模式（全流量）"; then PICK_VPN=1; break; fi
+    if tap_text "ui_back_vpn_$i" "VPN 模式"; then PICK_VPN=1; break; fi
     sleep 2
 done
 [ "$PICK_VPN" = "1" ] || fail "切回 VPN：模式对话框未出现 VPN 选项"
@@ -248,16 +238,17 @@ ALARMS_GONE=$(ourplay_alarms)
 echo "--- alarm after switch back ---"; echo "${ALARMS_GONE:-<none>}"
 [ -z "$ALARMS_GONE" ] || fail "切回 VPN 后闹钟未取消（dumpsys alarm 仍有 ourplay）"
 
-# 原本已连接时切模式会自动重连；未自动连则手动点「连接」
+# 原本已连接时切模式会自动重连；未自动连则回「连接」页签手动点连接
 AUTO=0
 for i in $(seq 1 15); do
     [ -n "$(adb shell 'ip -o addr show tun0 2>/dev/null' | tr -d '\r')" ] && { AUTO=1; break; }
     sleep 2
 done
 if [ "$AUTO" = "0" ]; then
-    for _ in 1 2 3; do scroll_top; done
+    tap_text "ui_vpn_tab_connect" "连接" || true
+    sleep 2
     for i in 1 2 3 4 5; do
-        tap_text "ui_vpn_connect_$i" "连接" && break
+        tap_text "ui_vpn_connect_$i" --exclude-bottom "连接" && break
         scroll_top
         sleep 2
     done

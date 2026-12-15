@@ -27,7 +27,8 @@ fi
 echo "APK=$APK"
 EGRESS_URL=${EGRESS_URL:-https://www.cloudflare.com/cdn-cgi/trace}
 EXPECT_LOC=${EXPECT_LOC:-HK}
-SHOTS="$(cd "$(dirname "$0")" && pwd)/screenshots"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SHOTS="$HERE/screenshots"
 mkdir -p "$SHOTS"
 
 say() { echo "=== $* ==="; }
@@ -44,42 +45,35 @@ capture_main() {
     adb pull /sdcard/du.xml "$SHOTS/main-dark.xml" >/dev/null 2>&1
 }
 
-# 设置入口卡片硬门：dump 里 bounds 是物理像素，48dp = 48 * density / 160 px。
-# 两个入口必须是 clickable=true 且高度 ≥48dp（布局 minHeight 72dp 留余量）。
+# 设置入口行硬门：按文案找可点击节点（Compose 合并语义下 text 可能含多行），
+# bounds 是物理像素，48dp = 48 * density / 160 px。
 check_entry_rows() {
-    python3 - "$1" "$2" <<'PY'
+    python3 - "$1" "$2" "$3" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
-dump, density = sys.argv[1], int(sys.argv[2])
+dump, density, label = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 need = 48 * density / 160.0
 try:
     root = ET.parse(dump).getroot()
 except Exception as e:
     print(f"FAIL: uiautomator dump 不可解析（{e}）")
     sys.exit(1)
-nodes = {}
+hit = None
 for n in root.iter("node"):
-    rid = n.get("resource-id") or ""
-    if rid:
-        nodes[rid] = n
-ok = True
-for name in ("perAppRow", "appearanceRow"):
-    rid = f"com.callacat.ourplay:id/{name}"
-    n = nodes.get(rid)
-    if n is None:
-        print(f"FAIL: 未找到入口节点 {rid}")
-        ok = False
-        continue
-    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds", "")))
-    h = y2 - y1
-    print(f"{name}: bounds={n.get('bounds')} clickable={n.get('clickable')} "
-          f"height={h}px ({h * 160 // density}dp)")
-    if n.get("clickable") != "true":
-        print(f"FAIL: {name} 不可点击")
-        ok = False
-    if h < need:
-        print(f"FAIL: {name} 高度 {h}px < 48dp（{need:.0f}px @ density {density}）")
-        ok = False
-sys.exit(0 if ok else 1)
+    txt = (n.get("text") or "") + "|" + (n.get("content-desc") or "")
+    if label in txt and n.get("clickable") == "true":
+        hit = n
+        break
+if hit is None:
+    print(f"未找到可点击入口「{label}」")
+    sys.exit(1)
+x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", hit.get("bounds", "")))
+h = y2 - y1
+print(f"{label}: bounds={hit.get('bounds')} clickable={hit.get('clickable')} "
+      f"height={h}px ({h * 160 // density}dp)")
+if h < need:
+    print(f"FAIL: {label} 高度 {h}px < 48dp（{need:.0f}px @ density {density}）")
+    sys.exit(1)
+sys.exit(0)
 PY
 }
 
@@ -105,32 +99,12 @@ is_ip() {
     [[ "$v" == *:* && "$v" =~ ^[0-9a-fA-F:]+$ ]]
 }
 
+# 按文案点击：支持 --exclude-bottom（跳过底部导航栏），匹配规则见 ui_tap.py
 tap_via_uiautomator() {
     local dump="$1"; shift
     adb shell uiautomator dump "/sdcard/${dump}" >/dev/null 2>&1
     adb pull "/sdcard/${dump}" "/tmp/${dump}" >/dev/null 2>&1
-    python3 - "$dump" "$@" <<'PY'
-import re, subprocess, sys
-dump = sys.argv[1]
-try:
-    xml = open(f'/tmp/{dump}').read()
-except Exception:
-    sys.exit(1)
-for txt in sys.argv[2:]:
-    if txt.startswith("@id/"):
-        pat = rf'resource-id="[^"]*{re.escape(txt[4:])}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
-    else:
-        pat = rf'text="{re.escape(txt)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
-    m = re.search(pat, xml)
-    if m:
-        x = (int(m.group(1)) + int(m.group(3))) // 2
-        y = (int(m.group(2)) + int(m.group(4))) // 2
-        print(f"tap {txt} at ({x},{y})")
-        subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)], check=True)
-        sys.exit(0)
-print(f"button not found among {sys.argv[2:]}")
-sys.exit(1)
-PY
+    python3 "$HERE/ui_tap.py" "/tmp/${dump}" "$@"
 }
 
 # 只认 ourplay 原生可执行（libourplay.so）。Kotlin 壳进程也叫 com.callacat.ourplay，
@@ -172,22 +146,37 @@ adb shell am start -W -n "$PKG/.MainActivity"
 sleep 5
 capture_main
 
-say "UI 硬门：设置入口卡片 ≥48dp + 点击进入分应用页/外观对话框"
+say "UI 硬门：四页底栏 + 设置入口行 ≥48dp + 分应用页/外观对话框"
 DENSITY=$(adb shell wm density 2>/dev/null | sed -n 's/.*Physical density: *\([0-9]*\).*/\1/p' | head -1)
 [ -z "$DENSITY" ] && DENSITY=420
 echo "density=${DENSITY}dpi"
-# 小屏（如 AVD 320x640dp）首屏放不下两张卡片，外层 ScrollView 本来就允许滚动：
-# 先滚到底部再断言完整节点，避免把「被屏幕裁掉」误判成「卡片高度不够」。
-adb shell input swipe 300 450 300 150 300
-sleep 1
-adb shell uiautomator dump /sdcard/ui_scrolled.xml >/dev/null 2>&1
-adb pull /sdcard/ui_scrolled.xml "$SHOTS/main-dark-scrolled.xml" >/dev/null 2>&1
-adb exec-out screencap -p > "$SHOTS/main-dark-scrolled.png" 2>/dev/null
-echo "screenshot: $SHOTS/main-dark-scrolled.png ($(stat -c%s "$SHOTS/main-dark-scrolled.png" 2>/dev/null || echo 0) bytes)"
-check_entry_rows "$SHOTS/main-dark-scrolled.xml" "$DENSITY" || fail "设置入口卡片触控目标 <48dp 或不可点击"
+SIZE=$(adb shell wm size 2>/dev/null | head -1 | awk '{print $NF}')
+W=$(echo "${SIZE:-1080x1920}" | cut -dx -f1)
+H=$(echo "${SIZE:-1080x1920}" | cut -dx -f2)
+swipe_up()   { adb shell input swipe $((W / 2)) $((H * 72 / 100)) $((W / 2)) $((H * 28 / 100)) 300 >/dev/null 2>&1 || true; }
+swipe_down() { adb shell input swipe $((W / 2)) $((H * 28 / 100)) $((W / 2)) $((H * 72 / 100)) 300 >/dev/null 2>&1 || true; }
 
+# 底栏「设置」页签（Compose NavigationBar，文本 = 设置）
+tap_via_uiautomator ui_tab_settings.xml "设置" || fail "底栏未找到「设置」页签"
+sleep 2
+
+# 设置页可滚动：分应用代理在「网络」分组首行，外观在「外观」分组靠下
+find_entry_row() { # $1 = 文案；从顶部开始向下滚，直到该入口行出现并通过 48dp 硬门
+    local label="$1" i
+    for _ in 1 2 3; do swipe_down; done
+    sleep 1
+    for i in 1 2 3 4 5 6; do
+        adb shell uiautomator dump /sdcard/ui_settings.xml >/dev/null 2>&1
+        adb pull /sdcard/ui_settings.xml "$SHOTS/settings.xml" >/dev/null 2>&1
+        if check_entry_rows "$SHOTS/settings.xml" "$DENSITY" "$label"; then return 0; fi
+        swipe_up
+        sleep 1
+    done
+    return 1
+}
+find_entry_row "分应用代理" || fail "设置入口行触控目标 <48dp 或不可点击：分应用代理"
 if tap_via_uiautomator ui_perapp.xml "分应用代理"; then
-    if wait_ui_text ui_perapp2.xml "仅选中应用走 VPN"; then
+    if wait_ui_text ui_perapp2.xml "全量模式" "仅选中"; then
         echo "PASS: 点击「分应用代理」进入选择页"
     else
         fail "点击「分应用代理」未进入选择页"
@@ -198,8 +187,9 @@ else
     fail "uiautomator 未找到「分应用代理」入口节点"
 fi
 
+find_entry_row "外观" || fail "设置入口行触控目标 <48dp 或不可点击：外观"
 if tap_via_uiautomator ui_appearance.xml "外观"; then
-    # 副标题只会显示当前档位（三选一），同时出现「白天」「夜间」= 外观对话框已弹出
+    # 单选项同时出现「白天」「夜间」= 外观对话框已弹出
     if wait_ui_text ui_appearance2.xml "白天" "夜间"; then
         echo "PASS: 点击「外观」弹出外观对话框"
     else
@@ -211,52 +201,24 @@ else
     fail "uiautomator 未找到「外观」入口节点"
 fi
 
-say "节点列表：入口 → 列表页 → 实测延迟/不可用 → 截图"
-# 回到页面顶部：节点入口在地区卡片下方，上面的断言可能已把页面滚到底部
-adb shell input swipe 300 150 300 600 300 >/dev/null 2>&1
-sleep 1
-if tap_via_uiautomator ui_nodeentry.xml "@id/nodeEntry"; then
-    NODES_OPEN=0
-    for i in {1..10}; do
-        if wait_ui_text ui_nodes.xml "自动选择（默认）"; then NODES_OPEN=1; break; fi
-        sleep 2
-    done
-    if [ "$NODES_OPEN" = "1" ]; then
-        echo "PASS: 「节点」入口进入节点列表页（自动选择项可见）"
-        # 探活是真实隧道请求：12 节点并发 8 约 2 批，单节点最长 ~12s，给 150s
-        NODES_READY=0
-        for i in {1..50}; do
-            adb shell uiautomator dump /sdcard/ui_nodes2.xml >/dev/null 2>&1
-            adb pull /sdcard/ui_nodes2.xml /tmp/ui_nodes2.xml >/dev/null 2>&1
-            if grep -qE '加载节点失败|[0-9]+ ms|不可用' /tmp/ui_nodes2.xml 2>/dev/null; then NODES_READY=1; break; fi
-            sleep 3
-        done
-        adb exec-out screencap -p > "$SHOTS/node-list.png" 2>/dev/null
-        echo "screenshot: $SHOTS/node-list.png ($(stat -c%s "$SHOTS/node-list.png" 2>/dev/null || echo 0) bytes)"
-        if grep -q '加载节点失败' /tmp/ui_nodes2.xml 2>/dev/null; then
-            echo "WARN: 节点列表加载失败（AVD 环境到 api.ourplay.com.cn 不通）——截图留证，不计 PASS"
-        elif [ "$NODES_READY" = "1" ]; then
-            N_ROWS=$(grep -oE '[0-9]+ ms|不可用' /tmp/ui_nodes2.xml | wc -l)
-            echo "PASS: 节点列表已渲染实测结果（${N_ROWS} 行延迟/不可用）"
-        else
-            fail "节点列表 150s 内未出现实测结果"
-        fi
-        adb shell input keyevent 4
-        sleep 1
-    else
-        fail "「节点」入口未进入节点列表页"
-    fi
+say "节点页：底栏「节点」→ 自定义节点页 → 返回「连接」"
+tap_via_uiautomator ui_tab_nodes.xml "节点" || fail "底栏未找到「节点」页签"
+sleep 2
+if wait_ui_text ui_nodes.xml "自定义节点"; then
+    echo "PASS: 底栏「节点」进入自定义节点页"
+    adb exec-out screencap -p > "$SHOTS/node-list.png" 2>/dev/null
+    echo "screenshot: $SHOTS/node-list.png ($(stat -c%s "$SHOTS/node-list.png" 2>/dev/null || echo 0) bytes)"
 else
-    fail "uiautomator 未找到「节点」入口"
+    fail "「节点」页未显示「自定义节点」"
 fi
+tap_via_uiautomator ui_tab_connect.xml "连接" || fail "底栏未找到「连接」页签"
+sleep 2
 
-say "tap 连接 -> VpnService.prepare 弹窗"
-if ! tap_via_uiautomator ui.xml "连接" "Connect"; then
+say "tap 连接按钮 -> VpnService.prepare 弹窗"
+if ! tap_via_uiautomator ui.xml --exclude-bottom "连接" "Connect"; then
     echo "WARN: uiautomator 未命中，用中心坐标兜底"
-    SIZE=$(adb shell wm size | head -1 | awk '{print $NF}')
-    W=$(echo "${SIZE%%x*}"); H=$(echo "${SIZE##*x}")
     adb shell input keyevent KEYCODE_WAKEUP
-    adb shell input tap $((W/2)) $((H/2))
+    adb shell input tap $((W / 2)) $((H / 2))
 fi
 sleep 2
 
