@@ -45,6 +45,7 @@ import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.SettingsUiState
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.GroupLabel
+import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppTheme
 
 /**
@@ -246,7 +247,7 @@ private fun SettingRow(
         },
         supportingContent = if (value.isBlank()) null else {
             {
-                Text(
+                AnimatedValueText(
                     text = value,
                     style = MaterialTheme.typography.bodySmall,
                     color = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
@@ -264,7 +265,7 @@ private fun SettingRow(
         },
         trailingContent = if (onClick == null) null else {
             {
-                Text(
+                AnimatedValueText(
                     text = badge,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

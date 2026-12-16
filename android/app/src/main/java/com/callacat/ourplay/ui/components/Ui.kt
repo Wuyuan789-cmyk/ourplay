@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.callacat.ourplay.ui.theme.AnimatedValueText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -149,7 +150,7 @@ fun DelayBadge(text: String, color: Color, modifier: Modifier = Modifier) {
         color = color.copy(alpha = 0.14f),
         contentColor = color,
     ) {
-        Text(
+        AnimatedValueText(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,

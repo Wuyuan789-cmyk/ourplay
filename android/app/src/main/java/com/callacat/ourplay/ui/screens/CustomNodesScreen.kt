@@ -1,6 +1,8 @@
 package com.callacat.ourplay.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -55,8 +57,11 @@ import com.callacat.ourplay.CustomNode
 import com.callacat.ourplay.R
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.theme.AppReduceMotion
+import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
+import com.callacat.ourplay.ui.theme.swapTransition
+import com.callacat.ourplay.ui.theme.rememberPressScale
 import kotlinx.coroutines.delay
 
 /**
@@ -252,22 +257,34 @@ private fun NodeCard(
     onDelete: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val latencyColor = when {
+    val latencyTarget = when {
         latencyMs == null -> scheme.onSurfaceVariant
         latencyMs < 120 -> AppTheme.stateConnected
         latencyMs < 300 -> AppTheme.stateConnecting
         else -> scheme.error
     }
+    val latencyColor by animateColorAsState(
+        targetValue = latencyTarget,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "latency-color",
+    )
+    val container by animateColorAsState(
+        targetValue = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "node-container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "node-content",
+    )
     Card(
         onClick = onSelect,
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = D.gap),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
-            contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
-        ),
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
     ) {
         Row(
             modifier = Modifier
@@ -284,7 +301,11 @@ private fun NodeCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (selected) {
+                    AnimatedVisibility(
+                        visible = selected,
+                        enter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE)),
+                        exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = "当前节点",
@@ -305,21 +326,23 @@ private fun NodeCard(
                 )
             }
             TextButton(onClick = onTest) {
-                Text(
+                AnimatedValueText(
                     text = if (latencyMs == null) "测速" else "${latencyMs}ms",
                     style = MaterialTheme.typography.labelMedium,
                     color = latencyColor,
                     fontWeight = FontWeight.Bold,
                 )
             }
-            IconButton(onClick = onToggleFav) {
-                Text(
+            val (favSource, favPress) = rememberPressScale(0.88f)
+            IconButton(onClick = onToggleFav, interactionSource = favSource, modifier = favPress) {
+                AnimatedValueText(
                     text = if (node.favorite) "★" else "☆",
                     style = MaterialTheme.typography.titleMedium,
                     color = scheme.primary,
                 )
             }
-            IconButton(onClick = onDelete) {
+            val (delSource, delPress) = rememberPressScale(0.88f)
+            IconButton(onClick = onDelete, interactionSource = delSource, modifier = delPress) {
                 Text(
                     text = "✕",
                     style = MaterialTheme.typography.bodyMedium,
@@ -508,7 +531,13 @@ private fun RecommendPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
-                if (loading) {
+                val headTransition = swapTransition()
+                AnimatedContent(
+                    targetState = loading,
+                    transitionSpec = { headTransition },
+                    label = "recommend-head",
+                ) { busy ->
+                if (busy) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         Text(
@@ -536,11 +565,18 @@ private fun RecommendPanel(
                             .padding(horizontal = 4.dp, vertical = 6.dp),
                     )
                 }
+                }
             }
             TextButton(onClick = { showAddSource = true }) { Text("＋源") }
             TextButton(onClick = onRefresh, enabled = !loading) { Text("刷新") }
         }
-        if (showSources && sources.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = showSources && sources.isNotEmpty(),
+            enter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) +
+                expandVertically(animationSpec = tween(Motion.ENTER, easing = Motion.EASE)),
+            exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)) +
+                shrinkVertically(animationSpec = tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+        ) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -559,8 +595,22 @@ private fun RecommendPanel(
                 }
             }
         }
-        // 2 列网格卡片
-        nodes.take(20).chunked(2).forEach { rowNodes ->
+        // 2 列网格卡片：结果集变化（刷新/轮转）时整块淡入淡出，空态给一句说明
+        val gridTransition = swapTransition()
+        AnimatedContent(
+            targetState = nodes,
+            transitionSpec = { gridTransition },
+            label = "recommend-grid",
+        ) { list ->
+        if (list.isEmpty()) {
+            Text(
+                text = if (loading) "正在探测节点可用性…" else "本轮没有可用节点，点「刷新」再试",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = D.gap),
+            )
+        }
+        list.take(20).chunked(2).forEach { rowNodes ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -609,6 +659,7 @@ private fun RecommendPanel(
                 }
                 repeat(2 - rowNodes.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
         }
     }
 }

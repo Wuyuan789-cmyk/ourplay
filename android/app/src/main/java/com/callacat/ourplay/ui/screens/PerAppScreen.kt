@@ -1,5 +1,13 @@
 package com.callacat.ourplay.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,13 +55,16 @@ import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.PerAppConfig
 import com.callacat.ourplay.ui.AppItemUi
 import com.callacat.ourplay.ui.components.D
+import com.callacat.ourplay.ui.theme.AnimatedValueText
+import com.callacat.ourplay.ui.theme.AppReduceMotion
+import com.callacat.ourplay.ui.theme.Motion
 
 /**
  * 分应用代理页（Material 3）：Scaffold + TopAppBar + SegmentedButton + ListItem。
  * 层级按模式区分——全量只保留模式选择与一句说明；仅选中才显示搜索 + 分组 + 应用清单。
  * 选择/模式的持久化与「改选后重启 VPN」仍由 PerAppProxyActivity 负责。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PerAppScreen(
     apps: List<AppItemUi>,
@@ -108,7 +119,20 @@ fun PerAppScreen(
                 ) { Text("仅选中", maxLines = 1) }
             }
 
-            if (!whitelist) {
+            val reduce = AppReduceMotion
+            val modeTransition = if (reduce) {
+                fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+            } else {
+                fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) togetherWith
+                    fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT))
+            }
+            AnimatedContent(
+                targetState = whitelist,
+                transitionSpec = { modeTransition },
+                label = "perapp-mode",
+                modifier = Modifier.fillMaxSize(),
+            ) { white ->
+            if (!white) {
                 Text(
                     text = "所有应用都会走 VPN，无需配置应用清单。",
                     style = MaterialTheme.typography.bodyMedium,
@@ -137,7 +161,7 @@ fun PerAppScreen(
                         .padding(top = D.gap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    AnimatedValueText(
                         text = if (loading) "正在加载应用列表…" else summary,
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurfaceVariant,
@@ -208,7 +232,7 @@ fun PerAppScreen(
                         sections.forEachIndexed { idx, (title, list) ->
                             if (title != null) {
                                 item(key = "hdr-$idx") {
-                                    Text(
+                                    AnimatedValueText(
                                         text = "$title (${list.size})",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = scheme.primary,
@@ -220,11 +244,16 @@ fun PerAppScreen(
                                 }
                             }
                             items(list, key = { it.pkg }) { app ->
-                                AppItemRow(app = app, onToggle = { onToggle(app.pkg, it) })
+                                AppItemRow(
+                                    app = app,
+                                    onToggle = { onToggle(app.pkg, it) },
+                                    modifier = Modifier.animateItemPlacement(),
+                                )
                             }
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -232,7 +261,7 @@ fun PerAppScreen(
 
 /** 一条应用：ListItem + 尾部 Checkbox，整行可点（role=Checkbox 语义由 Checkbox 提供）。 */
 @Composable
-private fun AppItemRow(app: AppItemUi, onToggle: (Boolean) -> Unit) {
+private fun AppItemRow(app: AppItemUi, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     ListItem(
         headlineContent = {
             Text(
@@ -273,6 +302,6 @@ private fun AppItemRow(app: AppItemUi, onToggle: (Boolean) -> Unit) {
             Checkbox(checked = app.selected, onCheckedChange = null)
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable { onToggle(!app.selected) },
+        modifier = modifier.clickable { onToggle(!app.selected) },
     )
 }

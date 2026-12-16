@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.theme
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -12,12 +13,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * 全局动画令牌：全应用共用一套时长与曲线（参考 FlClash 的 commonDuration），
@@ -87,4 +95,52 @@ fun rememberPressScale(targetScale: Float = 0.97f): Pair<MutableInteractionSourc
         scaleY = scale
     }
     return source to modifier
+}
+
+/**
+ * 小范围内容切换过渡（状态值、计数、开关文案）：短淡入淡出，不产生位移。
+ * 比页面切换更快，避免同一屏内多处数值变化时视觉过重。
+ */
+@Composable
+fun swapTransition(): ContentTransform {
+    val reduce = AppReduceMotion
+    return if (reduce) {
+        fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+    } else {
+        fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) togetherWith
+            fadeOut(tween(90, easing = Motion.EASE_EXIT))
+    }
+}
+
+/**
+ * 数值/状态文本切换：内容变化时淡入淡出（「数据增加/消失」的统一表现）。
+ * 用法与 Text 一致；布局尺寸取新旧文本的较大者，避免切换瞬间跳动。
+ */
+@Composable
+fun AnimatedValueText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    fontWeight: FontWeight? = null,
+) {
+    val transition = swapTransition()
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = { transition },
+        contentAlignment = Alignment.CenterStart,
+        label = "value-text",
+        modifier = modifier,
+    ) { value ->
+        Text(
+            text = value,
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            overflow = overflow,
+            fontWeight = fontWeight,
+        )
+    }
 }

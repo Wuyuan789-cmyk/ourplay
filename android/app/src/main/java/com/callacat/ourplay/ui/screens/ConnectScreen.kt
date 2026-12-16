@@ -73,9 +73,11 @@ import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.DelayBadge
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.components.SpaceBanner
+import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
+import com.callacat.ourplay.ui.theme.swapTransition
 
 /** 地区宫格：每行 4 格。 */
 private const val GridColumns = 4
@@ -194,7 +196,13 @@ private fun ConnectScreenBody(
                             },
                         ) {
                             if (nodesExpanded) {
-                                if (state.inlineNodes.isEmpty()) {
+                                val emptyTransition = swapTransition()
+                                AnimatedContent(
+                                    targetState = state.inlineNodes.isEmpty(),
+                                    transitionSpec = { emptyTransition },
+                                    label = "inline-nodes",
+                                ) { empty ->
+                                if (empty) {
                                     Text(
                                         text = if (state.inlineProbing) {
                                             "正在获取该地区节点…"
@@ -210,6 +218,7 @@ private fun ConnectScreenBody(
                                         selectedNode = state.nodeText,
                                         onPick = actions.onInlineNodePick,
                                     )
+                                }
                                 }
                             }
                         }
@@ -382,14 +391,21 @@ private fun NodeChip(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "chip-container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "chip-content",
+    )
     Card(
         onClick = onClick,
         modifier = modifier.height(48.dp),
         shape = MaterialTheme.shapes.small,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
-            contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
-        ),
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
     ) {
         Row(
             modifier = Modifier
@@ -774,11 +790,18 @@ private fun DetailRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.weight(1f))
-        Text(
+        val scheme = MaterialTheme.colorScheme
+        val target = valueColor ?: scheme.onSurface
+        val animatedColor by animateColorAsState(
+            targetValue = target,
+            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+            label = "detail-row-color",
+        )
+        AnimatedValueText(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            color = valueColor ?: MaterialTheme.colorScheme.onSurface,
+            color = animatedColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

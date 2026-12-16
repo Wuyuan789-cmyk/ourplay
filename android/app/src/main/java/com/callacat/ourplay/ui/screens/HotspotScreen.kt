@@ -1,5 +1,16 @@
 package com.callacat.ourplay.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,13 +34,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.SectionCard
+import com.callacat.ourplay.ui.theme.AnimatedValueText
+import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
+import com.callacat.ourplay.ui.theme.Motion
+import com.callacat.ourplay.ui.theme.rememberPressScale
+import com.callacat.ourplay.ui.theme.swapTransition
 import dev.shizzi.AdbPairingService
 import dev.shizzi.AdbSettings
 import dev.shizzi.SessionService
@@ -54,6 +71,7 @@ fun HotspotScreen(
 ) {
     val ctx = LocalContext.current
     val scheme = MaterialTheme.colorScheme
+    val reduce = AppReduceMotion
     val adb by AdbAccess.state.collectAsState()
     val pairing by AdbPairingService.state.collectAsState()
     val session by SessionService.liveState.collectAsState()
@@ -61,6 +79,25 @@ fun HotspotScreen(
 
     val shareUp = session.status == UiStatus.CONNECTED
     val shareBusy = session.status == UiStatus.LOADING
+
+    // ADB 卡片的阶段：切换时淡入淡出 + 轻微上浮，避免按钮组「瞬间换脸」
+    val adbStage = when {
+        portMode -> "port"
+        !adb.paired -> "unpaired"
+        pairing.active -> "pairing"
+        !adb.connected -> "offline"
+        else -> "ready"
+    }
+    val stageTransition = if (reduce) {
+        fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+    } else {
+        (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+            slideInVertically(tween(Motion.ENTER, easing = Motion.EASE)) { it / 8 }) togetherWith
+            (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 8 })
+    }
+    val rowEnter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE))
+    val rowExit = fadeOut(tween(90, easing = Motion.EASE_EXIT))
 
     Column(
         modifier = modifier
@@ -71,11 +108,23 @@ fun HotspotScreen(
         Spacer(Modifier.height(D.gap))
 
         SectionCard(title = "ADB 调试通道") {
-            StatusRow("状态", adbStatusText(adb.paired, adb.connected, adb.busy, pairing.active))
-            if (adb.paired) {
+            StatusRow(
+                label = "状态",
+                value = adbStatusText(adb.paired, adb.connected, adb.busy, pairing.active),
+                valueColor = when (adbStage) {
+                    "ready" -> AppTheme.stateConnected
+                    "pairing", "offline" -> AppTheme.stateConnecting
+                    else -> scheme.onSurface
+                },
+            )
+            AnimatedVisibility(visible = adb.paired, enter = rowEnter, exit = rowExit) {
                 StatusRow("设备", "已配对（无线调试）")
             }
-            if (adb.error.isNotBlank()) {
+            AnimatedVisibility(
+                visible = adb.error.isNotBlank(),
+                enter = rowEnter + expandVertically(tween(Motion.MICRO)),
+                exit = rowExit + shrinkVertically(tween(90)),
+            ) {
                 Text(
                     text = adb.error,
                     color = scheme.error,
@@ -84,52 +133,56 @@ fun HotspotScreen(
                 )
             }
 
-            when {
-                portMode -> {
-                    Text(
-                        text = "端口模式下没有 VPN 接口，共享不可用。请先在「设置 → 连接模式」切换为 VPN 模式。",
-                        color = AppTheme.stateConnecting,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                !adb.paired -> {
-                    ActionButton("打开无线调试页") { AdbSettings.open(ctx) }
-                    ActionButton("开始配对") { AdbPairingService.start(ctx) }
-                    Hint("打开「无线调试 → 使用配对码配对设备」，按提示输入 6 位码")
-                }
-                pairing.active -> {
-                    Text(
-                        text = pairing.status,
-                        color = scheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    if (pairing.port > 0) {
-                        Hint("配对端口 ${pairing.port}")
+            AnimatedContent(
+                targetState = adbStage,
+                transitionSpec = { stageTransition },
+                label = "adb-stage",
+            ) { stage ->
+                Column {
+                    when (stage) {
+                        "port" -> Text(
+                            text = "端口模式下没有 VPN 接口，共享不可用。请先在「设置 → 连接模式」切换为 VPN 模式。",
+                            color = AppTheme.stateConnecting,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        "unpaired" -> {
+                            ActionButton("打开无线调试页") { AdbSettings.open(ctx) }
+                            ActionButton("开始配对") { AdbPairingService.start(ctx) }
+                            Hint("打开「无线调试 → 使用配对码配对设备」，按提示输入 6 位码")
+                        }
+                        "pairing" -> {
+                            Text(
+                                text = pairing.status,
+                                color = scheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                            if (pairing.port > 0) {
+                                Hint("配对端口 ${pairing.port}")
+                            }
+                            OutlinedTextField(
+                                value = code,
+                                onValueChange = { code = it.filter(Char::isDigit).take(6) },
+                                label = { Text("6 位配对码") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                            )
+                            ActionButton("提交配对码", enabled = code.length == 6 && !pairing.busy) {
+                                AdbPairingService.submit(ctx, code)
+                            }
+                            ActionButton("返回无线调试") { AdbSettings.open(ctx) }
+                        }
+                        "offline" -> {
+                            ActionButton("连接 ADB 服务") { AdbAccess.reconnect(force = true) }
+                            ActionButton("重新配对") { AdbPairingService.start(ctx) }
+                        }
+                        else -> ActionButton("重新连接") { AdbAccess.reconnect(force = true) }
                     }
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { code = it.filter(Char::isDigit).take(6) },
-                        label = { Text("6 位配对码") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    )
-                    ActionButton("提交配对码", enabled = code.length == 6 && !pairing.busy) {
-                        AdbPairingService.submit(ctx, code)
-                    }
-                    ActionButton("返回无线调试") { AdbSettings.open(ctx) }
-                }
-                !adb.connected -> {
-                    ActionButton("连接 ADB 服务") { AdbAccess.reconnect(force = true) }
-                    ActionButton("重新配对") { AdbPairingService.start(ctx) }
-                }
-                else -> {
-                    ActionButton("重新连接") { AdbAccess.reconnect(force = true) }
                 }
             }
         }
@@ -137,19 +190,37 @@ fun HotspotScreen(
         Spacer(Modifier.height(D.gap))
 
         SectionCard(title = "共享会话") {
-            StatusRow("状态", sessionStatusText(shareUp, shareBusy, session.clientCount))
-            if (shareUp) {
-                StatusRow("接口", session.interfaceName.ifBlank { "—" })
-                StatusRow(
-                    label = "流量",
-                    value = "↑ ${Traffic.format(session.traffic.up)}  ↓ ${Traffic.format(session.traffic.down)}",
-                )
-                StatusRow(
-                    label = "速率",
-                    value = "↑ ${Traffic.formatSpeed(session.speed.up)}  ↓ ${Traffic.formatSpeed(session.speed.down)}",
-                )
+            StatusRow(
+                label = "状态",
+                value = sessionStatusText(shareUp, shareBusy, session.clientCount),
+                valueColor = when {
+                    shareUp -> AppTheme.stateConnected
+                    shareBusy -> AppTheme.stateConnecting
+                    else -> scheme.onSurface
+                },
+            )
+            AnimatedVisibility(
+                visible = shareUp,
+                enter = rowEnter + expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+                exit = rowExit + shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+            ) {
+                Column {
+                    StatusRow("接口", session.interfaceName.ifBlank { "—" })
+                    StatusRow(
+                        label = "流量",
+                        value = "↑ ${Traffic.format(session.traffic.up)}  ↓ ${Traffic.format(session.traffic.down)}",
+                    )
+                    StatusRow(
+                        label = "速率",
+                        value = "↑ ${Traffic.formatSpeed(session.speed.up)}  ↓ ${Traffic.formatSpeed(session.speed.down)}",
+                    )
+                }
             }
-            if (session.detail.isNotBlank() && !shareUp) {
+            AnimatedVisibility(
+                visible = session.detail.isNotBlank() && !shareUp,
+                enter = rowEnter,
+                exit = rowExit,
+            ) {
                 Text(
                     text = session.detail,
                     color = scheme.onSurfaceVariant,
@@ -159,7 +230,11 @@ fun HotspotScreen(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            if (session.lastError.isNotBlank()) {
+            AnimatedVisibility(
+                visible = session.lastError.isNotBlank(),
+                enter = rowEnter + expandVertically(tween(Motion.MICRO)),
+                exit = rowExit + shrinkVertically(tween(90)),
+            ) {
                 Text(
                     text = session.lastError,
                     color = scheme.error,
@@ -169,15 +244,28 @@ fun HotspotScreen(
             }
 
             if (!portMode && adb.connected) {
-                if (shareUp) {
-                    ActionButton("停止共享") { SessionService.stop(ctx) }
-                } else {
-                    ActionButton(
-                        text = if (shareBusy) "正在开启…" else "开始共享",
-                        enabled = vpnConnected && !shareBusy,
-                    ) { SessionService.start(ctx) }
-                    if (!vpnConnected) {
-                        Hint("需要先在连接页连上 VPN")
+                val shareTransition = swapTransition()
+                AnimatedContent(
+                    targetState = shareUp,
+                    transitionSpec = { shareTransition },
+                    label = "share-action",
+                ) { up ->
+                    Column {
+                        if (up) {
+                            ActionButton("停止共享") { SessionService.stop(ctx) }
+                        } else {
+                            ActionButton(
+                                text = if (shareBusy) "正在开启…" else "开始共享",
+                                enabled = vpnConnected && !shareBusy,
+                            ) { SessionService.start(ctx) }
+                            AnimatedVisibility(
+                                visible = !vpnConnected,
+                                enter = rowEnter + expandVertically(tween(Motion.MICRO)),
+                                exit = rowExit + shrinkVertically(tween(90)),
+                            ) {
+                                Hint("需要先在连接页连上 VPN")
+                            }
+                        }
                     }
                 }
             }
@@ -213,8 +301,16 @@ private fun sessionStatusText(up: Boolean, busy: Boolean, clients: Int): String 
     else -> "未开启"
 }
 
+/** 状态行：值随数据变化淡入淡出，颜色也做渐变（连接/告警/常态）。 */
 @Composable
-private fun StatusRow(label: String, value: String) {
+private fun StatusRow(label: String, value: String, valueColor: Color = Color.Unspecified) {
+    val scheme = MaterialTheme.colorScheme
+    val target = if (valueColor == Color.Unspecified) scheme.onSurface else valueColor
+    val color by animateColorAsState(
+        targetValue = target,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "status-row-color",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -223,13 +319,13 @@ private fun StatusRow(label: String, value: String) {
     ) {
         Text(
             text = label,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.width(56.dp),
         )
-        Text(
+        AnimatedValueText(
             text = value,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = color,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -247,15 +343,18 @@ private fun Hint(text: String) {
     )
 }
 
-/** 整行操作按钮：M3 FilledTonalButton，禁用时自动降透明度并取消点击。 */
+/** 整行操作按钮：M3 FilledTonalButton，禁用时自动降透明度并取消点击；按压缩放反馈。 */
 @Composable
 private fun ActionButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val (source, press) = rememberPressScale()
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = source,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 8.dp)
+            .then(press),
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge)
     }
