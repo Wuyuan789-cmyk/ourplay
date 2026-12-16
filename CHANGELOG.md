@@ -110,6 +110,10 @@
 
 ### Fixed
 
+- **自定义节点 UDP 走 Xray**：自定义节点 TCP 走 `-upstream-socks` 后，UDP（DNS/QUIC）仍在走旧的 SS-UDP 直发节点
+  （`UDP-in-TCP 8.8.8.8:53 无回包: read udp ...->node:443 timeout`）。新增 `udpSocksRoundTrip` 经 Xray 的
+  SOCKS5 UDP ASSOCIATE 转发；XrayRunner 的 socks inbound 打开 `udp: true`
+
 - 推荐源里带 `flow=xtls-rprx-vision` 的 VLESS 节点（未实现）不再展示/选中；内核解析遇到 flow 直接报明确错误
 - vmess:// JSON 支持 `allowInsecure` / `insecure` 字段（免费节点证书多为旧式 CN，需跳过校验）
 

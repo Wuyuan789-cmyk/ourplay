@@ -203,7 +203,7 @@ object XrayRunner {
                     .put("listen", "127.0.0.1")
                     .put("port", port)
                     .put("protocol", "socks")
-                    .put("settings", JSONObject().put("udp", false).put("auth", "noauth")),
+                    .put("settings", JSONObject().put("udp", true).put("auth", "noauth")),
             ),
         )
         cfg.put("outbounds", JSONArray().put(outbound))

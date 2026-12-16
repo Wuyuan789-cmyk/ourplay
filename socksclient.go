@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
@@ -92,4 +93,113 @@ func dialSocks5(ctx context.Context, proxyAddr, target string) (net.Conn, error)
 	}
 	_ = c.SetDeadline(time.Time{})
 	return c, nil
+}
+
+// udpSocksRoundTrip 经本地 SOCKS5（Xray）的 UDP ASSOCIATE 转发一个 UDP 数据报，等一个回包。
+// 一次性：TCP 控制连接 + UDP 发送 + 读回包后关闭（与 udpRoundTrip 的语义一致）。
+func udpSocksRoundTrip(proxyAddr, target string, data []byte) ([]byte, error) {
+	ctrl, err := net.DialTimeout("tcp", proxyAddr, 5*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("socks5 udp 控制连接失败: %w", err)
+	}
+	defer ctrl.Close()
+	_ = ctrl.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := ctrl.Write([]byte{5, 1, 0}); err != nil {
+		return nil, err
+	}
+	var greet [2]byte
+	if _, err := io.ReadFull(ctrl, greet[:]); err != nil {
+		return nil, err
+	}
+	if greet[0] != 5 || greet[1] != 0 {
+		return nil, fmt.Errorf("socks5 udp 握手被拒")
+	}
+	// UDP ASSOCIATE：BND 填 0.0.0.0:0，由代理分配中继地址
+	if _, err := ctrl.Write([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
+		return nil, err
+	}
+	var hdr [4]byte
+	if _, err := io.ReadFull(ctrl, hdr[:]); err != nil {
+		return nil, err
+	}
+	if hdr[0] != 5 || hdr[1] != 0 {
+		return nil, fmt.Errorf("socks5 udp associate 被拒: rep=%d", hdr[1])
+	}
+	var relayHost string
+	var relayPort int
+	readPort := func() (int, error) {
+		var p [2]byte
+		if _, err := io.ReadFull(ctrl, p[:]); err != nil {
+			return 0, err
+		}
+		return int(binary.BigEndian.Uint16(p[:])), nil
+	}
+	switch hdr[3] {
+	case 1:
+		var b [4]byte
+		if _, err := io.ReadFull(ctrl, b[:]); err != nil {
+			return nil, err
+		}
+		relayHost = net.IP(b[:]).String()
+	case 4:
+		var b [16]byte
+		if _, err := io.ReadFull(ctrl, b[:]); err != nil {
+			return nil, err
+		}
+		relayHost = net.IP(b[:]).String()
+	case 3:
+		var l [1]byte
+		if _, err := io.ReadFull(ctrl, l[:]); err != nil {
+			return nil, err
+		}
+		hb := make([]byte, l[0])
+		if _, err := io.ReadFull(ctrl, hb); err != nil {
+			return nil, err
+		}
+		relayHost = string(hb)
+	default:
+		return nil, fmt.Errorf("socks5 udp associate 地址类型非法: %d", hdr[3])
+	}
+	if relayPort, err = readPort(); err != nil {
+		return nil, err
+	}
+	if relayHost == "" || relayHost == "0.0.0.0" || relayHost == "::" {
+		if ph, _, e := net.SplitHostPort(proxyAddr); e == nil {
+			relayHost = ph
+		}
+	}
+	raddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(relayHost, strconv.Itoa(relayPort)))
+	if err != nil {
+		return nil, err
+	}
+	conn, err := net.DialUDP("udp", nil, raddr)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	addr, err := encodeAddr(target)
+	if err != nil {
+		return nil, err
+	}
+	pkt := make([]byte, 0, 3+len(addr)+len(data))
+	pkt = append(pkt, 0, 0, 0)
+	pkt = append(pkt, addr...)
+	pkt = append(pkt, data...)
+	if _, err := conn.Write(pkt); err != nil {
+		return nil, fmt.Errorf("socks5 udp 发送失败: %w", err)
+	}
+	buf := make([]byte, 64*1024)
+	n, err := conn.Read(buf)
+	if err != nil {
+		return nil, err
+	}
+	if n < 4 {
+		return nil, fmt.Errorf("socks5 udp 回包过短")
+	}
+	_, payload, _, err := parseAddrPrefix(buf[3:n])
+	if err != nil {
+		return nil, err
+	}
+	return payload, nil
 }

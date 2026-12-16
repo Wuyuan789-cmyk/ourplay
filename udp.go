@@ -218,6 +218,10 @@ func (s *socksServer) relayUDPDatagram(pc *net.UDPConn, cli *net.UDPAddr, pkt []
 
 // udpRoundTrip 把一个 UDP 数据报经节点发到目标，最多等 3s 取回包，返回解密后的载荷（只有 DATA，无地址头）。
 func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]byte, error) {
+	// 自定义节点走 Xray 外部内核时，UDP 也经它的 SOCKS5 UDP ASSOCIATE 转发
+	if upstreamSocksAddr != "" {
+		return udpSocksRoundTrip(upstreamSocksAddr, target, data)
+	}
 	n, _ := s.pool.snapshot()
 	if n.Password == "" {
 		return nil, errors.New("无节点密码")
