@@ -40,7 +40,7 @@ class AdbPairingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == CANCEL) {
-            startForeground(ID, notification(ui.value.status))
+            // 直接收尾：先 startForeground 再 stopSelf 会在部分 ROM 上把通知留在通知栏
             stopSelf()
             return START_NOT_STICKY
         }
@@ -168,6 +168,9 @@ class AdbPairingService : Service() {
         savedEndpoint.edit().clear().apply()
         scope.cancel()
         ui.value = ui.value.copy(active = false, busy = false, port = 0)
+        // 服务结束时必须显式撤掉前台通知：部分 ROM（MIUI/ColorOS）在 stopSelf 后仍把通知留在通知栏
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        runCatching { getSystemService(NotificationManager::class.java).cancel(ID) }
         super.onDestroy()
     }
 
@@ -183,6 +186,16 @@ class AdbPairingService : Service() {
         private val ui = MutableStateFlow(PairingUiState())
         val state = ui.asStateFlow()
         fun start(context: Context) { context.startForegroundService(Intent(context, AdbPairingService::class.java)) }
+
+        /** 停掉配对服务并清掉通知栏里的配对通知（重新配对/放弃配对时调用）。 */
+        fun cancel(context: Context) {
+            runCatching { context.startService(Intent(context, AdbPairingService::class.java).setAction(CANCEL)) }
+            runCatching { context.stopService(Intent(context, AdbPairingService::class.java)) }
+            runCatching {
+                context.getSystemService(NotificationManager::class.java).cancel(ID)
+            }
+            ui.value = PairingUiState()
+        }
         fun submit(context: Context, code: String, port: Int = 0) {
             context.startService(Intent(context, AdbPairingService::class.java).setAction(REPLY).putExtra(CODE, code).putExtra(PORT, port).putExtra(REVISION, ui.value.revision))
         }

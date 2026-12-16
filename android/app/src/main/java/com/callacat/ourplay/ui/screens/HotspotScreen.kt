@@ -117,6 +117,8 @@ fun HotspotScreen(
     // 重新配对：清掉配对标记 → 打开系统无线调试页 → 重新监听配对窗口
     val rePair: () -> Unit = {
         AdbAccess.forgetPairing()
+        // 先撤掉上一次配对留下的通知，再重新开始，避免通知栏里挂着旧的「已配对」
+        AdbPairingService.cancel(ctx)
         code = ""
         AdbSettings.open(ctx)
         AdbPairingService.start(ctx)

@@ -146,6 +146,9 @@
 
 ### Fixed
 
+- 重新配对后通知栏残留旧「已配对」通知：`AdbPairingService` 在 `onDestroy` 显式 `stopForeground(REMOVE)` + `cancel(ID)`，
+  CANCEL 分支不再先 `startForeground` 再 `stopSelf`；新增 `AdbPairingService.cancel()`，共享页「重新配对」前先撤掉旧通知
+
 - **默认节点「数据面异常」**：部分机型 `VpnService.protect()` 返回 false，核心自己的取票请求
   （`http://<zs api>:8888/zsapi/v1`）会绕回本机 TUN 形成回环（hev.log 里 `res.rep 5`），取票失败后
   节点只建立 TCP 不转发数据。现在核心会打印 `[zs] api=<ip>:<port>`，App 学到后把该 IP 加入 TUN 排除表
