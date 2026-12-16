@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -284,15 +285,36 @@ private fun ConnectScreenBody(
             Spacer(Modifier.height(88.dp))
         }
 
-        // 连接控制：默认样式 FAB，靠右下角；三种状态用图标表达
+        // 连接控制：默认样式 FAB，靠右下角；底色保持默认 tonal，图标带状态色
         val iconTransition = if (reduce) {
             fadeIn(tween(90)) togetherWith fadeOut(tween(60))
         } else {
             fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) togetherWith
                 fadeOut(tween(90, easing = Motion.EASE_EXIT))
         }
+        val fabIconColor by animateColorAsState(
+            targetValue = when {
+                connected -> AppTheme.stateConnected
+                connecting -> AppTheme.stateConnecting
+                else -> scheme.onPrimaryContainer
+            },
+            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+            label = "fab-icon-color",
+        )
+        // 底色只带一点状态色（状态色 22% 叠在中性表面上），不抢默认 FAB 的视觉重量
+        val fabContainer by animateColorAsState(
+            targetValue = when {
+                connected -> lerp(scheme.surfaceContainerHigh, AppTheme.stateConnected, 0.22f)
+                connecting -> lerp(scheme.surfaceContainerHigh, AppTheme.stateConnecting, 0.22f)
+                else -> scheme.primaryContainer
+            },
+            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+            label = "fab-container",
+        )
         FloatingActionButton(
             onClick = actions.onConnectClick,
+            containerColor = fabContainer,
+            contentColor = fabIconColor,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = D.screenH, bottom = D.gap),
@@ -306,6 +328,7 @@ private fun ConnectScreenBody(
                     ButtonMode.Connecting -> CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.5.dp,
+                        color = fabIconColor,
                     )
                     ButtonMode.Connected -> Icon(
                         painter = painterResource(R.drawable.ic_check),

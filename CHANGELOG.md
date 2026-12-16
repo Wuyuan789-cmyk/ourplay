@@ -53,6 +53,9 @@
 
 ### Changed
 
+- FAB 带状态色：图标随状态变色（主色 / 橙 / 绿），底色只叠 22% 状态色（保持默认 FAB 的视觉重量），
+  颜色与图标切换都有过渡
+
 - 连接页：FAB 改回默认样式（`FloatingActionButton`）并靠右下角；连接后的地区卡不再用蓝色选中底
   （改为中性 `surfaceContainerHigh`），只保留绿色状态文字
 
