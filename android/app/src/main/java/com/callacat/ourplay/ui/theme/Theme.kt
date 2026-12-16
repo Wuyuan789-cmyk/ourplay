@@ -41,6 +41,8 @@ data class MuchaPalette(
     val btnGradStart: Color,
     val btnGradEnd: Color,
     val btnConnectedBg: Color,
+    val btnConnectedStart: Color,
+    val btnConnectedEnd: Color,
     val dotInactive: Color,
 )
 
@@ -74,6 +76,8 @@ val FlClashDay = MuchaPalette(
     btnGradStart = Color(0xFF007AFF),
     btnGradEnd = Color(0xFF4FA9FF),
     btnConnectedBg = Color(0xFFE4F5E9),
+    btnConnectedStart = Color(0xFF0F7A36),
+    btnConnectedEnd = Color(0xFF2E9E55),
     dotInactive = Color(0xFFB4B8C2),
 )
 
@@ -99,6 +103,8 @@ val FlClashNight = MuchaPalette(
     btnGradStart = Color(0xFF0A84FF),
     btnGradEnd = Color(0xFF5E5CE6),
     btnConnectedBg = Color(0xFF1A2E20),
+    btnConnectedStart = Color(0xFF1E8E3E),
+    btnConnectedEnd = Color(0xFF34C759),
     dotInactive = Color(0xFF5A5D67),
 )
 

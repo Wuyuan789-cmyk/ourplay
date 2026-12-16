@@ -1,6 +1,7 @@
 package com.callacat.ourplay.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -13,8 +14,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -196,7 +199,13 @@ private fun ConnectScreenBody(
                                 }
                             },
                         ) {
-                            if (nodesExpanded) {
+                            AnimatedVisibility(
+                                visible = nodesExpanded,
+                                enter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) +
+                                    expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+                                exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)) +
+                                    shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+                            ) {
                                 val emptyTransition = swapTransition()
                                 AnimatedContent(
                                     targetState = state.inlineNodes.isEmpty(),
@@ -277,16 +286,16 @@ private fun ConnectScreenBody(
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
             }
 
             // ── 底部控制面板 ────────────────────────────────
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(top = D.gap, bottom = 8.dp),
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+                border = BorderStroke(1.dp, scheme.outlineVariant),
             ) {
                 Row(
                     modifier = Modifier
@@ -295,15 +304,20 @@ private fun ConnectScreenBody(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(
+                        val statusColor by animateColorAsState(
+                            targetValue = state.statusTextColor,
+                            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+                            label = "status-text-color",
+                        )
+                        AnimatedValueText(
                             text = state.statusText,
                             style = MaterialTheme.typography.titleMedium,
-                            color = state.statusTextColor,
+                            color = statusColor,
                             maxLines = 1,
                         )
                         val second = state.sessionText.ifBlank { state.nodeText }
                         if (second.isNotBlank()) {
-                            Text(
+                            AnimatedValueText(
                                 text = second,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
@@ -313,7 +327,7 @@ private fun ConnectScreenBody(
                             )
                         }
                         if (state.duration.isNotEmpty()) {
-                            Text(
+                            AnimatedValueText(
                                 text = state.duration,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = scheme.onSurface,
@@ -639,13 +653,14 @@ private fun ConnectButtonArea(
         animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
         label = "btn-accent",
     )
+    // 空闲/已连接都用渐变，且两端亮度接近：切换时只换色相，不出现「亮→暗」的突兀闪变
     val bgStart by animateColorAsState(
-        if (connected) AppTheme.btnConnectedBg else scheme.primary,
+        if (connected) AppTheme.btnConnectedStart else AppTheme.btnGradStart,
         tween(Motion.ENTER, easing = Motion.EASE),
         label = "btn-bg-start",
     )
     val bgEnd by animateColorAsState(
-        if (connected) AppTheme.btnConnectedBg else scheme.primary,
+        if (connected) AppTheme.btnConnectedEnd else AppTheme.btnGradEnd,
         tween(Motion.ENTER, easing = Motion.EASE),
         label = "btn-bg-end",
     )
@@ -746,7 +761,7 @@ private fun ConnectButtonArea(
                 .border(2.dp, AppTheme.stateConnected.copy(alpha = borderAlpha), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            val iconTint = if (connected) AppTheme.stateConnected else Color.White
+            val iconTint = Color.White
             AnimatedContent(
                 targetState = connected,
                 transitionSpec = {

@@ -57,12 +57,13 @@ fun SpaceBanner(
     val reduce = AppReduceMotion
     AnimatedVisibility(
         visible = visible,
+        // 延后 120ms 再展开：连接成功时卡片内容先切换，横幅随后铺开，避免整页同时跳动
         enter = if (reduce) {
             fadeIn(tween(Motion.MICRO, easing = Motion.EASE))
         } else {
-            fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+            fadeIn(tween(Motion.ENTER, easing = Motion.EASE, delayMillis = 120)) +
                 expandVertically(
-                    animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+                    animationSpec = tween(Motion.ENTER, easing = Motion.EASE, delayMillis = 120),
                     expandFrom = androidx.compose.ui.Alignment.Top,
                 )
         },
