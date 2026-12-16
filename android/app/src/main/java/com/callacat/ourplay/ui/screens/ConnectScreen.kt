@@ -76,7 +76,6 @@ import com.callacat.ourplay.ui.RegionUi
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.DelayBadge
 import com.callacat.ourplay.ui.components.SectionCard
-import com.callacat.ourplay.ui.components.SpaceBanner
 import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
@@ -129,7 +128,6 @@ private fun ConnectScreenBody(
                 .padding(horizontal = D.screenH),
         ) {
             Spacer(Modifier.weight(1f))
-            SpaceBanner(visible = state.buttonMode == ButtonMode.Connected)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(D.gap),

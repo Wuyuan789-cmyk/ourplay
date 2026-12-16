@@ -63,9 +63,6 @@ object D {
     /** 列表项前置图标尺寸（M3 24dp）。 */
     val icon: Dp = 24.dp
 
-    /** 卡片圆角（保留给 SpaceBanner 等非 M3 表面使用）。 */
-    val cardRadius: Dp = 12.dp
-    val chipRadius: Dp = 8.dp
 }
 
 /** 应用背景：colorScheme.background。 */
