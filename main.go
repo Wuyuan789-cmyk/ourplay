@@ -690,6 +690,14 @@ func (p *pool) resolveOnce(ctx context.Context) error {
 	if err := p.pkgNode(ctx); err != nil {
 		return err
 	}
+	// 打印取票服务器地址：App 侧据此把它排除出 TUN（protect() 在部分机型失效，
+	// 不排除的话核心自己的取票请求会绕回自己的隧道，表现为「节点连上但不转发数据」）。
+	p.mu.RLock()
+	zs := p.zs
+	p.mu.RUnlock()
+	if zs.IP != "" {
+		log.Printf("[zs] api=%s:%d", zs.IP, zs.Port)
+	}
 	if err := p.fetchTicket(ctx); err != nil {
 		return err
 	}

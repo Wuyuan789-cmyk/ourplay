@@ -42,6 +42,8 @@ class OurplayVpnService : VpnService() {
     /** 内核看门狗（两种模式共用）：定期探测，连续无响应则重建。 */
     @Volatile
     private var watchdogRunning = false
+    /** 连续「探测失败 → 重建」的轮数；用于判定固定节点失效并自动换点。 */
+    private var probeFailRebuilds = 0
     private var watchdogThread: Thread? = null
 
     /** VPN 模式网络变化唤醒：onAvailable/onLost 时 release 让看门狗立即探测，不等 15s 轮询。 */
@@ -247,6 +249,7 @@ class OurplayVpnService : VpnService() {
                     lastProbeEnd = System.currentTimeMillis()
                     if (ok) {
                         fails = 0
+                        probeFailRebuilds = 0
                         OurplayRuntime.markHealthy()
                     } else {
                         Log.w(TAG, "core watchdog: 无响应 mode=${if (vpn) "vpn" else "port"} woken=$woken fails=${fails + 1}/3")
@@ -454,10 +457,21 @@ class OurplayVpnService : VpnService() {
         OurplayRuntime.stop()
         if (!watchdogRunning) return false
         val region = prefs().getString(PREF_REGION, "hk") ?: "hk"
-        val node = prefs().getString(PREF_NODE, "").orEmpty()
+        var node = prefs().getString(PREF_NODE, "").orEmpty()
         // 与首次连接同序：先内核、等就绪，再建 TUN（否则同样会自捕获死锁）
         val idle = System.currentTimeMillis() - lastCoreStartAt
-        if (lastCoreStartAt > 0L && idle > STALE_SNAPSHOT_MS) {
+        if (reason == "probe-fail") probeFailRebuilds++
+        // 连续两轮「探测失败重建」仍不通：多半是当前固定节点已失效，
+        // 丢掉固定节点与节点快照，让内核重新取目录、换一个节点再试。
+        if (probeFailRebuilds >= 2 && CustomNodeStore.selected(this) == null) {
+            runCatching { File(filesDir, ".ourplay/nodes.json").delete() }
+            if (node.isNotBlank()) {
+                prefs().edit().putString(PREF_NODE, "").apply()
+                vpnLog("rebuild: 连续 $probeFailRebuilds 轮数据面不通，丢弃固定节点 $node 与节点快照，重新选点")
+                node = ""
+            }
+            probeFailRebuilds = 0
+        } else if (lastCoreStartAt > 0L && idle > STALE_SNAPSHOT_MS) {
             runCatching { File(filesDir, ".ourplay/nodes.json").delete() }
             vpnLog("rebuild: 空闲 ${idle / 1000}s，丢弃节点快照重新取目录")
         }

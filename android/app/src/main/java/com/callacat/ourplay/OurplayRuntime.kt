@@ -263,6 +263,7 @@ object OurplayRuntime {
     private val nodeRe = Regex("""节点 (\S+) region=(\S*) isp=(\S*)""")
     private val readyRe = Regex("""SOCKS5 监听""")
     private val pinFallbackRe = Regex("""\[node\] 固定节点 (\S+) .*回退自动""")
+    private val zsApiRe = Regex("""\[zs\] api=([0-9a-fA-F:.]+):\d+""")
 
     /** 内核 stdout 也落一份到 filesDir/core.log（保留最近 64KB），真机排障可直接取用。 */
     private fun appendCoreLog(line: String) {
@@ -290,6 +291,11 @@ object OurplayRuntime {
                             region = m.groupValues[2],
                             isp = m.groupValues[3],
                         )
+                    }
+                    zsApiRe.find(line)?.let { m ->
+                        // 取票服务器不在 TUN 排除表里时，核心自己的取票请求会绕回隧道（protect 失效机型），
+                        // 表现为「节点连上但不转发数据」。这里学到地址后补进排除表，下次建 TUN 生效。
+                        VpnBypass.add(m.groupValues[1])
                     }
                     pinFallbackRe.find(line)?.let { m ->
                         val addr = m.groupValues[1]
