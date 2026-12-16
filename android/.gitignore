@@ -6,3 +6,4 @@ screenshots/
 keystore/
 # CI/本地构建时生成的 Go 核心，不入库
 app/src/main/jniLibs/*/libourplay.so
+app/src/main/jniLibs/*/libxray.so

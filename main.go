@@ -1308,6 +1308,11 @@ func (p *pool) setCustom(n node) {
 
 // dialPlain 自定义节点直连：按协议分派（ss 先写目标地址头；trojan/vless 走 TLS 握手）。
 func (p *pool) dialPlain(ctx context.Context, n node, target string) (net.Conn, error) {
+	// Xray 外部内核入口：协议细节（ws/grpc/vision/reality/allowInsecure）交给 Xray，
+	// 本内核只把目标发到它的本地 SOCKS5 入口。
+	if upstreamSocksAddr != "" {
+		return dialSocks5(ctx, upstreamSocksAddr, target)
+	}
 	if n.Protocol == "trojan" {
 		return dialTrojan(ctx, n, target)
 	}
@@ -1726,26 +1731,31 @@ func applyTZOffset() {
 	}
 }
 
+// upstreamSocksAddr 来自 -upstream-socks：自定义节点流量经本地 SOCKS5（Xray 外部内核）转发。
+var upstreamSocksAddr string
+
 func main() {
 	applyTZOffset()
 	var (
-		listen    = flag.String("listen", defaultListen(), "SOCKS5 监听地址（Windows 默认 0.0.0.0:1080，非本机监听必须配 -auth）")
-		region    = flag.String("region", "auto", "地区代码，auto 或逗号多选（hk,jp,tw,us）")
-		nodePin   = flag.String("node", "", "固定节点 ip:port，跳过自动选择（不在目录/快照时回退自动）")
-		custom    = flag.String("custom-node", "", "自定义节点 host:port:password（标准 SS，无 preamble、不取票）")
-		rulesPath = flag.String("rules", "", "IP 级分流规则文件（IP-CIDR,网段,DIRECT|PROXY|REJECT）")
-		directAll = flag.Bool("direct-all", false, "全部直连（调试/「直连模式」用）")
-		nodeFile  = flag.String("node-file", defaultNodeFile(), "节点快照文件：-list-nodes 写入（0600），-node 从这里解析凭据")
-		auth      = flag.String("auth", "", "SOCKS5 认证 user:pass，空=不认证")
-		pkg       = flag.String("pkg", "com.proxima.dfm", "取节点目录用的包名")
-		refresh   = flag.Duration("refresh", 15*time.Minute, "节点刷新间隔，0=不刷新")
-		verbose   = flag.Bool("v", true, "详细日志")
-		list      = flag.Bool("list-nodes", false, "打印节点后退出")
-		asJSON    = flag.Bool("json", false, "配合 -list-nodes：输出 JSON（alive/latency_ms 为启动延迟测试实测值）")
-		regions   = flag.Bool("list-regions", false, "打印地区代码后退出")
-		ver       = flag.Bool("version", false, "打印版本")
+		listen        = flag.String("listen", defaultListen(), "SOCKS5 监听地址（Windows 默认 0.0.0.0:1080，非本机监听必须配 -auth）")
+		region        = flag.String("region", "auto", "地区代码，auto 或逗号多选（hk,jp,tw,us）")
+		nodePin       = flag.String("node", "", "固定节点 ip:port，跳过自动选择（不在目录/快照时回退自动）")
+		custom        = flag.String("custom-node", "", "自定义节点 URI（ss/trojan/vless/vmess）")
+		upstreamSocks = flag.String("upstream-socks", "", "自定义节点的本地 SOCKS5 出口（Xray 外部内核）；设置后自定义节点流量全部经它转发")
+		rulesPath     = flag.String("rules", "", "IP 级分流规则文件（IP-CIDR,网段,DIRECT|PROXY|REJECT）")
+		directAll     = flag.Bool("direct-all", false, "全部直连（调试/「直连模式」用）")
+		nodeFile      = flag.String("node-file", defaultNodeFile(), "节点快照文件：-list-nodes 写入（0600），-node 从这里解析凭据")
+		auth          = flag.String("auth", "", "SOCKS5 认证 user:pass，空=不认证")
+		pkg           = flag.String("pkg", "com.proxima.dfm", "取节点目录用的包名")
+		refresh       = flag.Duration("refresh", 15*time.Minute, "节点刷新间隔，0=不刷新")
+		verbose       = flag.Bool("v", true, "详细日志")
+		list          = flag.Bool("list-nodes", false, "打印节点后退出")
+		asJSON        = flag.Bool("json", false, "配合 -list-nodes：输出 JSON（alive/latency_ms 为启动延迟测试实测值）")
+		regions       = flag.Bool("list-regions", false, "打印地区代码后退出")
+		ver           = flag.Bool("version", false, "打印版本")
 	)
 	flag.Parse()
+	upstreamSocksAddr = *upstreamSocks
 
 	if *ver {
 		fmt.Println("ourplay-cli", version)

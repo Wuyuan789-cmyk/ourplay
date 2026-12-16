@@ -100,8 +100,18 @@ class SubscriptionParserExtraTest {
     }
 
     @Test
-    fun `vless reality 被拒绝`() {
-        assertNull(SubscriptionParser.parseVlessUri("vless://uuid@1.2.3.4:443?security=reality&pbk=xx"))
+    fun `vless reality 与 flow 解析`() {
+        val node = SubscriptionParser.parseVlessUri(
+            "vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?security=reality" +
+                "&sni=www.microsoft.com&flow=xtls-rprx-vision&fp=chrome&pbk=abc123&sid=deadbeef&type=tcp#R",
+        )
+        assertNotNull(node)
+        assertEquals("reality", node!!.security)
+        assertEquals("xtls-rprx-vision", node.flow)
+        assertEquals("chrome", node.fp)
+        assertEquals("abc123", node.pbk)
+        assertEquals("deadbeef", node.sid)
+        assertEquals("www.microsoft.com", node.sni)
     }
 
     @Test

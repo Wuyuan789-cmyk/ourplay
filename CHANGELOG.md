@@ -7,6 +7,13 @@
 
 ### Added
 
+- **集成 Xray-core 外部内核（v25.10.15，libxray.so）处理自定义 VLESS/VMess 节点**：
+  - 自定义 vless/vmess 节点的传输细节（ws/grpc、flow=xtls-rprx-vision、reality、allowInsecure、uTLS 指纹）交给 Xray；
+    它在本地开 SOCKS5 入口（127.0.0.1:1081），Go 内核用 `-upstream-socks` 把目标转发过去（分流仍由 Go 内核负责）
+  - `CustomNode` 新增 security/flow/serviceName/fp/pbk/sid 字段；解析 vless 的 flow/serviceName/fp/pbk/sid、
+    vmess JSON 的 fp；vless 不再过滤 flow/reality 节点
+  - CI 构建时下载 Xray v25.10.15 二进制为 libxray.so（arm64/x86_64）
+
 - **VLESS / VMess 支持（自定义节点 + 推荐源）**：
   - App：`CustomNode` 增加 vless/vmess 字段（net/path/hostHdr/aid/scy/tls），`coreArg` 生成 vless:// / vmess:// URI；
     `SubscriptionParser` 新增 `parseVlessUri` / `parseVmessUri`，`parseLenient`、订阅导入与「添加节点」均接收

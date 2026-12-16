@@ -131,6 +131,16 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
             -o android/app/src/main/jniLibs/x86_64/libourplay.so .
           for f in android/app/src/main/jniLibs/*/*.so; do sha256sum "$f"; done
+      - name: Fetch Xray-core v25.10.15 (libxray.so)
+        run: |
+          set -e
+          curl -fsSL -o /tmp/xray-arm64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-arm64-v8a.zip
+          curl -fsSL -o /tmp/xray-amd64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-64.zip
+          unzip -j -o /tmp/xray-arm64.zip xray -d /tmp/xray-arm64
+          unzip -j -o /tmp/xray-amd64.zip xray -d /tmp/xray-amd64
+          install -m 755 /tmp/xray-arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
+          install -m 755 /tmp/xray-amd64/xray android/app/src/main/jniLibs/x86_64/libxray.so
+          for f in android/app/src/main/jniLibs/*/libxray.so; do sha256sum "$f"; done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -338,6 +348,16 @@ jobs:
             -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
             -o android/app/src/main/jniLibs/x86_64/libourplay.so .
+      - name: Fetch Xray-core v25.10.15 (libxray.so)
+        run: |
+          set -e
+          curl -fsSL -o /tmp/xray-arm64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-arm64-v8a.zip
+          curl -fsSL -o /tmp/xray-amd64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-64.zip
+          unzip -j -o /tmp/xray-arm64.zip xray -d /tmp/xray-arm64
+          unzip -j -o /tmp/xray-amd64.zip xray -d /tmp/xray-amd64
+          install -m 755 /tmp/xray-arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
+          install -m 755 /tmp/xray-amd64/xray android/app/src/main/jniLibs/x86_64/libxray.so
+          for f in android/app/src/main/jniLibs/*/libxray.so; do sha256sum "$f"; done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

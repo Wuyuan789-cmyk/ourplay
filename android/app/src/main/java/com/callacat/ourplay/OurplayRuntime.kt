@@ -153,6 +153,23 @@ object OurplayRuntime {
         if (node.isNotBlank()) {
             args += listOf("-node", node)
         }
+        // 自定义 vless/vmess 节点：协议细节（ws/grpc、flow=vision、reality、allowInsecure、uTLS）
+        // 交给 Xray 外部内核；它在本地开 SOCKS5 入口，Go 内核用 -upstream-socks 把流量转过去。
+        if (!customNode.isNullOrBlank()) {
+            val sel = CustomNodeStore.selected(ctx)
+            if (sel != null && XrayRunner.supports(sel)) {
+                val socks = XrayRunner.start(ctx, sel)
+                if (socks != null) {
+                    args += listOf("-upstream-socks", socks)
+                } else {
+                    Log.w(TAG, "xray 启动失败，回退内置协议实现")
+                }
+            } else {
+                XrayRunner.stop()
+            }
+        } else {
+            XrayRunner.stop()
+        }
         val pb = ProcessBuilder(args).apply {
             directory(ctx.filesDir)
             redirectErrorStream(true)
@@ -206,6 +223,7 @@ object OurplayRuntime {
         // SIGSTOP/卡死的内核不响应 SIGTERM，会一直占着 1080 让新内核 bind 失败；
         // pkill -9 兜底按名字清理本 App 的内核进程。
         killStale()
+        XrayRunner.stop()
         lastLog = "stopped"
         Log.i(TAG, lastLog)
     }
@@ -234,7 +252,7 @@ object OurplayRuntime {
 
     private fun killStale() {
         runCatching {
-            ProcessBuilder("sh", "-c", "pkill -9 -f libourplay.so")
+            ProcessBuilder("sh", "-c", "pkill -9 -f libourplay.so; pkill -9 -f libxray.so")
                 .redirectErrorStream(true).start().waitFor()
         }
     }

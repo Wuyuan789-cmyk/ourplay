@@ -122,6 +122,10 @@ object SubscriptionParser {
         var hostHdr = ""
         var security = "tls"
         var flow = ""
+        var serviceName = ""
+        var fp = ""
+        var pbk = ""
+        var sid = ""
         query.split('&').forEach { kv ->
             val k = kv.substringBefore('=').lowercase()
             val v = decodePercent(kv.substringAfter('=', ""))
@@ -133,17 +137,20 @@ object SubscriptionParser {
                 "path" -> path = v
                 "security" -> if (v.isNotBlank()) security = v.lowercase()
                 "flow" -> flow = v.lowercase()
+                "servicename" -> serviceName = v
+                "fp" -> fp = v.lowercase()
+                "pbk" -> pbk = v
+                "sid" -> sid = v
             }
         }
-        // 内核 VLESS 只支持 TLS（+ 可选 WS）；reality / none 暂不接收
-        if (security != "tls") return null
-        // xtls-rprx-vision 流控未实现，带 flow 的节点连上也会被服务端拒绝
-        if (flow.isNotBlank()) return null
+        // 传输安全交给 Xray 内核处理（tls / reality / none）
+        if (security != "tls" && security != "reality" && security != "none") return null
         if (sni.isBlank() && hostHdr.isNotBlank()) sni = hostHdr
         CustomNode(
             name = cleanName(name), host = host, port = port, password = uuid,
             protocol = "vless", sni = sni, insecure = insecure,
-            net = net, path = path, hostHdr = hostHdr, tls = true,
+            net = net, path = path, hostHdr = hostHdr, tls = security != "none",
+            security = security, flow = flow, serviceName = serviceName, fp = fp, pbk = pbk, sid = sid,
         )
     }.getOrNull()
 
@@ -163,14 +170,17 @@ object SubscriptionParser {
         val scy = jsonField(json, "scy").ifBlank { "auto" }.lowercase()
         val aid = jsonField(json, "aid").trim().toIntOrNull() ?: 0
         val hostHdr = jsonField(json, "host")
+        val fp = jsonField(json, "fp").lowercase()
+        val vmPath = jsonField(json, "path")
+        val serviceName = if (net == "grpc") vmPath else ""
         // SNI 缺失时优先用 ws 的 Host 头（CDN 节点靠它路由），没有再退到 add
         val sni = jsonField(json, "sni").ifBlank { if (tls) hostHdr.ifBlank { host } else "" }
         CustomNode(
             name = cleanName(jsonField(json, "ps").ifBlank { host }),
             host = host, port = port, password = id, protocol = "vmess",
             sni = sni, insecure = insecure,
-            net = net, path = jsonField(json, "path"), hostHdr = hostHdr,
-            aid = aid, scy = scy, tls = tls,
+            net = net, path = vmPath, hostHdr = hostHdr,
+            aid = aid, scy = scy, tls = tls, serviceName = serviceName, fp = fp,
         )
     }.getOrNull()
 

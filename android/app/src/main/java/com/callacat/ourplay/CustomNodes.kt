@@ -32,6 +32,17 @@ data class CustomNode(
     val aid: Int = 0,
     val scy: String = "auto",
     val tls: Boolean = false,
+    /** VLESS 传输安全：tls / reality / none（空 = 按 tls 布尔）。 */
+    val security: String = "",
+    /** VLESS flow（如 xtls-rprx-vision）。 */
+    val flow: String = "",
+    /** gRPC serviceName。 */
+    val serviceName: String = "",
+    /** uTLS 指纹（chrome / firefox ...）。 */
+    val fp: String = "",
+    /** REALITY publicKey / shortId。 */
+    val pbk: String = "",
+    val sid: String = "",
 ) {
     val addr: String get() = "$host:$port"
     /** 显示用协议名。 */
@@ -59,12 +70,17 @@ data class CustomNode(
                 append(host)
                 append(":")
                 append(port)
-                val q = mutableListOf("encryption=none", "security=tls")
+                val q = mutableListOf("encryption=none", "security=${security.ifBlank { "tls" }}")
                 if (sni.isNotBlank()) q += "sni=${java.net.URLEncoder.encode(sni, "UTF-8")}"
                 if (insecure) q += "allowInsecure=1"
                 if (net.isNotBlank() && net != "tcp") q += "type=$net"
                 if (hostHdr.isNotBlank()) q += "host=${java.net.URLEncoder.encode(hostHdr, "UTF-8")}"
                 if (path.isNotBlank()) q += "path=${java.net.URLEncoder.encode(path, "UTF-8")}"
+                if (flow.isNotBlank()) q += "flow=${java.net.URLEncoder.encode(flow, "UTF-8")}"
+                if (serviceName.isNotBlank()) q += "serviceName=${java.net.URLEncoder.encode(serviceName, "UTF-8")}"
+                if (fp.isNotBlank()) q += "fp=${java.net.URLEncoder.encode(fp, "UTF-8")}"
+                if (pbk.isNotBlank()) q += "pbk=${java.net.URLEncoder.encode(pbk, "UTF-8")}"
+                if (sid.isNotBlank()) q += "sid=${java.net.URLEncoder.encode(sid, "UTF-8")}"
                 append("?" + q.joinToString("&"))
                 if (name.isNotBlank()) append("#" + java.net.URLEncoder.encode(name, "UTF-8"))
             }
@@ -83,6 +99,7 @@ data class CustomNode(
                     .put("path", path)
                     .put("tls", if (tls) "tls" else "")
                     .put("sni", sni)
+                    .put("fp", fp)
                 val b64 = android.util.Base64.encodeToString(
                     json.toString().toByteArray(),
                     android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
@@ -129,6 +146,12 @@ object CustomNodeStore {
                     aid = o.optInt("aid"),
                     scy = o.optString("scy", "auto"),
                     tls = o.optBoolean("tls"),
+                    security = o.optString("security"),
+                    flow = o.optString("flow"),
+                    serviceName = o.optString("serviceName"),
+                    fp = o.optString("fp"),
+                    pbk = o.optString("pbk"),
+                    sid = o.optString("sid"),
                 )
             }.getOrNull()?.takeIf { it.host.isNotBlank() && it.port > 0 && it.password.isNotBlank() }
         }.sortedByDescending { it.favorite }
@@ -153,7 +176,13 @@ object CustomNodeStore {
                     .put("hostHdr", n.hostHdr)
                     .put("aid", n.aid)
                     .put("scy", n.scy)
-                    .put("tls", n.tls),
+                    .put("tls", n.tls)
+                    .put("security", n.security)
+                    .put("flow", n.flow)
+                    .put("serviceName", n.serviceName)
+                    .put("fp", n.fp)
+                    .put("pbk", n.pbk)
+                    .put("sid", n.sid),
             )
         }
         prefs(ctx).edit().putString(PREF_LIST, arr.toString()).apply()
