@@ -2,6 +2,6 @@
 <resources>
     <!-- FlClash 夜间：Material 3 暗面（主色 0xFF007AFF 的暗色变体） -->
     <color name="bg_root">#000000</color>
-    <color name="text_primary">#E2E2E6</color>
+    <color name="text_primary">#E6E6EA</color>
     <color name="brand_start">#9FCAFF</color>
 </resources>

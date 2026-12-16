@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -406,6 +407,7 @@ private fun NodeChip(
         modifier = modifier.height(48.dp),
         shape = MaterialTheme.shapes.small,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier
@@ -565,6 +567,7 @@ private fun RegionCell(
             containerColor = if (region.selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
             contentColor = if (region.selected) scheme.onSecondaryContainer else scheme.onSurface,
         ),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier

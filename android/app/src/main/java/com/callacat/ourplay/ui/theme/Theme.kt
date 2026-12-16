@@ -54,49 +54,52 @@ data class MuchaPalette(
  * 表面色按 Material 3 从该 seed 生成的蓝调中性色。
  */
 val FlClashDay = MuchaPalette(
-    bgRoot = Color(0xFFF7F9FF),          // M3 surface（蓝调白）
+    // 对比度按 WCAG AA 校准：正文/语义色在页面底(#E9EDF4)上均 ≥4.5:1。
+    bgRoot = Color(0xFFE9EDF4),          // 页面底：比卡片明显暗一档，拉开层次
     bgCard = Color(0xFFFFFFFF),
     bgCardSelected = Color(0xFFD6E3FF),  // primaryContainer
-    strokeCard = Color(0xFFC4C6D0),      // outlineVariant
-    gold = Color(0xFF007AFF),            // 品牌强调色（原 gold 字段）
+    strokeCard = Color(0xFFB4B8C2),      // outlineVariant：分隔线/描边可见
+    gold = Color(0xFF0061A4),            // 强调色（文本/图标用深蓝，6.5:1）
     goldSoft = Color(0xFF9FCAFF),
     goldDeep = Color(0xFF0061A4),
-    textPrimary = Color(0xFF1A1C1E),      // onSurface
-    textSecondary = Color(0xFF44474F),    // onSurfaceVariant
-    textTertiary = Color(0xFF74777F),
-    brandStart = Color(0xFF007AFF),
+    textPrimary = Color(0xFF14161A),     // onSurface
+    textSecondary = Color(0xFF3A3E46),   // onSurfaceVariant（10:1）
+    textTertiary = Color(0xFF5F636B),    // 6:1
+    brandStart = Color(0xFF007AFF),      // 品牌蓝只用于渐变大色块（图形 3:1 达标）
     brandEnd = Color(0xFFCB30E0),        // 调色板紫（渐变色终点）
-    stateIdle = Color(0xFF8E8E93),       // 调色板灰
-    stateConnecting = Color(0xFFFF8D28), // warning
-    stateConnected = Color(0xFF34C759),  // success
-    stateError = Color(0xFFFF383C),      // error
+    stateIdle = Color(0xFF6B6E76),       // 5.1:1
+    stateConnecting = Color(0xFFB45309), // warning 5.0:1
+    stateConnected = Color(0xFF0F7A36),  // success 5.4:1（页面底 4.8）
+    stateError = Color(0xFFC62828),      // error 5.6:1
     btnGradStart = Color(0xFF007AFF),
     btnGradEnd = Color(0xFF4FA9FF),
-    btnConnectedBg = Color(0xFFE8F8EC),
-    dotInactive = Color(0xFFC4C6D0),
+    btnConnectedBg = Color(0xFFE4F5E9),
+    dotInactive = Color(0xFFB4B8C2),
 )
 
 val FlClashNight = MuchaPalette(
-    bgRoot = Color(0xFF000000), // 纯黑（AMOLED）：页面背景全黑，卡片保留 bgCard 抬升以维持层次
-    bgCard = Color(0xFF1A1C1E),
+    // 纯黑背景保留（AMOLED），卡片抬到 #202226（对纯黑 1.35:1）并加亮描边，
+    // 避免卡片「糊」在背景里；语义色沿用 iOS 暗色（对卡片均 ≥5:1）。
+    bgRoot = Color(0xFF000000),
+    bgCard = Color(0xFF202226),
     bgCardSelected = Color(0xFF00497D),  // primaryContainer(dark)
-    strokeCard = Color(0xFF44474F),
+    strokeCard = Color(0xFF5A5D67),
     gold = Color(0xFF9FCAFF),
     goldSoft = Color(0xFF00497D),
     goldDeep = Color(0xFFD6E3FF),
-    textPrimary = Color(0xFFE2E2E6),
-    textSecondary = Color(0xFFC4C6D0),
-    textTertiary = Color(0xFF8E9099),
+    textPrimary = Color(0xFFE6E6EA),
+    textSecondary = Color(0xFFC9CBD3),
+    textTertiary = Color(0xFF9EA0A8),    // 5.7:1
     brandStart = Color(0xFF9FCAFF),
     brandEnd = Color(0xFFE8B0FF),
-    stateIdle = Color(0xFF8E8E93),
+    stateIdle = Color(0xFF9EA0A8),       // 5.7:1（原 #8E8E93 只有 3.9:1）
     stateConnecting = Color(0xFFFF9F0A), // iOS 暗色橙
     stateConnected = Color(0xFF30D158),  // iOS 暗色绿
     stateError = Color(0xFFFF453A),      // iOS 暗色红
     btnGradStart = Color(0xFF0A84FF),
     btnGradEnd = Color(0xFF5E5CE6),
-    btnConnectedBg = Color(0xFF16281C),
-    dotInactive = Color(0xFF44474F),
+    btnConnectedBg = Color(0xFF1A2E20),
+    dotInactive = Color(0xFF5A5D67),
 )
 
 // 两个界面风格共用 FlClash 配色（装饰已全部移除，风格仅剩命名差异）。
@@ -158,7 +161,8 @@ val OurplayShapes = Shapes(
 
 /** 把项目色板映射到完整的 Material 3 colorScheme 角色（浅色）。 */
 private fun ourplayLightScheme(p: MuchaPalette): ColorScheme = lightColorScheme(
-    primary = p.brandStart,
+    // 浅色下 primary 用于小号文字/图标，用深蓝保证 4.5:1；品牌蓝留在渐变（btnGradStart）
+    primary = p.gold,
     onPrimary = Color.White,
     primaryContainer = p.bgCardSelected,
     onPrimaryContainer = p.goldDeep,
@@ -174,20 +178,20 @@ private fun ourplayLightScheme(p: MuchaPalette): ColorScheme = lightColorScheme(
     onBackground = p.textPrimary,
     surface = p.bgCard,
     onSurface = p.textPrimary,
-    surfaceVariant = p.bgCard,
+    surfaceVariant = Color(0xFFE9EDF4),
     onSurfaceVariant = p.textSecondary,
     surfaceTint = p.brandStart,
     inverseSurface = p.textPrimary,
     inverseOnSurface = p.bgRoot,
     inversePrimary = p.brandStart,
     outline = p.strokeCard,
-    outlineVariant = p.strokeCard.copy(alpha = 0.6f),
+    outlineVariant = p.strokeCard,
     scrim = Color.Black,
     surfaceBright = p.bgCard,
     surfaceContainerLowest = p.bgRoot,
     surfaceContainerLow = p.bgCard,
     surfaceContainer = p.bgCard,
-    surfaceContainerHigh = p.bgCard,
+    surfaceContainerHigh = Color(0xFFE6EAF2),
     surfaceContainerHighest = p.bgCardSelected,
     error = p.stateError,
     onError = Color.White,
@@ -220,7 +224,7 @@ private fun ourplayDarkScheme(p: MuchaPalette): ColorScheme = darkColorScheme(
     inverseOnSurface = p.bgRoot,
     inversePrimary = p.brandStart,
     outline = p.strokeCard,
-    outlineVariant = p.strokeCard.copy(alpha = 0.6f),
+    outlineVariant = p.strokeCard,
     scrim = Color.Black,
     surfaceBright = p.bgCard,
     surfaceContainerLowest = p.bgRoot,
