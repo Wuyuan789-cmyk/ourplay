@@ -35,14 +35,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -283,35 +281,21 @@ private fun ConnectScreenBody(
                 }
             }
             // 悬浮 FAB 的让位空间，避免遮住最后一张卡
-            Spacer(Modifier.height(96.dp))
+            Spacer(Modifier.height(88.dp))
         }
 
-        // 连接控制：图标化大 FAB（无文字），三种状态用图标表达
-        val fabColor by animateColorAsState(
-            targetValue = when {
-                connected -> AppTheme.btnConnectedStart
-                connecting -> AppTheme.stateConnecting
-                else -> scheme.primary
-            },
-            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
-            label = "fab-color",
-        )
-        // 深色底用白图标，亮色底（暗色模式的状态色）用深图标，保证图标本身对比度
-        val fabContent = if (fabColor.luminance() > 0.55f) Color(0xFF101214) else Color.White
+        // 连接控制：默认样式 FAB，靠右下角；三种状态用图标表达
         val iconTransition = if (reduce) {
             fadeIn(tween(90)) togetherWith fadeOut(tween(60))
         } else {
             fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) togetherWith
                 fadeOut(tween(90, easing = Motion.EASE_EXIT))
         }
-        LargeFloatingActionButton(
+        FloatingActionButton(
             onClick = actions.onConnectClick,
-            containerColor = fabColor,
-            contentColor = fabContent,
-            shape = CircleShape,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = D.gap),
+                .align(Alignment.BottomEnd)
+                .padding(end = D.screenH, bottom = D.gap),
         ) {
             AnimatedContent(
                 targetState = state.buttonMode,
@@ -320,21 +304,18 @@ private fun ConnectScreenBody(
             ) { mode ->
                 when (mode) {
                     ButtonMode.Connecting -> CircularProgressIndicator(
-                        modifier = Modifier.size(30.dp),
-                        strokeWidth = 3.dp,
-                        color = fabContent,
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.5.dp,
                     )
                     ButtonMode.Connected -> Icon(
                         painter = painterResource(R.drawable.ic_check),
                         contentDescription = "断开",
-                        tint = fabContent,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                     else -> Icon(
                         painter = painterResource(R.drawable.ic_power),
                         contentDescription = "连接",
-                        tint = fabContent,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
@@ -464,8 +445,8 @@ private fun ActiveRegionCard(
         modifier = modifier.height(84.dp),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = scheme.secondaryContainer,
-            contentColor = scheme.onSecondaryContainer,
+            containerColor = scheme.surfaceContainerHigh,
+            contentColor = scheme.onSurface,
         ),
         border = BorderStroke(1.dp, scheme.outlineVariant),
     ) {
@@ -484,7 +465,7 @@ private fun ActiveRegionCard(
                 Text(
                     text = region.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSecondaryContainer,
+                    color = scheme.onSurface,
                 )
                 val status = when (mode) {
                     ButtonMode.Connected -> buildString {
@@ -501,7 +482,7 @@ private fun ActiveRegionCard(
                     color = if (mode == ButtonMode.Connected) {
                         AppTheme.stateConnected
                     } else {
-                        scheme.onSecondaryContainer
+                        scheme.onSurfaceVariant
                     },
                 )
             }
