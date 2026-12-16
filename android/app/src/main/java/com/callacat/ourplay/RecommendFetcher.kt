@@ -84,7 +84,7 @@ object RecommendFetcher {
         val unique = rotated.take(MAX_CANDIDATES)
         val nextOffset = if (pool.size <= MAX_CANDIDATES) 0 else (start + MAX_CANDIDATES) % pool.size
 
-        // 并发测速
+        // 并发 TCP 建连测速（快速过滤掉连不上的）
         val tested = java.util.Collections.synchronizedList(mutableListOf<RecommendedNode>())
         unique.chunked(TEST_CONCURRENCY).forEach { chunk ->
             chunk.map { node ->
@@ -94,10 +94,31 @@ object RecommendFetcher {
                 }.apply { isDaemon = true; start() }
             }.forEach { runCatching { it.join(3500) } }
         }
+        // 真实可用性探测：TCP 通不代表节点活着（免费源大量已失效），
+        // 经 Xray 临时实例实际发一个 HTTP 请求，只保留真能通的节点。
+        val alive: List<RecommendedNode> = if (ctx == null || tested.isEmpty()) {
+            tested.toList()
+        } else {
+            val ports = java.util.concurrent.ConcurrentLinkedQueue(listOf(13000, 13001, 13002))
+            val probed = java.util.Collections.synchronizedList(mutableListOf<RecommendedNode>())
+            tested.toList().map { rec ->
+                Thread {
+                    val port = ports.poll() ?: return@Thread
+                    try {
+                        val ms = XrayRunner.probe(ctx, rec.node, port)
+                        if (ms != null) probed += rec.copy(latencyMs = ms)
+                    } finally {
+                        ports.offer(port)
+                    }
+                }.apply { isDaemon = true; start() }
+            }.forEach { runCatching { it.join(9000) } }
+            probed.toList()
+        }
         return Result(
-            nodes = tested.sortedBy { it.latencyMs ?: Long.MAX_VALUE },
+            nodes = alive.sortedBy { it.latencyMs ?: Long.MAX_VALUE },
             fetchedSources = okSources,
             totalParsed = unique.size,
+            error = if (alive.isEmpty()) "TCP 可达 ${tested.size} 个，但真实探测全部失败（免费节点多已失效）" else null,
             sources = stats.sortedByDescending { it.ssCount },
             poolSize = pool.size,
             nextOffset = nextOffset,

@@ -20,8 +20,10 @@ object XrayRunner {
     @Volatile
     private var process: Process? = null
 
+    /** ss / trojan / vless / vmess 都交给 Xray（协议细节由它实现，减少自研代码的分歧）。 */
     fun supports(node: CustomNode): Boolean =
-        node.protocol == "vless" || node.protocol == "vmess"
+        node.protocol == "ss" || node.protocol == "trojan" ||
+            node.protocol == "vless" || node.protocol == "vmess"
 
     private fun binary(ctx: Context): File =
         File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
@@ -96,10 +98,10 @@ object XrayRunner {
         return runCatching { java.net.InetAddress.getByName(host).hostAddress ?: host }.getOrDefault(host)
     }
 
-    fun buildConfig(node: CustomNode): String? {
+    fun buildConfig(node: CustomNode, port: Int = PORT): String? {
         val network = node.net.ifBlank { "tcp" }.lowercase()
         val security = node.security.ifBlank {
-            if (node.tls || node.protocol == "vless") "tls" else "none"
+            if (node.tls || node.protocol == "vless" || node.protocol == "trojan") "tls" else "none"
         }
         val sni = node.sni.ifBlank { node.hostHdr }.ifBlank { node.host }
         val stream = JSONObject()
@@ -138,22 +140,58 @@ object XrayRunner {
             stream.put("grpcSettings", grpc)
         }
 
-        val user = JSONObject().put("id", node.password)
+        val address = resolveHost(node.host)
         val outbound = JSONObject()
-        if (node.protocol == "vless") {
-            user.put("encryption", "none")
-            if (node.flow.isNotBlank() && network == "tcp") user.put("flow", node.flow)
-            outbound.put("protocol", "vless")
-        } else {
-            user.put("alterId", node.aid)
-            if (node.scy.isNotBlank()) user.put("security", node.scy)
-            outbound.put("protocol", "vmess")
+        when (node.protocol) {
+            "trojan" -> {
+                outbound.put("protocol", "trojan")
+                outbound.put(
+                    "settings",
+                    JSONObject().put(
+                        "servers",
+                        JSONArray().put(
+                            JSONObject()
+                                .put("address", address)
+                                .put("port", node.port)
+                                .put("password", node.password),
+                        ),
+                    ),
+                )
+            }
+            "ss" -> {
+                outbound.put("protocol", "shadowsocks")
+                outbound.put(
+                    "settings",
+                    JSONObject().put(
+                        "servers",
+                        JSONArray().put(
+                            JSONObject()
+                                .put("address", address)
+                                .put("port", node.port)
+                                .put("method", node.method.ifBlank { "aes-256-gcm" })
+                                .put("password", node.password),
+                        ),
+                    ),
+                )
+            }
+            else -> {
+                val user = JSONObject().put("id", node.password)
+                if (node.protocol == "vless") {
+                    user.put("encryption", "none")
+                    if (node.flow.isNotBlank() && network == "tcp") user.put("flow", node.flow)
+                    outbound.put("protocol", "vless")
+                } else {
+                    user.put("alterId", node.aid)
+                    if (node.scy.isNotBlank()) user.put("security", node.scy)
+                    outbound.put("protocol", "vmess")
+                }
+                val vnext = JSONObject()
+                    .put("address", address)
+                    .put("port", node.port)
+                    .put("users", JSONArray().put(user))
+                outbound.put("settings", JSONObject().put("vnext", JSONArray().put(vnext)))
+            }
         }
-        val vnext = JSONObject()
-            .put("address", resolveHost(node.host))
-            .put("port", node.port)
-            .put("users", JSONArray().put(user))
-        outbound.put("settings", JSONObject().put("vnext", JSONArray().put(vnext)))
         outbound.put("streamSettings", stream)
 
         val cfg = JSONObject()
@@ -163,12 +201,96 @@ object XrayRunner {
             JSONArray().put(
                 JSONObject()
                     .put("listen", "127.0.0.1")
-                    .put("port", PORT)
+                    .put("port", port)
                     .put("protocol", "socks")
                     .put("settings", JSONObject().put("udp", false).put("auth", "noauth")),
             ),
         )
         cfg.put("outbounds", JSONArray().put(outbound))
         return cfg.toString()
+    }
+
+    /**
+     * 推荐节点可用性探测：临时起一个 Xray（独立端口）→ 经它的 SOCKS 发一个 HTTP 探测请求。
+     * 返回延迟 ms；失败返回 null。只做“能不能通”，不做测速。
+     */
+    fun probe(ctx: Context, node: CustomNode, port: Int, timeoutMs: Int = 5000): Long? {
+        val bin = binary(ctx)
+        if (!bin.exists() || !bin.canExecute()) return null
+        val cfg = buildConfig(node, port) ?: return null
+        val cfgFile = File(ctx.filesDir, "xray-probe-$port.json")
+        if (runCatching { cfgFile.writeText(cfg) }.isFailure) return null
+        val p = runCatching {
+            ProcessBuilder(bin.absolutePath, "run", "-c", cfgFile.absolutePath)
+                .directory(ctx.filesDir)
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.to(File("/dev/null")))
+                .start()
+        }.getOrNull() ?: return null
+        try {
+            val deadline = System.currentTimeMillis() + 1500
+            while (System.currentTimeMillis() < deadline) {
+                val ok = runCatching {
+                    java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 150) }
+                }.isSuccess
+                if (ok) break
+                if (!p.isAlive) return null
+                Thread.sleep(30)
+            }
+            return probeHTTP(port, timeoutMs)
+        } finally {
+            runCatching { p.destroy() }
+            runCatching { cfgFile.delete() }
+        }
+    }
+
+    /** 经本地 SOCKS5 发 HTTP/1.1 GET /generate_204，读到 HTTP 状态行即认为隧道可用。 */
+    private fun probeHTTP(port: Int, timeoutMs: Int): Long? = runCatching {
+        val t0 = System.currentTimeMillis()
+        java.net.Socket().use { s ->
+            s.connect(java.net.InetSocketAddress("127.0.0.1", port), 300)
+            s.soTimeout = timeoutMs
+            val out = s.getOutputStream()
+            val inp = s.getInputStream()
+            out.write(byteArrayOf(5, 1, 0))
+            out.flush()
+            val g = ByteArray(2)
+            readFully(inp, g, 2)
+            if (g[0].toInt() != 5 || g[1].toInt() != 0) return null
+            val host = "www.gstatic.com"
+            val req = byteArrayOf(5, 1, 0, 3, host.length.toByte()) + host.toByteArray() + byteArrayOf(0, 80)
+            out.write(req)
+            out.flush()
+            val h = ByteArray(4)
+            readFully(inp, h, 4)
+            if (h[1].toInt() != 0) return null
+            when (h[3].toInt()) {
+                1 -> readFully(inp, ByteArray(6), 6)
+                4 -> readFully(inp, ByteArray(18), 18)
+                3 -> {
+                    val l = ByteArray(1)
+                    readFully(inp, l, 1)
+                    readFully(inp, ByteArray(l[0].toInt() + 2), l[0].toInt() + 2)
+                }
+                else -> return null
+            }
+            out.write("GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n".toByteArray())
+            out.flush()
+            val buf = ByteArray(16)
+            val n = inp.read(buf)
+            if (n <= 0) return null
+            val line = String(buf, 0, n)
+            if (!line.startsWith("HTTP/")) return null
+            System.currentTimeMillis() - t0
+        }
+    }.getOrNull()
+
+    private fun readFully(inp: java.io.InputStream, buf: ByteArray, len: Int) {
+        var off = 0
+        while (off < len) {
+            val n = inp.read(buf, off, len - off)
+            if (n < 0) throw java.io.EOFException()
+            off += n
+        }
     }
 }

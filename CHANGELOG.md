@@ -53,6 +53,8 @@
 
 ### Changed
 
+- 自定义节点全部协议（ss/trojan/vless/vmess）统一交给 Xray 内核（`-upstream-socks`）；推荐节点增加经 Xray 的真实 HTTP 探测，只展示真能通的节点
+
 - **推荐节点源更新**：替换失效的默认源——去掉 4 个 404 / 1 个 2024 年后停更 / 2 个只剩 vless-vmess 的旧源，
   改为 2026-12 实测可用且持续更新的 6 个源（ermaozi、NoMoreWalls、V2RayAggregator、openproxylist、
   v2rayfree、radarhub），均只取其中的 ss:// 节点
