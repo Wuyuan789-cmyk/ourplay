@@ -11,6 +11,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,15 +20,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.ui.components.D
@@ -60,8 +68,9 @@ import dev.shizzi.adb.AdbAccess
  * 链路：热点设备 → 测试网络 TUN → gops 数据面（datapath）→ 宿主 VPN 网络句柄
  * → OurPlay 的 hev + 内核 → 节点。因此必须先在连接页连上 VPN（VpnMode.ALWAYS）。
  *
- * 前置条件是无线 ADB 自连接：Android 9+ 起 shell 才能创建测试网络（MANAGE_TEST_NETWORKS），
- * 所以这里先配对、再拉起 uid 2000 的 shell 服务，最后才谈共享。
+ * 前置条件是无线 ADB 自连接：Android 9+ 起 shell 才能创建测试网络（MANAGE_TEST_NETWORKS）。
+ * 页面按「配对 → 连接 → 共享」三步组织：步骤条给出当前进度，ADB 卡按阶段只暴露该做的操作，
+ * 配对码输入满 6 位自动提交，出错时给重试/重新配对入口。
  */
 @Composable
 fun HotspotScreen(
@@ -80,7 +89,13 @@ fun HotspotScreen(
     val shareUp = session.status == UiStatus.CONNECTED
     val shareBusy = session.status == UiStatus.LOADING
 
-    // ADB 卡片的阶段：切换时淡入淡出 + 轻微上浮，避免按钮组「瞬间换脸」
+    // 配对码满 6 位自动提交：少一次点击，改一位会自动再试
+    LaunchedEffect(code, pairing.active, pairing.busy) {
+        if (code.length == 6 && pairing.active && !pairing.busy) {
+            AdbPairingService.submit(ctx, code)
+        }
+    }
+
     val adbStage = when {
         portMode -> "port"
         !adb.paired -> "unpaired"
@@ -99,12 +114,31 @@ fun HotspotScreen(
     val rowEnter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE))
     val rowExit = fadeOut(tween(90, easing = Motion.EASE_EXIT))
 
+    // 重新配对：清掉配对标记 → 打开系统无线调试页 → 重新监听配对窗口
+    val rePair: () -> Unit = {
+        AdbAccess.forgetPairing()
+        code = ""
+        AdbSettings.open(ctx)
+        AdbPairingService.start(ctx)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = D.screenH),
     ) {
+        Spacer(Modifier.height(D.gap))
+
+        SectionCard(title = "连接步骤") {
+            ShareSteps(
+                paired = adb.paired,
+                connected = adb.connected,
+                sharing = shareUp,
+                portMode = portMode,
+            )
+        }
+
         Spacer(Modifier.height(D.gap))
 
         SectionCard(title = "ADB 调试通道") {
@@ -117,9 +151,6 @@ fun HotspotScreen(
                     else -> scheme.onSurface
                 },
             )
-            AnimatedVisibility(visible = adb.paired, enter = rowEnter, exit = rowExit) {
-                StatusRow("设备", "已配对（无线调试）")
-            }
             AnimatedVisibility(
                 visible = adb.error.isNotBlank(),
                 enter = rowEnter + expandVertically(tween(Motion.MICRO)),
@@ -147,9 +178,11 @@ fun HotspotScreen(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                         "unpaired" -> {
-                            ActionButton("打开无线调试页") { AdbSettings.open(ctx) }
-                            ActionButton("开始配对") { AdbPairingService.start(ctx) }
-                            Hint("打开「无线调试 → 使用配对码配对设备」，按提示输入 6 位码")
+                            ActionButton("开始配对") {
+                                AdbSettings.open(ctx)
+                                AdbPairingService.start(ctx)
+                            }
+                            Hint("点开后：无线调试 →「使用配对码配对设备」，页面会等待配对码")
                         }
                         "pairing" -> {
                             Text(
@@ -159,7 +192,7 @@ fun HotspotScreen(
                                 modifier = Modifier.padding(top = 6.dp),
                             )
                             if (pairing.port > 0) {
-                                Hint("配对端口 ${pairing.port}")
+                                Hint("配对端口 ${pairing.port} · 输入系统弹窗里的 6 位码，满 6 位自动提交")
                             }
                             OutlinedTextField(
                                 value = code,
@@ -172,16 +205,39 @@ fun HotspotScreen(
                                     .fillMaxWidth()
                                     .padding(top = 8.dp),
                             )
-                            ActionButton("提交配对码", enabled = code.length == 6 && !pairing.busy) {
-                                AdbPairingService.submit(ctx, code)
+                            if (pairing.busy) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                             }
-                            ActionButton("返回无线调试") { AdbSettings.open(ctx) }
+                            ActionButton("重新打开配对窗口") {
+                                code = ""
+                                AdbSettings.open(ctx)
+                                AdbPairingService.start(ctx)
+                            }
                         }
                         "offline" -> {
-                            ActionButton("连接 ADB 服务") { AdbAccess.reconnect(force = true) }
-                            ActionButton("重新配对") { AdbPairingService.start(ctx) }
+                            if (adb.busy) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                            }
+                            ActionButton("连接 ADB 服务", enabled = !adb.busy) {
+                                AdbAccess.reconnect(force = true)
+                            }
+                            Hint("若一直失败：确认系统「无线调试」开关已打开，或点下面的「重新配对」")
+                            TextButton(
+                                onClick = rePair,
+                                enabled = !shareUp && !adb.busy,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("重新配对") }
                         }
-                        else -> ActionButton("重新连接") { AdbAccess.reconnect(force = true) }
+                        else -> {
+                            ActionButton("重新连接", enabled = !adb.busy) {
+                                AdbAccess.reconnect(force = true)
+                            }
+                            TextButton(
+                                onClick = rePair,
+                                enabled = !shareUp && !adb.busy,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("重新配对") }
+                        }
                     }
                 }
             }
@@ -199,6 +255,9 @@ fun HotspotScreen(
                     else -> scheme.onSurface
                 },
             )
+            if (shareBusy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
             AnimatedVisibility(
                 visible = shareUp,
                 enter = rowEnter + expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
@@ -284,6 +343,87 @@ fun HotspotScreen(
         }
 
         Spacer(Modifier.height(D.gap))
+    }
+}
+
+/** 三步进度：配对无线调试 → 连接 ADB → 开始共享。完成的步骤打勾，当前步骤高亮。 */
+@Composable
+private fun ShareSteps(paired: Boolean, connected: Boolean, sharing: Boolean, portMode: Boolean) {
+    val done = listOf(paired, connected, sharing)
+    val labels = listOf("配对", "连接", "共享")
+    val current = done.indexOfFirst { !it }.let { if (it < 0) labels.lastIndex else it }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        labels.forEachIndexed { i, label ->
+            StepChip(
+                index = i,
+                label = label,
+                done = done[i],
+                current = !portMode && i == current,
+            )
+            if (i < labels.lastIndex) {
+                Box(
+                    Modifier
+                        .padding(horizontal = 6.dp)
+                        .height(2.dp)
+                        .weight(1f)
+                        .background(
+                            if (done[i]) AppTheme.stateConnected else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                )
+            }
+        }
+    }
+    if (portMode) {
+        Text(
+            text = "端口模式下无法共享（没有 VPN 接口）",
+            color = AppTheme.stateConnecting,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun StepChip(index: Int, label: String, done: Boolean, current: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val circleColor by animateColorAsState(
+        targetValue = when {
+            done -> AppTheme.stateConnected
+            current -> scheme.primary
+            else -> scheme.surfaceContainerHigh
+        },
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "step-color-$index",
+    )
+    val textColor = when {
+        done -> AppTheme.stateConnected
+        current -> scheme.primary
+        else -> scheme.onSurfaceVariant
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .background(circleColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (done) "✓" else "${index + 1}",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (done || current) Color.White else scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

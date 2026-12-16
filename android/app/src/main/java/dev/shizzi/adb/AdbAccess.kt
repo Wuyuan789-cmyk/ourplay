@@ -286,6 +286,17 @@ object AdbAccess {
         localState.value = localState.value.copy(connected = false)
     }
 
+    /**
+     * 重新配对：清掉已配对标记并断开连接。
+     * 只清配对状态，不删密钥（同一身份重新配对即可，避免证书链重建）。
+     */
+    fun forgetPairing() {
+        cancelReconnect()
+        persistConnected(false)
+        preferences.edit().putBoolean("paired_v1", false).commit()
+        localState.value = AdbAccessState(paired = false, connected = false)
+    }
+
     private fun connectionError(failure: Throwable): String = when {
         failure.message?.contains("密钥不可用") == true -> failure.message!!
         failure.message?.contains("未发现") == true -> "未发现无线调试端口"
