@@ -35,12 +35,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -101,10 +104,12 @@ private fun ConnectScreenBody(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val reduce = AppReduceMotion
     var nodesExpanded by rememberSaveable { mutableStateOf(true) }
     val connected = state.buttonMode == ButtonMode.Connected
     val connecting = state.buttonMode == ButtonMode.Connecting
-    val showDetails = state.buttonMode != ButtonMode.Idle
+    val idle = state.buttonMode == ButtonMode.Idle
+    val showDetails = !idle
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val freeH = maxHeight
@@ -120,7 +125,7 @@ private fun ConnectScreenBody(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(D.gap),
             ) {
-                // 地区卡：始终是同一张宫格，连接前后高度不变（位置固定）
+                // 地区卡：空闲显示宫格；连接/连接中只显示当前地区（其余隐藏）
                 SectionCard(
                     title = "地区",
                     actions = {
@@ -132,50 +137,81 @@ private fun ConnectScreenBody(
                         }
                     },
                 ) {
-                    RegionGrid(
-                        regions = state.regions,
-                        onSelect = actions.onRegionSelect,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                // 节点卡：始终是同一张宫格（固定 3 行），连接后也不换内容
-                SectionCard(
-                    title = "节点",
-                    actions = {
-                        TextButton(onClick = { nodesExpanded = !nodesExpanded }) {
-                            Text(if (nodesExpanded) "收起" else "展开")
-                        }
-                    },
-                ) {
-                    AnimatedVisibility(
-                        visible = nodesExpanded,
-                        enter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) +
-                            expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
-                        exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)) +
-                            shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
-                    ) {
-                        if (state.inlineNodes.isEmpty()) {
-                            Text(
-                                text = if (state.inlineProbing) {
-                                    "正在获取该地区节点…"
-                                } else {
-                                    "暂无节点数据，点「刷新」重试"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
+                    val regionTransition = if (reduce) {
+                        fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+                    } else {
+                        fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) togetherWith
+                            fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT))
+                    }
+                    AnimatedContent(
+                        targetState = idle,
+                        transitionSpec = { regionTransition },
+                        label = "region-body",
+                    ) { isIdle ->
+                        if (isIdle) {
+                            RegionGrid(
+                                regions = state.regions,
+                                onSelect = actions.onRegionSelect,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            NodeChips(
-                                nodes = state.inlineNodes,
-                                selectedNode = state.nodeText,
-                                onPick = actions.onInlineNodePick,
+                            ActiveRegionCard(
+                                region = state.regions.firstOrNull { it.selected }
+                                    ?: state.regions.firstOrNull(),
+                                mode = state.buttonMode,
+                                nodeLatency = state.nodeLatency,
+                                nodeJitter = state.nodeJitter,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
                 }
 
-                // 连接详情：连接/连接中才出现，追加在下面，不会顶动上面两张卡
+                // 节点卡：仅空闲态显示（连接后隐藏，让位给连接详情）
+                AnimatedVisibility(
+                    visible = idle,
+                    enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                        expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+                    exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                        shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+                ) {
+                    SectionCard(
+                        title = "节点",
+                        actions = {
+                            TextButton(onClick = { nodesExpanded = !nodesExpanded }) {
+                                Text(if (nodesExpanded) "收起" else "展开")
+                            }
+                        },
+                    ) {
+                        AnimatedVisibility(
+                            visible = nodesExpanded,
+                            enter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) +
+                                expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+                            exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)) +
+                                shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+                        ) {
+                            if (state.inlineNodes.isEmpty()) {
+                                Text(
+                                    text = if (state.inlineProbing) {
+                                        "正在获取该地区节点…"
+                                    } else {
+                                        "暂无节点数据，点「刷新」重试"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            } else {
+                                NodeChips(
+                                    nodes = state.inlineNodes,
+                                    pinnedAddr = state.pinnedNodeAddr,
+                                    onPick = actions.onInlineNodePick,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 连接详情：连接/连接中才出现
                 AnimatedVisibility(
                     visible = showDetails,
                     enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
@@ -250,56 +286,82 @@ private fun ConnectScreenBody(
             Spacer(Modifier.height(96.dp))
         }
 
-        // 连接控制：M3 扩展 FAB，固定悬浮在底部居中
-        ExtendedFloatingActionButton(
-            onClick = actions.onConnectClick,
-            icon = {
-                if (connecting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White,
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(if (connected) R.drawable.ic_check else R.drawable.ic_power),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            },
-            text = {
-                Text(
-                    text = state.buttonLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                )
-            },
-            containerColor = when {
+        // 连接控制：图标化大 FAB（无文字），三种状态用图标表达
+        val fabColor by animateColorAsState(
+            targetValue = when {
                 connected -> AppTheme.btnConnectedStart
                 connecting -> AppTheme.stateConnecting
                 else -> scheme.primary
             },
-            contentColor = Color.White,
-            shape = MaterialTheme.shapes.extraLarge,
+            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+            label = "fab-color",
+        )
+        // 深色底用白图标，亮色底（暗色模式的状态色）用深图标，保证图标本身对比度
+        val fabContent = if (fabColor.luminance() > 0.55f) Color(0xFF101214) else Color.White
+        val iconTransition = if (reduce) {
+            fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+        } else {
+            fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) togetherWith
+                fadeOut(tween(90, easing = Motion.EASE_EXIT))
+        }
+        LargeFloatingActionButton(
+            onClick = actions.onConnectClick,
+            containerColor = fabColor,
+            contentColor = fabContent,
+            shape = CircleShape,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = D.gap),
-        )
+        ) {
+            AnimatedContent(
+                targetState = state.buttonMode,
+                transitionSpec = { iconTransition },
+                label = "fab-icon",
+            ) { mode ->
+                when (mode) {
+                    ButtonMode.Connecting -> CircularProgressIndicator(
+                        modifier = Modifier.size(30.dp),
+                        strokeWidth = 3.dp,
+                        color = fabContent,
+                    )
+                    ButtonMode.Connected -> Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = "断开",
+                        tint = fabContent,
+                        modifier = Modifier.size(34.dp),
+                    )
+                    else -> Icon(
+                        painter = painterResource(R.drawable.ic_power),
+                        contentDescription = "连接",
+                        tint = fabContent,
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun NodeChips(
     nodes: List<NodeItemUi>,
-    selectedNode: String,
+    pinnedAddr: String,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 「自动」= 没有固定节点；具体节点按 addr 比对（之前拿展示文案判断，永远选不中）
     val items = buildList {
-        add(NodeItemUi(isp = "自动", addr = "", latency = null, selected = selectedNode.isBlank(), unavailable = false, probed = true))
-        addAll(nodes.take(5))
+        add(
+            NodeItemUi(
+                isp = "自动",
+                addr = "",
+                latency = null,
+                selected = pinnedAddr.isBlank(),
+                unavailable = false,
+                probed = true,
+            ),
+        )
+        addAll(nodes.take(5).map { it.copy(selected = it.addr == pinnedAddr) })
     }
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -351,7 +413,7 @@ private fun NodeChip(
         modifier = modifier.height(48.dp),
         shape = MaterialTheme.shapes.small,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        border = BorderStroke(1.dp, scheme.outlineVariant),
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) scheme.primary else scheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier
@@ -378,6 +440,69 @@ private fun NodeChip(
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** 连接中/已连接时的地区卡：只显示当前地区（国旗 / 名称 / 状态或延迟）。 */
+@Composable
+private fun ActiveRegionCard(
+    region: RegionUi?,
+    mode: ButtonMode,
+    nodeLatency: Long? = null,
+    nodeJitter: Long? = null,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    if (region == null) {
+        Spacer(modifier.height(84.dp))
+        return
+    }
+    Card(
+        modifier = modifier.height(84.dp),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = scheme.secondaryContainer,
+            contentColor = scheme.onSecondaryContainer,
+        ),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(text = region.flag, style = MaterialTheme.typography.titleLarge)
+            Column(
+                modifier = Modifier.padding(start = 12.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                Text(
+                    text = region.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onSecondaryContainer,
+                )
+                val status = when (mode) {
+                    ButtonMode.Connected -> buildString {
+                        append("已连接")
+                        nodeLatency?.let { append(" · ${it}ms") }
+                        nodeJitter?.let { append(" ±${it}ms") }
+                    }
+                    ButtonMode.Connecting -> "连接中…"
+                    else -> region.latency
+                }
+                AnimatedValueText(
+                    text = status,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (mode == ButtonMode.Connected) {
+                        AppTheme.stateConnected
+                    } else {
+                        scheme.onSecondaryContainer
+                    },
                 )
             }
         }

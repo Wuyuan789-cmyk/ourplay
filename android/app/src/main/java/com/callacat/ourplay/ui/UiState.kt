@@ -34,6 +34,8 @@ data class ConnectUiState(
     val sessionText: String,
     /** 主界面节点行：自动测速选出的最优节点 / 用户固定的节点。 */
     val nodeText: String = "",
+    /** 用户固定的节点地址（空 = 自动选择），节点卡用它标选中态。 */
+    val pinnedNodeAddr: String = "",
     /** 节点行副标题：自动测速说明或“手动固定”。 */
     val nodeDetail: String = "",
     /** 下拉刷新/自动测速进行中（驱动下拉指示器转圈）。 */

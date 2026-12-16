@@ -554,6 +554,7 @@ class MainActivity : AppCompatActivity() {
             refreshing = probingRegions.isNotEmpty(),
             latencyHistory = regionHistory[selectedRegion.code].orEmpty(),
             inlineNodes = buildInlineNodes(),
+            pinnedNodeAddr = selectedNode,
             inlineProbing = selectedRegion.code in probingRegions,
             nodeLatency = run {
                 val live = liveSamples[OurplayRuntime.coreFlow.value.node]
