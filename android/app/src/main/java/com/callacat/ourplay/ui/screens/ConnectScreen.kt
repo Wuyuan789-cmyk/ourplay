@@ -46,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.R
+import kotlinx.coroutines.delay
 import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.ButtonMode
 import com.callacat.ourplay.ui.ConnectUiState
@@ -74,6 +76,7 @@ import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
+import com.callacat.ourplay.ui.theme.swapTransition
 
 /** 地区宫格：每行 4 格。 */
 private const val GridColumns = 4
@@ -189,22 +192,30 @@ private fun ConnectScreenBody(
                             exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)) +
                                 shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
                         ) {
-                            if (state.inlineNodes.isEmpty()) {
-                                Text(
-                                    text = if (state.inlineProbing) {
-                                        "正在获取该地区节点…"
-                                    } else {
-                                        "暂无节点数据，点「刷新」重试"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                            } else {
-                                NodeChips(
-                                    nodes = state.inlineNodes,
-                                    pinnedAddr = state.pinnedNodeAddr,
-                                    onPick = actions.onInlineNodePick,
-                                )
+                            // 测速完成后节点是「出现」而不是瞬间替换：空态 ↔ 列表淡入淡出
+                            val nodesTransition = swapTransition()
+                            AnimatedContent(
+                                targetState = state.inlineNodes.isEmpty(),
+                                transitionSpec = { nodesTransition },
+                                label = "inline-nodes",
+                            ) { empty ->
+                                if (empty) {
+                                    Text(
+                                        text = if (state.inlineProbing) {
+                                            "正在获取该地区节点…"
+                                        } else {
+                                            "暂无节点数据，点「刷新」重试"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    NodeChips(
+                                        nodes = state.inlineNodes,
+                                        pinnedAddr = state.pinnedNodeAddr,
+                                        onPick = actions.onInlineNodePick,
+                                    )
+                                }
                             }
                         }
                     }
@@ -367,24 +378,38 @@ private fun NodeChips(
         )
         addAll(nodes.take(5).map { it.copy(selected = it.addr == pinnedAddr) })
     }
+    val reduce = AppReduceMotion
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(GridGap),
     ) {
-        items.chunked(2).forEach { row ->
+        items.chunked(2).forEachIndexed { rowIdx, row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(GridGap),
             ) {
-                row.forEach { node ->
-                    NodeChip(
-                        label = node.isp,
-                        sub = if (node.addr.isBlank()) "最优" else node.addr.substringAfterLast(':'),
-                        latency = node.latency,
-                        selected = node.selected,
-                        onClick = { onPick(node.addr) },
+                row.forEachIndexed { colIdx, node ->
+                    // 逐个淡入（每格 40ms 错峰）：测速结果一批到达时不会整块「啪」地出现
+                    var shown by remember(node.addr) { mutableStateOf(false) }
+                    LaunchedEffect(node.addr) {
+                        if (!reduce) delay((rowIdx * 2 + colIdx) * 40L)
+                        shown = true
+                    }
+                    AnimatedVisibility(
+                        visible = shown,
+                        enter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE)),
+                        exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)),
                         modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        NodeChip(
+                            label = node.isp,
+                            sub = if (node.addr.isBlank()) "最优" else node.addr.substringAfterLast(':'),
+                            latency = node.latency,
+                            selected = node.selected,
+                            onClick = { onPick(node.addr) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
             }

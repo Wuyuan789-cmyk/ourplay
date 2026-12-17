@@ -146,6 +146,9 @@
 
 ### Fixed
 
+- 连接页节点卡：恢复「测速中/空态 ↔ 节点列表」的淡入淡出（此前重写节点卡时漏掉，测速完成后节点会瞬间出现），
+  并给节点芯片加 40ms 错峰淡入，测速结果一批到达时逐格出现
+
 - 重新配对后通知栏残留旧「已配对」通知：`AdbPairingService` 在 `onDestroy` 显式 `stopForeground(REMOVE)` + `cancel(ID)`，
   CANCEL 分支不再先 `startForeground` 再 `stopSelf`；新增 `AdbPairingService.cancel()`，共享页「重新配对」前先撤掉旧通知
 
