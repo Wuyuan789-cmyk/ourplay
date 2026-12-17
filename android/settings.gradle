@@ -1,5 +1,8 @@
+// Maven Central 官方 GCS 镜像：GitHub Actions runner 直连 repo.maven.apache.org 常被 429 限流。
+// pluginManagement 必须是脚本首个块，所以镜像地址只能内联。
 pluginManagement {
     repositories {
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -8,6 +11,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
         google()
         mavenCentral()
     }

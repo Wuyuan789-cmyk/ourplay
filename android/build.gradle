@@ -1,5 +1,8 @@
 buildscript {
     repositories {
+        // Maven Central 官方 GCS 镜像：AGP 的传递依赖（bundletool/dagger/javawriter 等）
+        // 在 runner 上直连 repo.maven.apache.org 会拿到 429，导致整步失败
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         google()
         mavenCentral()
     }
