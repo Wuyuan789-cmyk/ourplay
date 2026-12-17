@@ -51,6 +51,18 @@ def main() -> int:
     screen_h = max(n["y2"] for n in nodes) or 1
 
     def match_level(n, p):
+        # desc:/text: 前缀限定匹配来源：纯图标按钮（FAB）只能按 content-desc 找，
+        # 否则「连接」会先命中顶部状态药丸的「未连接」。
+        if p.startswith("desc:"):
+            p = p[5:]
+            if n["desc"] == p:
+                return 0
+            return 3 if p in n["desc"] else None
+        if p.startswith("text:"):
+            p = p[5:]
+            if n["text"] == p:
+                return 0
+            return 2 if p in n["text"] else None
         if n["text"] == p:
             return 0
         if n["desc"] == p:
@@ -74,6 +86,19 @@ def main() -> int:
             if c["clickable"] and c["x1"] <= n["cx"] <= c["x2"] and c["y1"] <= n["cy"] <= c["y2"]
         ]
         return min(owners, key=lambda c: (c["x2"] - c["x1"]) * (c["y2"] - c["y1"])) if owners else None
+
+    # fab: 兜底——点右下角最靠近角上的可点击节点（纯图标 FAB 没有文案时的保险）
+    if "fab:" in patterns:
+        max_x = max(x["x2"] for x in nodes) or 1
+        cands = [
+            n for n in nodes
+            if n["clickable"] and n["cy"] < screen_h * 0.88 and n["cx"] > max_x * 0.70
+        ]
+        if cands:
+            target = max(cands, key=lambda n: n["cx"] + n["cy"])
+            print(f"tap fab: at ({target['cx']},{target['cy']}) desc={target['desc']!r}")
+            subprocess.run(["adb", "shell", "input", "tap", str(target["cx"]), str(target["cy"])], check=True)
+            return 0
 
     for p in patterns:
         hits = []

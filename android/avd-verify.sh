@@ -237,10 +237,11 @@ tap_via_uiautomator ui_tab_connect.xml "连接" || fail "底栏未找到「连�
 sleep 2
 
 say "tap 连接按钮 -> VpnService.prepare 弹窗"
-if ! tap_via_uiautomator ui.xml --exclude-bottom "连接" "Connect"; then
-    echo "WARN: uiautomator 未命中，用中心坐标兜底"
+# 连接按钮是纯图标 FAB（右下角），只能按 content-desc 找；按文案会点到顶部「未连接」状态药丸
+if ! tap_via_uiautomator ui.xml --exclude-bottom "desc:连接" "desc:Connect" "fab:"; then
+    echo "WARN: uiautomator 未命中 FAB，用右下角坐标兜底"
     adb shell input keyevent KEYCODE_WAKEUP
-    adb shell input tap $((W / 2)) $((H / 2))
+    adb shell input tap $((W * 86 / 100)) $((H * 84 / 100))
 fi
 sleep 2
 

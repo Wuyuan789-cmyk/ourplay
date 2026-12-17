@@ -133,7 +133,7 @@ tap_text "ui_tab_connect" "连接" || fail "底栏未找到「连接」页签"
 sleep 2
 CONNECTED=0
 for i in 1 2 3 4 5 6; do
-    if tap_text "ui_connect_$i" --exclude-bottom --exact "连接"; then CONNECTED=1; break; fi
+    if tap_text "ui_connect_$i" --exclude-bottom --exact "desc:连接" "desc:Connect" "fab:"; then CONNECTED=1; break; fi
     scroll_bottom
     sleep 2
 done
@@ -257,7 +257,7 @@ if [ "$AUTO" = "0" ]; then
     tap_text "ui_vpn_tab_connect" "连接" || true
     sleep 2
     for i in 1 2 3 4 5; do
-        tap_text "ui_vpn_connect_$i" --exclude-bottom --exact "连接" && break
+        tap_text "ui_vpn_connect_$i" --exclude-bottom --exact "desc:连接" "desc:Connect" "fab:" && break
         scroll_bottom
         sleep 2
     done
