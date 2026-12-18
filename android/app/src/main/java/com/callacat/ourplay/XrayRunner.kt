@@ -20,6 +20,14 @@ object XrayRunner {
     @Volatile
     private var process: Process? = null
 
+    /**
+     * 本次 Xray 入口的随机账号。
+     *
+     * 入口固定在 127.0.0.1:1081 且默认无认证时，同设备任意 App 都能把它当开放代理用
+     * （流量走用户的机场出口）。每次启动生成一组随机账号，只告知内核。
+     */
+    data class Endpoint(val address: String, val auth: String)
+
     /** ss / trojan / vless / vmess 都交给 Xray（协议细节由它实现，减少自研代码的分歧）。 */
     fun supports(node: CustomNode): Boolean =
         node.protocol == "ss" || node.protocol == "trojan" ||
@@ -29,14 +37,17 @@ object XrayRunner {
         File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
 
     @Synchronized
-    fun start(ctx: Context, node: CustomNode): String? {
+    fun start(ctx: Context, node: CustomNode): Endpoint? {
         stop()
+        appContext = ctx.applicationContext
         val bin = binary(ctx)
         if (!bin.exists() || !bin.canExecute()) {
             Log.e(TAG, "xray binary missing: ${bin.absolutePath}")
             return null
         }
-        val cfg = buildConfig(node) ?: return null
+        val user = randomToken(8)
+        val pass = randomToken(16)
+        val cfg = buildConfig(node, authUser = user, authPass = pass) ?: return null
         val cfgFile = File(ctx.filesDir, "xray-config.json")
         cfgFile.writeText(cfg)
         val pb = ProcessBuilder(bin.absolutePath, "run", "-c", cfgFile.absolutePath).apply {
@@ -76,7 +87,16 @@ object XrayRunner {
             }
         }, "ourplay-xray-log").apply { isDaemon = true }.start()
         Log.i(TAG, "xray started: ${node.protocol} ${node.addr} net=${node.net} security=${node.security}")
-        return "127.0.0.1:$PORT"
+        // 配置已交给 Xray（启动时读一次），文件里是明文凭据，用后即删
+        runCatching { cfgFile.delete() }
+        return Endpoint("127.0.0.1:$PORT", "$user:$pass")
+    }
+
+    /** 随机口令（十六进制）。 */
+    private fun randomToken(bytes: Int): String {
+        val buf = ByteArray(bytes)
+        java.security.SecureRandom().nextBytes(buf)
+        return buf.joinToString("") { "%02x".format(it) }
     }
 
     @Synchronized
@@ -88,7 +108,13 @@ object XrayRunner {
             val exited = runCatching { p.waitFor(1, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
             if (!exited) runCatching { p.destroyForcibly() }
         }
+        // 配置里是明文凭据，进程停了就不再需要
+        runCatching { File(appContext?.filesDir, "xray-config.json")?.delete() }
     }
+
+    /** 应用上下文：用于 stop() 清理配置文件。 */
+    @Volatile
+    private var appContext: Context? = null
 
     /** 域名在 App 侧解析（App 被 disallow 出 VPN，DNS 直连）；纯 IP 原样返回。 */
     private fun resolveHost(host: String): String {
@@ -98,7 +124,12 @@ object XrayRunner {
         return runCatching { java.net.InetAddress.getByName(host).hostAddress ?: host }.getOrDefault(host)
     }
 
-    fun buildConfig(node: CustomNode, port: Int = PORT): String? {
+    fun buildConfig(
+        node: CustomNode,
+        port: Int = PORT,
+        authUser: String = "",
+        authPass: String = "",
+    ): String? {
         val network = node.net.ifBlank { "tcp" }.lowercase()
         val security = node.security.ifBlank {
             if (node.tls || node.protocol == "vless" || node.protocol == "trojan") "tls" else "none"
@@ -196,6 +227,17 @@ object XrayRunner {
 
         val cfg = JSONObject()
         cfg.put("log", JSONObject().put("loglevel", "warning"))
+        val inboundSettings = JSONObject().put("udp", true)
+        if (authUser.isNotBlank()) {
+            // 随机账号：不带认证的入口会被同设备任意 App 当成开放代理白嫖用户节点
+            inboundSettings.put("auth", "password")
+            inboundSettings.put(
+                "accounts",
+                JSONArray().put(JSONObject().put("user", authUser).put("pass", authPass)),
+            )
+        } else {
+            inboundSettings.put("auth", "noauth")
+        }
         cfg.put(
             "inbounds",
             JSONArray().put(
@@ -203,7 +245,7 @@ object XrayRunner {
                     .put("listen", "127.0.0.1")
                     .put("port", port)
                     .put("protocol", "socks")
-                    .put("settings", JSONObject().put("udp", true).put("auth", "noauth")),
+                    .put("settings", inboundSettings),
             ),
         )
         cfg.put("outbounds", JSONArray().put(outbound))

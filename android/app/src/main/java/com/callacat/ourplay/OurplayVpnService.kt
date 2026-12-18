@@ -68,6 +68,8 @@ class OurplayVpnService : VpnService() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             teardown()
             OurplayRuntime.stop()
+            // 节点快照里是短租约凭据，用户主动断开后不再需要，留在盘上等于白送
+            runCatching { File(filesDir, ".ourplay/nodes.json").delete() }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -110,6 +112,7 @@ class OurplayVpnService : VpnService() {
             var started = OurplayRuntime.start(
                 this, region, node,
                 upstreamProxy = proxyAddr,
+                upstreamProxyToken = proxyToken(),
                 customNode = CustomNodeStore.selected(this)?.coreArg,
                 rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                 directAll = RouteConfig.mode(this) == RouteMode.Direct,
@@ -126,6 +129,7 @@ class OurplayVpnService : VpnService() {
                 started = OurplayRuntime.start(
                     this, region, node,
                     upstreamProxy = proxyAddr,
+                    upstreamProxyToken = proxyToken(),
                     customNode = CustomNodeStore.selected(this)?.coreArg,
                 )
                 ready = started && waitCoreReady(CORE_READY_TIMEOUT_MS)
@@ -235,6 +239,7 @@ class OurplayVpnService : VpnService() {
                             prefs().getString(PREF_REGION, "hk") ?: "hk",
                             prefs().getString(PREF_NODE, "").orEmpty(),
                             upstreamProxy = addr,
+                            upstreamProxyToken = proxyToken(),
                             customNode = CustomNodeStore.selected(this)?.coreArg,
                             rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                             directAll = RouteConfig.mode(this) == RouteMode.Direct,
@@ -481,6 +486,7 @@ class OurplayVpnService : VpnService() {
         if (!OurplayRuntime.start(
                 this, region, node,
                 upstreamProxy = proxyAddr,
+                upstreamProxyToken = proxyToken(),
                 customNode = CustomNodeStore.selected(this)?.coreArg,
                 rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                 directAll = RouteConfig.mode(this) == RouteMode.Direct,
@@ -724,6 +730,7 @@ class OurplayVpnService : VpnService() {
                                     prefs().getString(PREF_REGION, "hk") ?: "hk",
                                     prefs().getString(PREF_NODE, "").orEmpty(),
                                     upstreamProxy = addr,
+                                    upstreamProxyToken = proxyToken(),
                                 )
                             }
                         } else {
@@ -837,6 +844,9 @@ class OurplayVpnService : VpnService() {
 
     /** 受保护出口代理（方案 A：逐 socket protect 的落地实现）。 */
     private var protectedProxy: ProtectedProxy? = null
+
+    /** 受保护代理的会话密钥：内核出示它才能用代理（没有密钥的连接会被拒）。 */
+    private fun proxyToken(): String = protectedProxy?.token.orEmpty()
 
     /** 代理跟随「服务」而不是「TUN」生命周期：teardown 重建 TUN 时不能关它。 */
     @Synchronized

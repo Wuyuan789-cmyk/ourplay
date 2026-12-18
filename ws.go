@@ -16,6 +16,11 @@ import (
 	"sync"
 )
 
+// maxFramePayload：单个 WebSocket 帧的最大字节数。
+// 代理转发的单帧远小于这个量级（TCP 负载会被拆帧），限制它是为了防止
+// 服务端报一个假的大长度把进程直接 OOM 掉。
+const maxFramePayload = 4 << 20 // 4 MiB
+
 type wsConn struct {
 	net.Conn
 	br   *bufio.Reader
@@ -133,6 +138,11 @@ func (c *wsConn) readFrame() (byte, []byte, error) {
 			return 0, nil, err
 		}
 		ln = int(binary.BigEndian.Uint64(b[:]))
+	}
+	// 帧长上限：服务端（或中间人）报一个超大长度时，直接 make 会把进程 OOM 掉。
+	// 代理转发的单帧远小于这个量级，超出即视为协议异常。
+	if ln < 0 || ln > maxFramePayload {
+		return 0, nil, fmt.Errorf("ws 帧过长: %d", ln)
 	}
 	var mk [4]byte
 	if masked {

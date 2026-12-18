@@ -9,8 +9,69 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 	"time"
 )
+
+// upstreamSocksAuth：-upstream-socks-auth user:pass。
+//
+// Xray 的本地 SOCKS5 入口开随机账号，避免同设备任意 App 直接把它当开放代理用。
+var upstreamSocksAuth string
+
+func upstreamSocksUserPass() (string, string) {
+	if upstreamSocksAuth == "" {
+		return "", ""
+	}
+	user, pass, _ := strings.Cut(upstreamSocksAuth, ":")
+	return user, pass
+}
+
+// socks5Handshake 完成 SOCKS5 协商（含 RFC1929 用户名密码认证）。
+func socks5Handshake(c net.Conn) error {
+	user, pass := upstreamSocksUserPass()
+	if user == "" {
+		if _, err := c.Write([]byte{5, 1, 0}); err != nil {
+			return fmt.Errorf("socks5 握手: %w", err)
+		}
+		var greet [2]byte
+		if _, err := io.ReadFull(c, greet[:]); err != nil {
+			return fmt.Errorf("socks5 握手: %w", err)
+		}
+		if greet[0] != 5 || greet[1] != 0 {
+			return fmt.Errorf("socks5 握手被拒: %v", greet)
+		}
+		return nil
+	}
+	if len(user) > 255 || len(pass) > 255 {
+		return fmt.Errorf("socks5 认证账号过长")
+	}
+	if _, err := c.Write([]byte{5, 2, 0, 2}); err != nil {
+		return fmt.Errorf("socks5 握手: %w", err)
+	}
+	var greet [2]byte
+	if _, err := io.ReadFull(c, greet[:]); err != nil {
+		return fmt.Errorf("socks5 握手: %w", err)
+	}
+	if greet[0] != 5 || greet[1] != 2 {
+		return fmt.Errorf("socks5 握手被拒: %v", greet)
+	}
+	auth := make([]byte, 0, 3+len(user)+len(pass))
+	auth = append(auth, 1, byte(len(user)))
+	auth = append(auth, user...)
+	auth = append(auth, byte(len(pass)))
+	auth = append(auth, pass...)
+	if _, err := c.Write(auth); err != nil {
+		return fmt.Errorf("socks5 认证: %w", err)
+	}
+	var resp [2]byte
+	if _, err := io.ReadFull(c, resp[:]); err != nil {
+		return fmt.Errorf("socks5 认证: %w", err)
+	}
+	if resp[0] != 1 || resp[1] != 0 {
+		return fmt.Errorf("socks5 认证失败")
+	}
+	return nil
+}
 
 func dialSocks5(ctx context.Context, proxyAddr, target string) (net.Conn, error) {
 	host, portStr, err := net.SplitHostPort(target)
@@ -35,15 +96,8 @@ func dialSocks5(ctx context.Context, proxyAddr, target string) (net.Conn, error)
 		c.Close()
 		return nil, e
 	}
-	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
-		return fail(fmt.Errorf("socks5 握手: %w", err))
-	}
-	var greet [2]byte
-	if _, err := io.ReadFull(c, greet[:]); err != nil {
-		return fail(fmt.Errorf("socks5 握手: %w", err))
-	}
-	if greet[0] != 5 || greet[1] != 0 {
-		return fail(fmt.Errorf("socks5 握手被拒: %v", greet))
+	if err := socks5Handshake(c); err != nil {
+		return fail(err)
 	}
 	req := []byte{5, 1, 0}
 	if ip := net.ParseIP(host); ip != nil {
@@ -104,15 +158,8 @@ func udpSocksRoundTrip(proxyAddr, target string, data []byte) ([]byte, error) {
 	}
 	defer ctrl.Close()
 	_ = ctrl.SetDeadline(time.Now().Add(5 * time.Second))
-	if _, err := ctrl.Write([]byte{5, 1, 0}); err != nil {
+	if err := socks5Handshake(ctrl); err != nil {
 		return nil, err
-	}
-	var greet [2]byte
-	if _, err := io.ReadFull(ctrl, greet[:]); err != nil {
-		return nil, err
-	}
-	if greet[0] != 5 || greet[1] != 0 {
-		return nil, fmt.Errorf("socks5 udp 握手被拒")
 	}
 	// UDP ASSOCIATE：BND 填 0.0.0.0:0，由代理分配中继地址
 	if _, err := ctrl.Write([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {

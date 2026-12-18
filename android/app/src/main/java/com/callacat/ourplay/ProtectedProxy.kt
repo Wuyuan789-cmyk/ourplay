@@ -37,6 +37,16 @@ class ProtectedProxy(private val vpn: VpnService) {
     /** 空闲槽位；tryAcquire 失败即快速拒绝。 */
     private val slots = java.util.concurrent.Semaphore(MAX_CONNECTIONS)
 
+    /**
+     * 本次会话的共享密钥。
+     *
+     * 这个代理在回环上监听，若无认证，同设备任意 App 扫到端口就能借它把流量绕出隧道；
+     * 密钥由 App 启动时随机生成，通过环境变量交给内核，内核握手时出示。
+     */
+    @Volatile
+    var token: String = ""
+        private set
+
     private var server: ServerSocket? = null
 
     @Volatile
@@ -53,6 +63,7 @@ class ProtectedProxy(private val vpn: VpnService) {
         val s = ServerSocket(0, 512, InetAddress.getByName("127.0.0.1"))
         server = s
         port = s.localPort
+        token = java.util.UUID.randomUUID().toString().replace("-", "")
         running = true
         Thread({ acceptLoop() }, "ourplay-proxy").apply { isDaemon = true }.start()
         return port
@@ -84,7 +95,20 @@ class ProtectedProxy(private val vpn: VpnService) {
         try {
             client.tcpNoDelay = true
             val header = readLine(client.getInputStream()) ?: return
-            val target = header.removePrefix("CONNECT ").trim()
+            // 先校验会话密钥：没有密钥或密钥不对的连接一律拒绝，不进入转发逻辑
+            if (!header.startsWith("AUTH ")) {
+                client.getOutputStream().write("ERR auth\n".toByteArray())
+                return
+            }
+            if (header.removePrefix("AUTH ").trim() != token) {
+                Log.w(TAG, "proxy 密钥不匹配，拒绝")
+                client.getOutputStream().write("ERR auth\n".toByteArray())
+                return
+            }
+            client.getOutputStream().write("OK\n".toByteArray())
+            client.getOutputStream().flush()
+            val connect = readLine(client.getInputStream()) ?: return
+            val target = connect.removePrefix("CONNECT ").trim()
             val host = target.substringBeforeLast(':')
             val tport = target.substringAfterLast(':').toIntOrNull() ?: run {
                 client.getOutputStream().write("ERR\n".toByteArray())

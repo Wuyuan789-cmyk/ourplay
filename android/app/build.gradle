@@ -91,6 +91,7 @@ android {
             minifyEnabled false
             shrinkResources false
             signingConfig signingConfigs.debug
+            buildConfigField "boolean", "DEBUG_SIGNED", "true"
             buildConfigField "String", "VERSION_NAME", "\"${localVersionName}\""
         }
         release {
@@ -100,6 +101,8 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             def ks = rootProject.file('keystore/ourplay-release.jks')
             signingConfig ks.exists() ? signingConfigs.release : signingConfigs.debug
+            // 没有 release keystore 时会回退 debug 签名；标记出来，免得把调试包当正式包发出去
+            buildConfigField "boolean", "DEBUG_SIGNED", (!ks.exists()).toString()
             buildConfigField "String", "VERSION_NAME", "\"${localVersionName}\""
         }
     }
@@ -129,6 +132,8 @@ dependencies {
     implementation "androidx.appcompat:appcompat:1.6.1"
     implementation "androidx.activity:activity-ktx:1.8.2"
     implementation "com.google.android.material:material:1.12.0"
+    // Clash/Mihomo 订阅 YAML 解析（微型 FlClash 客户端）；只用 SafeConstructor，不反序列化任意类
+    implementation "org.yaml:snakeyaml:2.2"
     // Jetpack Compose（UI 重写用；BOM 与 Kotlin 1.9.24 / compose-compiler 1.5.14 匹配）
     implementation platform("androidx.compose:compose-bom:2024.06.00")
     implementation "androidx.compose.ui:ui"

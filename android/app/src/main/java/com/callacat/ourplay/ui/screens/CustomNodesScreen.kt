@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -38,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.CustomNode
 import com.callacat.ourplay.R
+import com.callacat.ourplay.SubscriptionProfile
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AnimatedValueText
@@ -77,6 +80,13 @@ fun CustomNodesScreen(
     nodes: List<CustomNode>,
     selectedAddr: String?,
     latencyOf: (String) -> Long?,
+    subscriptions: List<SubscriptionProfile> = emptyList(),
+    updatingSubscriptions: Set<String> = emptySet(),
+    onSubscriptionAdd: (name: String, url: String, intervalHours: Int) -> Unit = { _, _, _ -> },
+    onSubscriptionUpdate: (id: String) -> Unit = {},
+    onSubscriptionUpdateAll: () -> Unit = {},
+    onSubscriptionDelete: (id: String) -> Unit = {},
+    onSubscriptionToggleAuto: (id: String, enabled: Boolean) -> Unit = { _, _ -> },
     onAdd: (CustomNode) -> Unit,
     onSelect: (CustomNode?) -> Unit,
     onDelete: (CustomNode) -> Unit,
@@ -97,7 +107,9 @@ fun CustomNodesScreen(
     val scheme = MaterialTheme.colorScheme
     var showAdd by remember { mutableStateOf(false) }
     var showSub by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<CustomNode?>(null) }
+    var pendingProfileDelete by remember { mutableStateOf<SubscriptionProfile?>(null) }
     val reduce = AppReduceMotion
     // 删除节点：先标记「离开中」播完消失动画，再真正从列表移除
     val leaving = remember { mutableStateListOf<String>() }
@@ -118,6 +130,31 @@ fun CustomNodesScreen(
         AddNodeDialog(
             onDismiss = { showAdd = false },
             onSave = { showAdd = false; onAdd(it) },
+        )
+    }
+    if (showProfile) {
+        AddSubscriptionDialog(
+            onDismiss = { showProfile = false },
+            onSave = { name, url, hours ->
+                showProfile = false
+                onSubscriptionAdd(name, url, hours)
+            },
+        )
+    }
+    pendingProfileDelete?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { pendingProfileDelete = null },
+            title = { Text("删除订阅") },
+            text = { Text("确定删除订阅「${profile.name}」？已导入的节点会保留。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingProfileDelete = null
+                    onSubscriptionDelete(profile.id)
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProfileDelete = null }) { Text("取消") }
+            },
         )
     }
     pendingDelete?.let { node ->
@@ -150,7 +187,7 @@ fun CustomNodesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "自定义节点",
+                    text = "节点",
                     style = MaterialTheme.typography.titleLarge,
                     color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -158,6 +195,42 @@ fun CustomNodesScreen(
                 IconButton(onClick = { showAdd = true }) {
                     Text("＋", style = MaterialTheme.typography.titleLarge, color = scheme.primary)
                 }
+            }
+
+            // ---- 订阅（配置档）：FlClash 式的订阅列表，可手动/自动更新 ----
+            SectionLabel("订阅")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(D.gap),
+            ) {
+                FilledTonalButton(onClick = { showProfile = true }) {
+                    Text("＋订阅")
+                }
+                OutlinedButton(
+                    onClick = onSubscriptionUpdateAll,
+                    enabled = subscriptions.any { it.due() },
+                ) {
+                    Text("更新到期订阅")
+                }
+            }
+            if (subscriptions.isEmpty()) {
+                Text(
+                    text = "还没有订阅 · 添加机场订阅链接后可一键更新节点",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = D.gap),
+                )
+            } else {
+                subscriptions.forEach { profile ->
+                    SubscriptionCard(
+                        profile = profile,
+                        updating = profile.id in updatingSubscriptions,
+                        onUpdate = { onSubscriptionUpdate(profile.id) },
+                        onDelete = { pendingProfileDelete = profile },
+                        onToggleAuto = { enabled -> onSubscriptionToggleAuto(profile.id, enabled) },
+                    )
+                }
+                Spacer(Modifier.height(D.gap))
             }
 
             Row(
@@ -170,7 +243,7 @@ fun CustomNodesScreen(
                     Text(if (recommendOpen) "收起推荐" else "推荐")
                 }
                 OutlinedButton(onClick = { showSub = true }) {
-                    Text("订阅导入")
+                    Text("链接导入")
                 }
             }
 
@@ -245,6 +318,204 @@ fun CustomNodesScreen(
             Spacer(Modifier.height(D.gap))
         }
     }
+}
+
+/**
+ * 订阅卡片：名称 / 节点数 / 上次更新 / 流量配额 / 到期时间 / 自动更新开关。
+ *
+ * 布局参照 FlClash 的配置档卡片，但只展示我们真正拿得到的数据（流量来自
+ * subscription-userinfo 响应头，没有就干脆不显示）。
+ */
+@Composable
+private fun SubscriptionCard(
+    profile: SubscriptionProfile,
+    updating: Boolean,
+    onUpdate: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleAuto: (Boolean) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = D.gap),
+        shape = MaterialTheme.shapes.small,
+        colors = CardDefaults.cardColors(
+            containerColor = scheme.surfaceContainerLow,
+            contentColor = scheme.onSurface,
+        ),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = profile.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (updating) "更新中…" else "${profile.nodeCount} 个节点",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+                IconButton(onClick = onUpdate, enabled = !updating) {
+                    if (updating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = scheme.primary,
+                        )
+                    } else {
+                        Text("⟳", style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+                    }
+                }
+            }
+
+            val used = profile.used
+            if (profile.total > 0L) {
+                val ratio = (used.toDouble() / profile.total).coerceIn(0.0, 1.0)
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(scheme.surfaceContainerHighest, RoundedCornerShape(2.dp)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(ratio.toFloat())
+                            .height(4.dp)
+                            .background(scheme.primary, RoundedCornerShape(2.dp)),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "已用 ${formatBytes(used)} / ${formatBytes(profile.total)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            if (profile.expireAt > 0L) {
+                Text(
+                    text = "到期 ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(profile.expireAt * 1000))}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (profile.expireAt * 1000L < System.currentTimeMillis()) {
+                        scheme.error
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
+                )
+            }
+            val updatedText = if (profile.lastUpdatedAt <= 0L) {
+                "尚未更新"
+            } else {
+                "上次更新 ${relativeTime(profile.lastUpdatedAt)}"
+            }
+            Text(
+                text = updatedText,
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+            )
+            if (profile.lastError.isNotBlank()) {
+                Text(
+                    text = profile.lastError,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.error,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Switch(
+                    checked = profile.autoUpdate,
+                    onCheckedChange = onToggleAuto,
+                )
+                Text(
+                    text = "自动更新（每 ${profile.updateIntervalHours} 小时）",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onDelete) { Text("删除") }
+            }
+        }
+    }
+}
+
+/** 字节数 → 人类可读。 */
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var idx = 0
+    while (value >= 1024 && idx < units.lastIndex) {
+        value /= 1024
+        idx++
+    }
+    return if (idx == 0) "${bytes.toInt()} ${units[idx]}" else String.format(java.util.Locale.US, "%.1f %s", value, units[idx])
+}
+
+/** 相对时间（多久之前）。 */
+private fun relativeTime(ts: Long): String {
+    val diff = System.currentTimeMillis() - ts
+    return when {
+        diff < 60_000L -> "刚刚"
+        diff < 3_600_000L -> "${diff / 60_000L} 分钟前"
+        diff < 86_400_000L -> "${diff / 3_600_000L} 小时前"
+        else -> "${diff / 86_400_000L} 天前"
+    }
+}
+
+/** 添加订阅对话框：名称 / 链接 / 自动更新间隔。 */
+@Composable
+private fun AddSubscriptionDialog(
+    onDismiss: () -> Unit,
+    onSave: (name: String, url: String, intervalHours: Int) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var hours by remember { mutableStateOf("12") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("添加订阅") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("名称（可空）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("订阅链接") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = hours,
+                    onValueChange = { hours = it.filter(Char::isDigit).take(3) },
+                    label = { Text("自动更新间隔（小时）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(name.trim(), url.trim(), hours.toIntOrNull() ?: 12)
+            }) { Text("添加") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 @Composable

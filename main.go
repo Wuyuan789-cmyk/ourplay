@@ -17,6 +17,7 @@ import (
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/sha1"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -1527,7 +1528,10 @@ func (s *socksServer) handshake(c net.Conn) error {
 	if _, err := io.ReadFull(c, methods); err != nil {
 		return err
 	}
-	if s.user == "" {
+	if s.user == "" || isLoopbackAddr(c.RemoteAddr()) {
+		// 回环对端（App 自己）免认证：端口模式下 App 用内核 SOCKS5 拉订阅/推荐源，
+		// 而 Java 的 SOCKS 客户端不会带用户名密码，强制认证会让这些请求必然失败。
+		// 局域网对端不是回环，仍然必须认证，开放代理风险不变。
 		if !bytes.Contains(methods, []byte{0}) {
 			c.Write([]byte{5, 0xFF})
 			return errors.New("客户端不支持无认证")
@@ -1560,7 +1564,8 @@ func (s *socksServer) handshake(c net.Conn) error {
 	if _, err := io.ReadFull(c, pb); err != nil {
 		return err
 	}
-	if string(ub) != s.user || string(pb) != s.pass {
+	if subtle.ConstantTimeCompare(ub, []byte(s.user)) != 1 ||
+		subtle.ConstantTimeCompare(pb, []byte(s.pass)) != 1 {
 		c.Write([]byte{1, 1})
 		return errors.New("认证失败")
 	}
@@ -1745,25 +1750,46 @@ var upstreamSocksAddr string
 func main() {
 	applyTZOffset()
 	var (
-		listen        = flag.String("listen", defaultListen(), "SOCKS5 监听地址（Windows 默认 0.0.0.0:1080，非本机监听必须配 -auth）")
-		region        = flag.String("region", "auto", "地区代码，auto 或逗号多选（hk,jp,tw,us）")
-		nodePin       = flag.String("node", "", "固定节点 ip:port，跳过自动选择（不在目录/快照时回退自动）")
-		custom        = flag.String("custom-node", "", "自定义节点 URI（ss/trojan/vless/vmess）")
-		upstreamSocks = flag.String("upstream-socks", "", "自定义节点的本地 SOCKS5 出口（Xray 外部内核）；设置后自定义节点流量全部经它转发")
-		rulesPath     = flag.String("rules", "", "IP 级分流规则文件（IP-CIDR,网段,DIRECT|PROXY|REJECT）")
-		directAll     = flag.Bool("direct-all", false, "全部直连（调试/「直连模式」用）")
-		nodeFile      = flag.String("node-file", defaultNodeFile(), "节点快照文件：-list-nodes 写入（0600），-node 从这里解析凭据")
-		auth          = flag.String("auth", "", "SOCKS5 认证 user:pass，空=不认证")
-		pkg           = flag.String("pkg", "com.proxima.dfm", "取节点目录用的包名")
-		refresh       = flag.Duration("refresh", 15*time.Minute, "节点刷新间隔，0=不刷新")
-		verbose       = flag.Bool("v", true, "详细日志")
-		list          = flag.Bool("list-nodes", false, "打印节点后退出")
-		asJSON        = flag.Bool("json", false, "配合 -list-nodes：输出 JSON（alive/latency_ms 为启动延迟测试实测值）")
-		regions       = flag.Bool("list-regions", false, "打印地区代码后退出")
-		ver           = flag.Bool("version", false, "打印版本")
+		listen                = flag.String("listen", defaultListen(), "SOCKS5 监听地址（Windows 默认 0.0.0.0:1080，非本机监听必须配 -auth）")
+		region                = flag.String("region", "auto", "地区代码，auto 或逗号多选（hk,jp,tw,us）")
+		nodePin               = flag.String("node", "", "固定节点 ip:port，跳过自动选择（不在目录/快照时回退自动）")
+		custom                = flag.String("custom-node", "", "自定义节点 URI（ss/trojan/vless/vmess）")
+		upstreamSocks         = flag.String("upstream-socks", "", "自定义节点的本地 SOCKS5 出口（Xray 外部内核）；设置后自定义节点流量全部经它转发")
+		upstreamSocksAuthFlag = flag.String("upstream-socks-auth", "", "上游 SOCKS5 的用户名密码（user:pass）；Xray 入口开随机账号时用")
+		rulesPath             = flag.String("rules", "", "IP 级分流规则文件（IP-CIDR,网段,DIRECT|PROXY|REJECT）")
+		directAll             = flag.Bool("direct-all", false, "全部直连（调试/「直连模式」用）")
+		nodeFile              = flag.String("node-file", defaultNodeFile(), "节点快照文件：-list-nodes 写入（0600），-node 从这里解析凭据")
+		auth                  = flag.String("auth", "", "SOCKS5 认证 user:pass，空=不认证")
+		authFile              = flag.String("auth-file", "", "SOCKS5 认证 user:pass 所在文件（避免凭据出现在进程参数里）")
+		customFile            = flag.String("custom-node-file", "", "自定义节点 URI 所在文件（避免凭据出现在进程参数里）")
+		pkg                   = flag.String("pkg", "com.proxima.dfm", "取节点目录用的包名")
+		refresh               = flag.Duration("refresh", 15*time.Minute, "节点刷新间隔，0=不刷新")
+		verbose               = flag.Bool("v", true, "详细日志")
+		list                  = flag.Bool("list-nodes", false, "打印节点后退出")
+		asJSON                = flag.Bool("json", false, "配合 -list-nodes：输出 JSON（alive/latency_ms 为启动延迟测试实测值）")
+		regions               = flag.Bool("list-regions", false, "打印地区代码后退出")
+		ver                   = flag.Bool("version", false, "打印版本")
 	)
 	flag.Parse()
 	upstreamSocksAddr = *upstreamSocks
+	upstreamSocksAuth = *upstreamSocksAuthFlag
+
+	// 凭据从文件读：进程参数在 /proc/<pid>/cmdline 里对 root/adb 可见，
+	// 文件读完立即删掉，避免节点密码长期留在盘上。
+	if *customFile != "" {
+		if v, err := readSecretFile(*customFile); err != nil {
+			log.Fatalf("读取自定义节点文件失败: %v", err)
+		} else {
+			*custom = v
+		}
+	}
+	if *authFile != "" {
+		if v, err := readSecretFile(*authFile); err != nil {
+			log.Fatalf("读取认证文件失败: %v", err)
+		} else {
+			*auth = v
+		}
+	}
 
 	if *ver {
 		fmt.Println("ourplay-cli", version)

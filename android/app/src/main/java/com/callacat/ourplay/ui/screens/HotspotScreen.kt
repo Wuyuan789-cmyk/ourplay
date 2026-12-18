@@ -76,6 +76,8 @@ import dev.shizzi.adb.AdbAccess
 fun HotspotScreen(
     portMode: Boolean,
     vpnConnected: Boolean,
+    /** 是否已选中自定义节点（共享仅支持自定义节点）。 */
+    customNodeReady: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -317,7 +319,7 @@ fun HotspotScreen(
                         } else {
                             ActionButton(
                                 text = if (shareBusy) "正在开启…" else "开始共享",
-                                enabled = vpnConnected && !shareBusy,
+                                enabled = vpnConnected && !shareBusy && customNodeReady,
                             ) { SessionService.start(ctx) }
                             AnimatedVisibility(
                                 visible = !vpnConnected,
@@ -325,6 +327,13 @@ fun HotspotScreen(
                                 exit = rowExit + shrinkVertically(tween(90)),
                             ) {
                                 Hint("需要先在连接页连上 VPN")
+                            }
+                            AnimatedVisibility(
+                                visible = vpnConnected && !customNodeReady,
+                                enter = rowEnter + expandVertically(tween(Motion.MICRO)),
+                                exit = rowExit + shrinkVertically(tween(90)),
+                            ) {
+                                Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
                             }
                         }
                     }

@@ -111,6 +111,21 @@ object OurplayRuntime {
     private fun nativeBinary(ctx: Context): File =
         File(ctx.applicationInfo.nativeLibraryDir, "libourplay.so")
 
+    /**
+     * 把凭据写进应用私有目录的临时文件（0600），内核启动时读走并删除。
+     * 目的：避免凭据出现在进程参数（/proc/<pid>/cmdline 对 root/adb 可见）。
+     */
+    private fun writeSecretFile(ctx: Context, name: String, content: String): File? = runCatching {
+        val dir = File(ctx.filesDir, ".ourplay").apply { mkdirs() }
+        val f = File(dir, name)
+        f.writeText(content)
+        f.setReadable(false, false)
+        f.setReadable(true, true)
+        f.setWritable(false, false)
+        f.setWritable(true, true)
+        f
+    }.getOrNull()
+
     private fun verifyBinary(bin: File): Boolean {
         if (!bin.exists()) {
             Log.e(TAG, "native binary not found: ${bin.absolutePath}")
@@ -132,9 +147,11 @@ object OurplayRuntime {
         auth: String = "",
         parentWatch: Boolean = true,
         upstreamProxy: String = "",
+        upstreamProxyToken: String = "",
         customNode: String? = null,
         rulesPath: String? = null,
         directAll: Boolean = false,
+        upstreamSocksAuth: String = "",
     ): Boolean {
         if (process?.alive() == true) return true
         appContext = ctx.applicationContext
@@ -144,11 +161,24 @@ object OurplayRuntime {
 
         val args = mutableListOf(bin.absolutePath, "-listen", listen, "-region", region)
         // 自定义节点：内核会跳过登录/目录/取票，用标准 SS 直连该节点
-        if (!customNode.isNullOrBlank()) args += listOf("-custom-node", customNode)
+        // 凭据走临时文件而不是 argv：进程参数在 /proc/<pid>/cmdline 里对 root/adb 可见
+        if (!customNode.isNullOrBlank()) {
+            val f = writeSecretFile(ctx, "custom-node", customNode)
+            if (f == null) {
+                Log.e(TAG, "写自定义节点凭据文件失败")
+                return false
+            }
+            args += listOf("-custom-node-file", f.absolutePath)
+        }
         if (directAll) args += listOf("-direct-all")
         if (!rulesPath.isNullOrBlank()) args += listOf("-rules", rulesPath)
         if (auth.isNotBlank()) {
-            args += listOf("-auth", auth)
+            val f = writeSecretFile(ctx, "auth", auth)
+            if (f == null) {
+                Log.e(TAG, "写 SOCKS5 认证凭据文件失败")
+                return false
+            }
+            args += listOf("-auth-file", f.absolutePath)
         }
         if (node.isNotBlank()) {
             args += listOf("-node", node)
@@ -160,7 +190,8 @@ object OurplayRuntime {
             if (sel != null && XrayRunner.supports(sel)) {
                 val socks = XrayRunner.start(ctx, sel)
                 if (socks != null) {
-                    args += listOf("-upstream-socks", socks)
+                    args += listOf("-upstream-socks", socks.address)
+                    if (socks.auth.isNotBlank()) args += listOf("-upstream-socks-auth", socks.auth)
                 } else {
                     Log.w(TAG, "xray 启动失败，回退内置协议实现")
                 }
@@ -191,6 +222,8 @@ object OurplayRuntime {
             if (parentWatch) environment()["OURPLAY_PARENT_WATCH"] = "1"
             // 受保护出口代理：内核所有 TCP 出网改走本机代理，由 App 侧 protect() 放行
             if (upstreamProxy.isNotBlank()) environment()["OURPLAY_UPSTREAM_PROXY"] = upstreamProxy
+            // 代理的会话密钥：没有它，同设备任意 App 扫到回环端口就能借代理绕出隧道
+            if (upstreamProxyToken.isNotBlank()) environment()["OURPLAY_PROXY_TOKEN"] = upstreamProxyToken
         }
         val started = runCatching { pb.start() }
             .onFailure { Log.e(TAG, "ProcessBuilder.start failed: $it", it) }

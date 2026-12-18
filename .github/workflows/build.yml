@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   vet:
@@ -136,6 +136,10 @@ jobs:
           set -e
           curl -fsSL -o /tmp/xray-arm64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-arm64-v8a.zip
           curl -fsSL -o /tmp/xray-amd64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-64.zip
+          # 锚定官方 SHA2-256（取自 v25.10.15 release 的 .dgst）：上游资产被替换就直接失败，
+          # 不会把来路不明的二进制打进 APK
+          echo "67ea391812f90fa17e29a60c8faa834bcf30ead0f84eb6b2bbd2d398d56b759e  /tmp/xray-arm64.zip" | sha256sum -c -
+          echo "df22ad60c1251c9fb63d7f85b3677872edf61c6715eba64b06adbfec658f4938  /tmp/xray-amd64.zip" | sha256sum -c -
           unzip -j -o /tmp/xray-arm64.zip xray -d /tmp/xray-arm64
           unzip -j -o /tmp/xray-amd64.zip xray -d /tmp/xray-amd64
           install -m 755 /tmp/xray-arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
@@ -312,6 +316,10 @@ jobs:
           set -e
           curl -fsSL -o /tmp/xray-arm64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-arm64-v8a.zip
           curl -fsSL -o /tmp/xray-amd64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-64.zip
+          # 锚定官方 SHA2-256（取自 v25.10.15 release 的 .dgst）：上游资产被替换就直接失败，
+          # 不会把来路不明的二进制打进 APK
+          echo "67ea391812f90fa17e29a60c8faa834bcf30ead0f84eb6b2bbd2d398d56b759e  /tmp/xray-arm64.zip" | sha256sum -c -
+          echo "df22ad60c1251c9fb63d7f85b3677872edf61c6715eba64b06adbfec658f4938  /tmp/xray-amd64.zip" | sha256sum -c -
           unzip -j -o /tmp/xray-arm64.zip xray -d /tmp/xray-arm64
           unzip -j -o /tmp/xray-amd64.zip xray -d /tmp/xray-amd64
           install -m 755 /tmp/xray-arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so

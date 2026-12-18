@@ -135,6 +135,11 @@ class MainActivity : AppCompatActivity() {
         onCustomTest = { node -> testCustomNode(node) },
         onCustomTestAll = { testAllCustomNodes() },
         onCustomImportSubscription = { url, tag -> importSubscription(url, tag) },
+        onSubscriptionAdd = { name, url, intervalHours -> addSubscription(name, url, intervalHours) },
+        onSubscriptionUpdate = { id -> updateSubscription(id) },
+        onSubscriptionUpdateAll = { updateAllSubscriptions() },
+        onSubscriptionDelete = { id -> deleteSubscription(id) },
+        onSubscriptionToggleAuto = { id, enabled -> toggleSubscriptionAuto(id, enabled) },
         onRefreshRecommend = { refreshRecommend() },
         onUseRecommend = { rec, tryIt -> useRecommend(rec, tryIt) },
         onReduceMotionToggle = {
@@ -191,6 +196,10 @@ class MainActivity : AppCompatActivity() {
     private var customNodes by mutableStateOf<List<CustomNode>>(emptyList())
     private var customSelected by mutableStateOf<String?>(null)
     private var customLatency by mutableStateOf<Map<String, Long>>(emptyMap())
+
+    /** 节点页：订阅（配置档）列表与正在更新的 id。 */
+    private var subscriptions by mutableStateOf<List<SubscriptionProfile>>(emptyList())
+    private var updatingSubscriptions by mutableStateOf<Set<String>>(emptySet())
 
     /** 节点统计缓存（延迟抖动），连接后在地区卡上显示。 */
     private var nodeStats by mutableStateOf<Map<String, NodeStat>>(emptyMap())
@@ -253,7 +262,10 @@ class MainActivity : AppCompatActivity() {
         restoreProbeCache()
         reduceMotion = prefs().getBoolean(PREF_REDUCE_MOTION, false)
         reloadCustomNodes()
+        subscriptions = SubscriptionStore.load(this)
         nodeStats = NodeStatsStore.load(this)
+        // 到期的订阅在启动时后台更新一次（不阻塞界面）
+        subscriptions.filter { it.due() }.forEach { updateSubscription(it.id) }
         runCatching {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(
@@ -286,6 +298,8 @@ class MainActivity : AppCompatActivity() {
                     customNodes = customNodes,
                     customSelected = customSelected,
                     customLatency = { addr -> customLatency[addr] },
+                    subscriptions = subscriptions,
+                    updatingSubscriptions = updatingSubscriptions,
                     recommendNodes = recommendNodes,
                     recommendLoading = recommendLoading,
                     recommendOpen = recommendOpen,
@@ -581,6 +595,7 @@ class MainActivity : AppCompatActivity() {
             },
             regions = buildRegionItems(selectedReady = core.ready && healthy),
             portInfo = if (mode == ConnMode.MODE_PORT && connected) buildPortInfo() else null,
+            portAuth = if (mode == ConnMode.MODE_PORT && connected) ConnMode.auth(this) else null,
         )
 
         settingsState = settingsState.copy(
@@ -805,8 +820,6 @@ class MainActivity : AppCompatActivity() {
                     getString(R.string.port_no_lan_ip)
                 },
             )
-            append('\n')
-            append(getString(R.string.port_auth_line, ConnMode.auth(this@MainActivity)))
         }
     }
 
@@ -920,7 +933,9 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val res = withContext(Dispatchers.IO) { Subscription.fetch(url, tag, this@MainActivity) }
             if (!res.ok) {
-                OurplayVpnService.appendLog("subscription: $url 失败: ${res.error}")
+                OurplayVpnService.appendLog(
+                    "subscription: ${DiagnosticLogs.redactUrl(url)} 失败: ${res.error}",
+                )
                 Toast.makeText(this@MainActivity, "订阅导入失败：${res.error}", Toast.LENGTH_LONG).show()
                 return@launch
             }
@@ -932,9 +947,69 @@ class MainActivity : AppCompatActivity() {
                 append("导入 ${res.nodes.size} 个节点")
                 if (res.skipped > 0) append("，跳过 ${res.skipped} 个（协议不支持或解析失败）")
             }
-            OurplayVpnService.appendLog("subscription: $url ok=${res.nodes.size} skipped=${res.skipped}")
+            OurplayVpnService.appendLog(
+                "subscription: ${DiagnosticLogs.redactUrl(url)} ok=${res.nodes.size} skipped=${res.skipped}",
+            )
             Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
         }
+    }
+
+    // ---------------------------------------------------------------- 订阅（配置档）
+
+    /** 新增一条订阅并立即拉一次。 */
+    private fun addSubscription(name: String, url: String, intervalHours: Int) {
+        val clean = url.trim()
+        if (clean.isBlank()) {
+            Toast.makeText(this, "订阅链接不能为空", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val profile = SubscriptionProfile(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { "订阅 ${subscriptions.size + 1}" },
+            url = clean,
+            updateIntervalHours = intervalHours.coerceIn(1, 168),
+        )
+        SubscriptionStore.add(this, profile)
+        subscriptions = SubscriptionStore.load(this)
+        updateSubscription(profile.id)
+    }
+
+    /** 更新一条订阅（后台线程拉取，回主线程刷 UI）。 */
+    private fun updateSubscription(id: String) {
+        val profile = subscriptions.firstOrNull { it.id == id } ?: return
+        if (id in updatingSubscriptions) return
+        updatingSubscriptions = updatingSubscriptions + id
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { SubscriptionManager.update(this@MainActivity, profile) }
+            updatingSubscriptions = updatingSubscriptions - id
+            subscriptions = SubscriptionStore.load(this@MainActivity)
+            reloadCustomNodes()
+            OurplayVpnService.appendLog(
+                "subscription ${DiagnosticLogs.redactUrl(profile.url)}: ${result.message}",
+            )
+            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 更新全部订阅（只处理开了自动更新且到期的）。 */
+    private fun updateAllSubscriptions() {
+        val due = subscriptions.filter { it.due() }
+        if (due.isEmpty()) {
+            Toast.makeText(this, "没有需要更新的订阅", Toast.LENGTH_SHORT).show()
+            return
+        }
+        due.forEach { updateSubscription(it.id) }
+    }
+
+    private fun deleteSubscription(id: String) {
+        SubscriptionStore.remove(this, id)
+        subscriptions = SubscriptionStore.load(this)
+    }
+
+    private fun toggleSubscriptionAuto(id: String, enabled: Boolean) {
+        val profile = subscriptions.firstOrNull { it.id == id } ?: return
+        SubscriptionStore.update(this, profile.copy(autoUpdate = enabled))
+        subscriptions = SubscriptionStore.load(this)
     }
 
     /** 节点页「测速」：直接 TCP 连 host:port 计时（不启动内核，几秒内出结果）。 */

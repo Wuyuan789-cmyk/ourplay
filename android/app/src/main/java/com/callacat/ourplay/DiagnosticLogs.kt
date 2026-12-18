@@ -20,6 +20,20 @@ object DiagnosticLogs {
     /** 由「诊断日志」弹窗管理（清除）的日志文件。 */
     val FILES = listOf("vpn.log", "core.log", "crash.log", "session.log", "xray.log")
 
+    /**
+     * 日志里的订阅链接脱敏。
+     *
+     * 订阅链接常把机场凭据放在 path 或 query 里，而日志会随「诊断报告」一键分享出去；
+     * 只保留 scheme + host，path/query 整段丢掉。
+     */
+    fun redactUrl(url: String): String = runCatching {
+        val u = java.net.URI(url.trim())
+        val host = u.host ?: return@runCatching "订阅"
+        val scheme = u.scheme ?: "https"
+        val path = u.path.orEmpty()
+        if (path.isEmpty() || path == "/") "$scheme://$host" else "$scheme://$host/…"
+    }.getOrElse { "订阅" }
+
     private val STAMP = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
     private val FULL_STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 

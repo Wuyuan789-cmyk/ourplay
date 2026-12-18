@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.R
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.ButtonMode
@@ -289,6 +290,25 @@ private fun ConnectScreenBody(
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
+                        state.portAuth?.let { auth ->
+                            // 口令默认打码：屏录、旁观、截屏都不至于直接暴露凭据
+                            var revealed by remember { mutableStateOf(false) }
+                            TextButton(onClick = { revealed = !revealed }) {
+                                Text(if (revealed) "隐藏认证口令" else "显示认证口令")
+                            }
+                            Text(
+                                text = if (revealed) {
+                                    stringResource(R.string.port_auth_line, auth)
+                                } else {
+                                    stringResource(
+                                        R.string.port_auth_line,
+                                        auth.substringBefore(':') + ":••••••••••••",
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

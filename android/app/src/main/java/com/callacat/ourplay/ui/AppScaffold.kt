@@ -81,6 +81,10 @@ fun AppScaffold(
     customNodes: List<CustomNode>,
     customSelected: String?,
     customLatency: (String) -> Long?,
+    /** 订阅（配置档）列表。 */
+    subscriptions: List<com.callacat.ourplay.SubscriptionProfile> = emptyList(),
+    /** 正在更新的订阅 id。 */
+    updatingSubscriptions: Set<String> = emptySet(),
     recommendNodes: List<com.callacat.ourplay.RecommendedNode>,
     recommendLoading: Boolean,
     recommendOpen: Boolean,
@@ -112,6 +116,13 @@ fun AppScaffold(
                         nodes = customNodes,
                         selectedAddr = customSelected,
                         latencyOf = customLatency,
+                        subscriptions = subscriptions,
+                        updatingSubscriptions = updatingSubscriptions,
+                        onSubscriptionAdd = actions.onSubscriptionAdd,
+                        onSubscriptionUpdate = actions.onSubscriptionUpdate,
+                        onSubscriptionUpdateAll = actions.onSubscriptionUpdateAll,
+                        onSubscriptionDelete = actions.onSubscriptionDelete,
+                        onSubscriptionToggleAuto = actions.onSubscriptionToggleAuto,
                         onAdd = actions.onCustomAdd,
                         onSelect = actions.onCustomSelect,
                         onDelete = actions.onCustomDelete,
@@ -132,6 +143,7 @@ fun AppScaffold(
                     AppTab.Hotspot -> HotspotScreen(
                         portMode = portMode,
                         vpnConnected = vpnConnected,
+                        customNodeReady = customSelected != null,
                         modifier = Modifier.fillMaxSize(),
                     )
                     AppTab.Settings -> SettingsScreen(settings, actions, Modifier.fillMaxSize())

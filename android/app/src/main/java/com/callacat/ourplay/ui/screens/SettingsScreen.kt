@@ -192,7 +192,11 @@ fun SettingsScreen(
                     headlineContent = { Text("版本", style = MaterialTheme.typography.bodyLarge) },
                     trailingContent = {
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME}",
+                            text = if (BuildConfig.DEBUG_SIGNED) {
+                                "v${BuildConfig.VERSION_NAME}（调试签名）"
+                            } else {
+                                "v${BuildConfig.VERSION_NAME}"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

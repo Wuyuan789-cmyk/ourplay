@@ -245,6 +245,18 @@ class SessionService : Service() {
         val isSessionBusy: Boolean get() = liveState.value.status == UiStatus.LOADING
 
         fun start(context: Context) {
+            // 无线共享只走自定义节点：官方节点的隧道是 App 内部专用，
+            // 共享给热点客户端既拿不到稳定的自定义出口，也会把官方凭据带出去。
+            if (com.callacat.ourplay.CustomNodeStore.selected(context) == null) {
+                sessionState.update {
+                    it.copy(
+                        status = UiStatus.ERROR,
+                        isBusy = false,
+                        lastError = "共享仅支持自定义节点，请在节点页选一个自定义节点",
+                    )
+                }
+                return
+            }
             context.startForegroundService(Intent(context, SessionService::class.java))
         }
 

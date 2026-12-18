@@ -29,6 +29,8 @@ data class ConnectUiState(
     val buttonLabel: String,
     /** true = 仅端口模式已连（显示可连地址与认证账号）。 */
     val portInfo: String? = null,
+    /** 端口模式的 SOCKS5 认证口令（默认打码，点「显示」才明文）。 */
+    val portAuth: String? = null,
     val regions: List<RegionUi> = emptyList(),
     /** 会话行；空闲时为空串（不再显示「选择地区后点击连接」这类冗余提示）。 */
     val sessionText: String,
@@ -143,6 +145,12 @@ class AppActions(
     val onCustomTest: (com.callacat.ourplay.CustomNode) -> Unit,
     val onCustomTestAll: () -> Unit,
     val onCustomImportSubscription: (String, String) -> Unit,
+    /** 订阅（配置档）：新增 / 更新 / 全部更新 / 删除 / 开关自动更新。 */
+    val onSubscriptionAdd: (name: String, url: String, intervalHours: Int) -> Unit,
+    val onSubscriptionUpdate: (id: String) -> Unit,
+    val onSubscriptionUpdateAll: () -> Unit,
+    val onSubscriptionDelete: (id: String) -> Unit,
+    val onSubscriptionToggleAuto: (id: String, enabled: Boolean) -> Unit,
     /** 刷新「推荐节点」面板。 */
     val onRefreshRecommend: () -> Unit,
     /** 试用/保存某个推荐节点（保存=加入自定义节点；试用=保存并选中）。 */
