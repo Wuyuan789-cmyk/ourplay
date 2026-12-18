@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -918,5 +919,94 @@ func TestWSDialAndEcho(t *testing.T) {
 	n, err := ws.Read(buf)
 	if err != nil || string(buf[:n]) != "hello-ws" {
 		t.Fatalf("read=%q err=%v", buf[:n], err)
+	}
+}
+
+// 受保护出口代理的会话密钥：内核必须先出示密钥，否则代理拒绝。
+func TestDialTCPProxyRequiresToken(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+
+	const token = "s3cr3t-token"
+	done := make(chan string, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			done <- "accept: " + err.Error()
+			return
+		}
+		defer c.Close()
+		br := bufio.NewReader(c)
+		auth, err := br.ReadString('\n')
+		if err != nil {
+			done <- "read auth: " + err.Error()
+			return
+		}
+		if strings.TrimSpace(auth) != "AUTH "+token {
+			c.Write([]byte("ERR auth\n"))
+			done <- "bad auth: " + strings.TrimSpace(auth)
+			return
+		}
+		c.Write([]byte("OK\n"))
+		conn, err := br.ReadString('\n')
+		if err != nil {
+			done <- "read connect: " + err.Error()
+			return
+		}
+		c.Write([]byte("OK\n"))
+		done <- strings.TrimSpace(conn)
+	}()
+
+	oldProxy, oldToken := upstreamProxy, upstreamProxyToken
+	upstreamProxy = ln.Addr().String()
+	upstreamProxyToken = token
+	defer func() { upstreamProxy, upstreamProxyToken = oldProxy, oldToken }()
+
+	conn, err := dialTCP(context.Background(), "example.com:443")
+	if err != nil {
+		t.Fatalf("dialTCP: %v", err)
+	}
+	conn.Close()
+	got := <-done
+	if got != "CONNECT example.com:443" {
+		t.Fatalf("代理看到的请求=%q，期望 CONNECT example.com:443", got)
+	}
+}
+
+// 没有密钥时，代理会拒绝（不回 OK），内核必须报错而不是把流量发出去。
+func TestDialTCPProxyRejectsWithoutToken(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		br := bufio.NewReader(c)
+		if _, err := br.ReadString('\n'); err != nil {
+			return
+		}
+		c.Write([]byte("ERR auth\n"))
+	}()
+
+	oldProxy, oldToken := upstreamProxy, upstreamProxyToken
+	upstreamProxy = ln.Addr().String()
+	upstreamProxyToken = "right-token"
+	defer func() { upstreamProxy, upstreamProxyToken = oldProxy, oldToken }()
+
+	conn, err := dialTCP(context.Background(), "example.com:443")
+	if err == nil {
+		conn.Close()
+		t.Fatal("期望认证失败，实际连上了")
+	}
+	if !strings.Contains(err.Error(), "拒绝") {
+		t.Fatalf("错误信息=%v，期望包含「拒绝」", err)
 	}
 }
