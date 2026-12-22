@@ -1,3 +1,5 @@
+//go:build !windows
+
 package main
 
 // Android 上 VPN 应用自己的 socket 会被自己的 TUN 捕获（addDisallowedApplication
