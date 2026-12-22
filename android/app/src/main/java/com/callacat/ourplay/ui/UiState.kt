@@ -20,6 +20,12 @@ data class RegionUi(
 /** 大圆按钮三态。 */
 enum class ButtonMode { Idle, Connecting, Connected }
 
+/** 站点连通性测试的一条（Google / GitHub…）；latencyMs: null=未测, -1=超时。 */
+data class ServiceProbeUi(
+    val name: String,
+    val latencyMs: Int? = null,
+)
+
 /** 连接页状态。 */
 data class ConnectUiState(
     val statusText: String,
@@ -57,6 +63,14 @@ data class ConnectUiState(
     val duration: String = "00:00:00",
     /** 连接失败/未就绪时的诊断行（内核最后一行日志），正常状态为 null。 */
     val diagnostic: String? = null,
+    /** 站内 IP：国内直连出口（规则模式走实际线路，真实地区可见）。 */
+    val localIp: String = "",
+    /** 站外 IP：经代理的出口（节点所在地）。 */
+    val exitIp: String = "",
+    /** 站点连通性测试（Google / GitHub / YouTube / Cloudflare）。 */
+    val serviceProbes: List<ServiceProbeUi> = emptyList(),
+    /** 连通性测试进行中。 */
+    val siteProbing: Boolean = false,
 )
 
 /** 设置页「权限」分组的一条：名称 / 用途 / 当前是否已授权。 */
@@ -144,21 +158,18 @@ class AppActions(
     val onCustomFav: (com.callacat.ourplay.CustomNode) -> Unit,
     val onCustomTest: (com.callacat.ourplay.CustomNode) -> Unit,
     val onCustomTestAll: () -> Unit,
-    val onCustomImportSubscription: (String, String) -> Unit,
     /** 订阅（配置档）：新增 / 更新 / 全部更新 / 删除 / 开关自动更新。 */
     val onSubscriptionAdd: (name: String, url: String, intervalHours: Int) -> Unit,
     val onSubscriptionUpdate: (id: String) -> Unit,
     val onSubscriptionUpdateAll: () -> Unit,
     val onSubscriptionDelete: (id: String) -> Unit,
     val onSubscriptionToggleAuto: (id: String, enabled: Boolean) -> Unit,
-    /** 刷新「推荐节点」面板。 */
-    val onRefreshRecommend: () -> Unit,
-    /** 试用/保存某个推荐节点（保存=加入自定义节点；试用=保存并选中）。 */
-    val onUseRecommend: (com.callacat.ourplay.RecommendedNode, Boolean) -> Unit,
     /** 主界面：重新测速并自动选最优节点。 */
     val onNodeRescan: () -> Unit,
     /** 主界面：内联选择节点（空串=自动）。 */
     val onInlineNodePick: (String) -> Unit,
     /** 点权限行：按 key 去申请/跳系统设置。 */
     val onPermissionClick: (String) -> Unit,
+    /** 连接卡：重新测站内/站外 IP 与站点延迟。 */
+    val onSiteProbe: () -> Unit,
 )

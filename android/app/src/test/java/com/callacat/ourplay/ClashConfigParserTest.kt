@@ -1,6 +1,7 @@
 package com.callacat.ourplay
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -129,10 +130,12 @@ proxies:
   - {name: "OK", type: ss, server: c.com, port: 443, cipher: aes-256-gcm, password: p}
 """.trimIndent()
         val r = ClashConfigParser.parse(yaml, "")
-        assertEquals(1, r.nodes.size)
-        assertEquals(2, r.skipped)
-        assertEquals(1, r.skippedProtocols["hysteria2"])
-        assertEquals(1, r.skippedProtocols["tuic"])
+        // 未建模的协议不再丢弃：只取展示字段，原始 YAML 留在 raw 里交给内核
+        assertEquals(3, r.nodes.size)
+        assertEquals(0, r.skipped)
+        val hy = r.nodes.first { it.host == "a.com" }
+        assertEquals("hysteria2", hy.protocol)
+        assertNotNull("hysteria2 应保留原始 YAML", hy.raw)
     }
 
     @Test

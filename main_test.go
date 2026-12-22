@@ -1010,3 +1010,54 @@ func TestDialTCPProxyRejectsWithoutToken(t *testing.T) {
 		t.Fatalf("错误信息=%v，期望包含「拒绝」", err)
 	}
 }
+
+// 直连失败必须回落到隧道：分流规则命中国内 IP 时，直连只是优化，
+// 连不上不能把用户的请求直接判死。
+func TestDirectFallsBackToTunnel(t *testing.T) {
+	// 一个只会拒绝连接的假代理，模拟受保护出口代理直连超时
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				br := bufio.NewReader(c)
+				if _, err := br.ReadString('\n'); err != nil {
+					return
+				}
+				c.Write([]byte("ERR timeout\n"))
+			}(c)
+		}
+	}()
+
+	oldProxy, oldToken := upstreamProxy, upstreamProxyToken
+	upstreamProxy = ln.Addr().String()
+	upstreamProxyToken = "token"
+	defer func() { upstreamProxy, upstreamProxyToken = oldProxy, oldToken }()
+
+	// 规则把目标判成直连
+	rt, err := loadRouteTable("", false)
+	if err != nil {
+		t.Fatalf("loadRouteTable: %v", err)
+	}
+	_, ipnet, _ := net.ParseCIDR("1.2.3.0/24")
+	rt.rules = []routeRule{{net: ipnet, action: actionDirect}}
+	p := &pool{routes: rt, http: &http.Client{Timeout: 100 * time.Millisecond}}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, err = p.dialTunnel(ctx, "1.2.3.4:443")
+	if err == nil {
+		t.Fatal("期望失败（没有可用节点），实际成功了")
+	}
+	if strings.Contains(err.Error(), "本地出口代理拒绝") {
+		t.Fatalf("直连失败被直接返回给了调用方，没有回落隧道: %v", err)
+	}
+}

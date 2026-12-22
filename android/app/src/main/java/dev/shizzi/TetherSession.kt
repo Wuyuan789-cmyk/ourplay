@@ -107,13 +107,23 @@ class TetherSession(private val context: Context) {
         touchedHotspot = true
         preferTestNetworks()
 
-        check(restartAndConfirmTetheringUpstream(
-            restartHotspot = {
-                SessionLog.info("preparing downstream: restarting Wi-Fi hotspot before upstream confirmation")
-                restartHotspotForHandover()
-            },
-            checkSelected = { awaitUpstream(name) },
-        )) { "verifyUpstream: test network was not selected after hotspot restart" }
+        // MIUI 热点重启后上游偶发不切 test network（8s 窗口内观察过，实测第二次重启即成功）：
+        // 失败先整轮重试一次，不再让用户手动点「开始共享」碰运气。
+        var upstreamVerified = false
+        for (attempt in 1..2) {
+            if (attempt > 1) {
+                SessionLog.info("upstream: test network not selected; retrying hotspot handover")
+            }
+            upstreamVerified = restartAndConfirmTetheringUpstream(
+                restartHotspot = {
+                    SessionLog.info("preparing downstream: restarting Wi-Fi hotspot before upstream confirmation")
+                    restartHotspotForHandover()
+                },
+                checkSelected = { awaitUpstream(name) },
+            )
+            if (upstreamVerified) break
+        }
+        check(upstreamVerified) { "verifyUpstream: test network was not selected after hotspot restart" }
         SessionLog.info("upstream verified: $name is sole upstream")
         checkNotCancelled()
         requireHotspotOpen()

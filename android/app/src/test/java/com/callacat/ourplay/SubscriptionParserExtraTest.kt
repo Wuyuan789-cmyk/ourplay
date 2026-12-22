@@ -74,10 +74,11 @@ class SubscriptionParserExtraTest {
         ).joinToString("\n")
         val parsed = SubscriptionParser.parse(text, "")
         assertNotNull(parsed)
-        assertEquals("1 个可用", 1, parsed!!.nodes.size)
-        assertEquals("3 个被跳过", 3, parsed.skipped)
+        // hysteria2 的 URI 现在会被解析，不再计入跳过
+        assertEquals("2 个可用（ss + hysteria2）", 2, parsed!!.nodes.size)
+        assertEquals("2 个被跳过", 2, parsed.skipped)
         assertEquals("vmess 2 个（缺 port/id）", 2, parsed.skippedProtocols["vmess"])
-        assertEquals("hysteria2 1 个", 1, parsed.skippedProtocols["hysteria2"])
+        assertNull("hysteria2 不再被跳过", parsed.skippedProtocols["hysteria2"])
     }
 
     @Test

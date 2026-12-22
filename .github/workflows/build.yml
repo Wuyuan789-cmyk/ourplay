@@ -120,31 +120,35 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "versionName=${NAME} versionCode=${CODE}"
-      - name: Build libourplay.so (arm64 + x86_64)
+      - name: Build libourplay.so (arm64)
         env:
           V: ${{ steps.version.outputs.name }}
         run: |
           set -e
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/x86_64
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
             -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
-            -o android/app/src/main/jniLibs/x86_64/libourplay.so .
           for f in android/app/src/main/jniLibs/*/*.so; do sha256sum "$f"; done
       - name: Fetch Xray-core v25.10.15 (libxray.so)
         run: |
           set -e
           curl -fsSL -o /tmp/xray-arm64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-arm64-v8a.zip
-          curl -fsSL -o /tmp/xray-amd64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-64.zip
           # 锚定官方 SHA2-256（取自 v25.10.15 release 的 .dgst）：上游资产被替换就直接失败，
           # 不会把来路不明的二进制打进 APK
           echo "67ea391812f90fa17e29a60c8faa834bcf30ead0f84eb6b2bbd2d398d56b759e  /tmp/xray-arm64.zip" | sha256sum -c -
-          echo "df22ad60c1251c9fb63d7f85b3677872edf61c6715eba64b06adbfec658f4938  /tmp/xray-amd64.zip" | sha256sum -c -
           unzip -j -o /tmp/xray-arm64.zip xray -d /tmp/xray-arm64
-          unzip -j -o /tmp/xray-amd64.zip xray -d /tmp/xray-amd64
           install -m 755 /tmp/xray-arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
-          install -m 755 /tmp/xray-amd64/xray android/app/src/main/jniLibs/x86_64/libxray.so
           for f in android/app/src/main/jniLibs/*/libxray.so; do sha256sum "$f"; done
+      - name: Install Android NDK (for mihomo core)
+        run: |
+          set -e
+          ANDROID_SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
+      - name: Build mihomo core (libmihomo.so)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT || env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: ./androidcore/build.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -303,28 +307,32 @@ jobs:
           build windows arm64 ourplay-cli-windows-arm64.exe
           build darwin  amd64 ourplay-cli-darwin-amd64
           build darwin  arm64 ourplay-cli-darwin-arm64
-      - name: Build libourplay.so (arm64 + x86_64)
+      - name: Build libourplay.so (arm64)
         run: |
           set -e
           V="${GITHUB_REF_NAME#v}"
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
             -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
-            -o android/app/src/main/jniLibs/x86_64/libourplay.so .
       - name: Fetch Xray-core v25.10.15 (libxray.so)
         run: |
           set -e
           curl -fsSL -o /tmp/xray-arm64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-arm64-v8a.zip
-          curl -fsSL -o /tmp/xray-amd64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-64.zip
           # 锚定官方 SHA2-256（取自 v25.10.15 release 的 .dgst）：上游资产被替换就直接失败，
           # 不会把来路不明的二进制打进 APK
           echo "67ea391812f90fa17e29a60c8faa834bcf30ead0f84eb6b2bbd2d398d56b759e  /tmp/xray-arm64.zip" | sha256sum -c -
-          echo "df22ad60c1251c9fb63d7f85b3677872edf61c6715eba64b06adbfec658f4938  /tmp/xray-amd64.zip" | sha256sum -c -
           unzip -j -o /tmp/xray-arm64.zip xray -d /tmp/xray-arm64
-          unzip -j -o /tmp/xray-amd64.zip xray -d /tmp/xray-amd64
           install -m 755 /tmp/xray-arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
-          install -m 755 /tmp/xray-amd64/xray android/app/src/main/jniLibs/x86_64/libxray.so
           for f in android/app/src/main/jniLibs/*/libxray.so; do sha256sum "$f"; done
+      - name: Install Android NDK (for mihomo core)
+        run: |
+          set -e
+          ANDROID_SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
+      - name: Build mihomo core (libmihomo.so)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT || env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: ./androidcore/build.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

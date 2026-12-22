@@ -27,6 +27,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import org.json.JSONArray
 
 /**
  * 薄壳 VpnService：建 TUN → 写 hev yml → libhev-socks5-tunnel 把 TUN 流量
@@ -61,8 +62,7 @@ class OurplayVpnService : VpnService() {
             stopCoreWatchdog()
             unregisterNetworkCallback()
             egressChecked = false
-            runCatching { protectedProxy?.stop() }
-            protectedProxy = null
+            stopProtectBridge()
             // 用户主动停止：看门狗一并停表，否则 30 分钟后会把内核拉回来
             OurplayPortKeepalive.cancel(this)
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -94,6 +94,12 @@ class OurplayVpnService : VpnService() {
         // SOCKS5 等它取节点，形成死锁，表现就是「一直连接中 + [resolve] 反复重试」。
         watchdogRunning = true
         Thread({
+            // 自定义节点由 mihomo 驱动（进程内），不需要 Go 内核、HEV 出口，也不需要取票
+            val customNode = CustomNodeStore.selected(this)
+            if (customNode != null) {
+                startMihomoVpn(customNode)
+                return@Thread
+            }
             // 后台放几分钟后回来，节点目录快照已经过期：先丢掉快照，强制重新取一批
             val idle = System.currentTimeMillis() - lastCoreStartAt
             if (lastCoreStartAt > 0L && idle > STALE_SNAPSHOT_MS) {
@@ -102,17 +108,16 @@ class OurplayVpnService : VpnService() {
             }
             lastCoreStartAt = System.currentTimeMillis()
             vpnLog("vpn: start core first region=$region node=${node.ifEmpty { "auto" }}")
-            // 方案 A：先起「受保护出口代理」，再让内核把 TCP 出网都拨到它（loopback 不进 VPN，
-            // 代理侧对每个上游 socket 调 protect()）——这样节点 IP 轮换也不受影响。
-            val proxyAddr = ensureProxy()
+            // 内核每个出站 socket 都要先交给 App 调 VpnService.protect()，否则会被本 App 的
+            // TUN 捕获（addDisallowedApplication 在多数 ROM 上不生效），拨号回环导致全部超时。
+            // 保护通道必须在启动内核之前就绪。
+            startProtectBridge()
             // 每次建链都重新跑一次数据面诊断：原来只在进程内首次连接时跑，
             // 导致后续连接 UI 永远拿不到 diag 结果（表现为一直卡在「连接中」）。
             egressChecked = false
-            vpnLog("vpn: protected proxy=$proxyAddr")
             var started = OurplayRuntime.start(
                 this, region, node,
-                upstreamProxy = proxyAddr,
-                upstreamProxyToken = proxyToken(),
+                protectSocket = PROTECT_SOCKET,
                 customNode = CustomNodeStore.selected(this)?.coreArg,
                 rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                 directAll = RouteConfig.mode(this) == RouteMode.Direct,
@@ -128,8 +133,7 @@ class OurplayVpnService : VpnService() {
                 Thread.sleep(600)
                 started = OurplayRuntime.start(
                     this, region, node,
-                    upstreamProxy = proxyAddr,
-                    upstreamProxyToken = proxyToken(),
+                    protectSocket = PROTECT_SOCKET,
                     customNode = CustomNodeStore.selected(this)?.coreArg,
                 )
                 ready = started && waitCoreReady(CORE_READY_TIMEOUT_MS)
@@ -197,6 +201,192 @@ class OurplayVpnService : VpnService() {
     }
 
     /**
+     * 自定义节点路径：mihomo 直接接管 TUN。
+     *
+     * 不自建 hev、不启 Go 内核：mihomo 内部完成 DNS 劫持、分流与各协议出站。
+     */
+    private fun startMihomoVpn(node: CustomNode) {
+        // 重复 START（例如切节点）时先收掉上一个引擎，避免两个 TUN 抢路由
+        if (mihomoRunning) {
+            mihomoRunning = false
+            runCatching { MihomoEngine.stop(this) }
+        }
+        vpnLog("mihomo: 启动自定义节点 ${node.name}（${node.protocol} ${node.addr}）")
+        val raw = establishTunForMihomo(node)
+        if (raw == null) {
+            vpnLog("mihomo: TUN 建立失败")
+            sendBroadcast(Intent(ACTION_CORE_FAILED).setPackage(packageName))
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return
+        }
+        val ok = MihomoEngine.start(this, this, node, raw)
+        vpnLog("mihomo: start=$ok")
+        if (ok) {
+            broadcastVpnState(true)
+            // 先给 UI 一个初始判定，否则它会一直停在「数据面检测中」等第一次状态变化
+            sendBroadcast(Intent(ACTION_DATA_PLANE).setPackage(packageName).putExtra("ok", true))
+            lastReportedHealthy = true
+        }
+        if (!ok) {
+            isRunning = false
+            sendBroadcast(Intent(ACTION_CORE_FAILED).setPackage(packageName))
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return
+        }
+        mihomoRunning = true
+        registerNetworkCallback()
+        healthWake = watchdogWake
+        startMihomoWatchdog()
+    }
+
+    /** 建立 TUN 并把 fd 的所有权交给调用方（detachFd）。 */
+    private fun establishTunForMihomo(node: CustomNode): Int? {
+        if (tun != null) return null
+        // sing_tun（system 栈）要求网段内至少两个地址：网关 .1 + DNS .2，
+        // 与 ClashMetaForAndroid 的 172.19.0.1/30 + 172.19.0.2 一致。
+        val builder = Builder()
+            .setSession(getString(R.string.app_name))
+            .setMtu(MIHOMO_TUN_MTU)
+            .addAddress(MIHOMO_TUN_IP, MIHOMO_TUN_PREFIX)
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer(MIHOMO_DNS)
+            .setBlocking(false)
+            .setMetered(false)
+            .allowBypass()
+        // 实测这台 ROM 上 VpnService.protect() 对本进程 socket 返回成功却不生效，
+        // 所以内核自己的出网必须靠路由排除：把内核用的 DNS 和节点服务器 IP 从 TUN 摘出去，
+        // 这类流量直接走底层网络（Android 13+ 才有 excludeRoute）。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val keep = mihomoBypassAddresses(node)
+            for (addr in keep) {
+                runCatching { builder.excludeRoute(IpPrefix(addr, 32)) }
+                    .onFailure { Log.w(TAG, "mihomo: excludeRoute $addr 失败: $it") }
+            }
+            vpnLog("mihomo: 路由排除 ${keep.size} 个地址 ${keep.joinToString(",")}")
+            // 国内段不进 TUN：内核的 DIRECT 拨号在这台机器上出不去（protect 无效），
+            // 干脆让国内流量由系统直接发，内核只看境外的。漏判的国内地址会走节点，仍可用。
+            if (RouteConfig.mode(this) == RouteMode.Rule) {
+                var cn = 0
+                for (cidr in RouteConfig.cnCidrs(this)) {
+                    runCatching {
+                        val host = cidr.substringBefore('/')
+                        val len = cidr.substringAfter('/').toInt()
+                        builder.excludeRoute(IpPrefix(InetAddress.getByName(host), len))
+                        cn++
+                    }
+                }
+                vpnLog("mihomo: 国内段排除 $cn/${RouteConfig.cnCidrs(this).size} 条")
+            }
+        }
+        // 分应用代理：白名单且有效选中集非空 → 只有选中应用进 TUN；
+        // 否则全量 + 把本进程排除出去（内核自己的出网不能被自己的 TUN 吃掉）。
+        val allowedApps = if (PerAppConfig.whitelistActive(this)) {
+            PerAppConfig.effectiveSelected(this)
+        } else {
+            emptySet()
+        }
+        if (allowedApps.isNotEmpty()) {
+            for (pkg in allowedApps) runCatching { builder.addAllowedApplication(pkg) }
+            vpnLog("mihomo: 分应用白名单 ${allowedApps.size} 个")
+        }
+        // mihomo 就在本进程里跑，必须把自身排除出 TUN：实测这台 ROM 上
+        // VpnService.protect() 对自身进程的 socket 返回成功却不生效，
+        // 导致内核的 DNS/直连全部超时（表现为「连上了但上不了网」）。
+        if (allowedApps.isEmpty()) runCatching { builder.addDisallowedApplication(packageName) }
+            .onSuccess { if (allowedApps.isEmpty()) vpnLog("mihomo: 自身进程已排除出 TUN") }
+            .onFailure { Log.w(TAG, "mihomo: addDisallowedApplication 失败: $it") }
+        vpnLog("mihomo: tun addr=$MIHOMO_TUN_IP/$MIHOMO_TUN_PREFIX dns=$MIHOMO_DNS mtu=$MIHOMO_TUN_MTU")
+        val pfd = runCatching { builder.establish() }.getOrNull()
+        if (pfd == null) {
+            Log.e(TAG, "mihomo: establish() null —— 授权被拒或接口冲突")
+            return null
+        }
+        // fd 交给 mihomo，本进程不再持有 ParcelFileDescriptor
+        val raw = pfd.detachFd()
+        isRunning = true
+        // 不要在这里 setUnderlyingNetworks(activeNetwork)：establish() 之后
+        // activeNetwork 已经是本 VPN 自己，等于把「底层网络」指成自己，
+        // 排除出 TUN 的本进程就再也拿不到可用的底层网络（实测所有 dial i/o timeout）。
+        // FlClash 同样不做这件事，交给系统用建立时的默认网络。
+        return raw
+    }
+
+    /** mihomo 模式的数据面看门狗：应用自己的 socket 会进 TUN，正好做端到端探测。 */
+    /** 内核自己必须能直连的地址：解析器 + 选中的节点服务器。 */
+    private fun mihomoBypassAddresses(node: CustomNode): List<InetAddress> {
+        val out = mutableListOf<InetAddress>()
+        for (dns in MihomoEngine.resolverAddresses) {
+            runCatching { out += InetAddress.getByName(dns) }
+        }
+        // 节点域名先解析出来；拿不到就退回原值（可能本来就是 IP）
+        runCatching {
+            out += InetAddress.getAllByName(node.host)
+                .filter { it is java.net.Inet4Address }
+        }.onFailure { Log.w(TAG, "mihomo: 解析节点域名 ${node.host} 失败: $it") }
+        return out.distinct()
+    }
+
+    /**
+     * 数据面健康度。
+     *
+     * 主判据是「经代理真实拨号」：内核拿当前节点去连一个境外目标，成功即隧道可用。
+     * 不让 App 自己建 socket——为让内核出网，本进程已排除出 TUN，
+     * App 的 socket 走的是底层网络，根本测不到隧道。
+     * 内核流量计数（statistic.Total）当兜底：它随真实流量单调增长。
+     */
+    private fun checkMihomoDataPlane(now: Long, probe: Int): Boolean {
+        if (probe > 0) {
+            lastTrafficBytes = now
+            return true
+        }
+        val last = lastTrafficBytes
+        lastTrafficBytes = now
+        if (now < 0) return true // 取不到计数不算故障
+        if (last < 0) return true // 第一个周期没有对比基准
+        return now > last
+    }
+
+    @Volatile
+    private var lastTrafficBytes: Long = -1
+
+    @Volatile
+    private var lastReportedHealthy: Boolean = true
+
+    private fun startMihomoWatchdog() {
+        Thread({
+            var fails = 0
+            while (watchdogRunning) {
+                runCatching { watchdogWake.tryAcquire(15, TimeUnit.SECONDS) }
+                if (!watchdogRunning) break
+                val traffic = MihomoEngine.trafficBytes()
+                val probe = MihomoEngine.probeRaw()
+                vpnLog("mihomo: 数据面 traffic=$traffic probe=$probe")
+                val ok = checkMihomoDataPlane(traffic, probe)
+                MihomoEngine.healthy = ok
+                if (ok) {
+                    fails = 0
+                } else {
+                    fails++
+                    vpnLog("mihomo: 数据面无流量 $fails 次")
+                }
+                // 空闲期（用户没在用网）本来就没有流量，不算故障：
+                // 连续 4 个周期（1 分钟）字节都没有增长，才认为隧道没在承载数据。
+                // 状态变化时才广播，避免 UI 反复跳。
+                val state = fails < HARD_FAIL_LIMIT
+                if (state != lastReportedHealthy) {
+                    lastReportedHealthy = state
+                    runCatching {
+                        sendBroadcast(Intent(ACTION_DATA_PLANE).setPackage(packageName).putExtra("ok", state))
+                    }
+                }
+                // 不自动断开：误判后断开一个其实能用的隧道，比误报有害得多。
+            }
+        }, "ourplay-mihomo-watchdog").apply { isDaemon = true }.start()
+    }
+
+    /**
      * 数据面看门狗（VPN / 端口共用）：探测失败连续 3 次即重建。
      * VPN 模式探测换成端到端（经 SOCKS5 CONNECT 真正建连目标并读回数据），
      * 因为「内核 accept 正常」不等于「经隧道能出网」；网络变化唤醒的那一拍失败立即重建。
@@ -223,23 +413,17 @@ class OurplayVpnService : VpnService() {
                     val gap = System.currentTimeMillis() - lastProbeEnd
                     if (gap < PROBE_MIN_GAP_MS) Thread.sleep(PROBE_MIN_GAP_MS - gap)
 
-                    // 代理是内核唯一的出网出口：任何时刻它没了，内核就全链路 i/o timeout。
-                    // 这里每轮探测前先确认，死掉就地复活并重启内核（不改策略、不重建 TUN）。
-                    // 仅 VPN 模式：端口模式从不创建出口代理，protectedProxy 恒为 null，
-                    // 不加 vpn 门控会被误判成「代理失效」，进而带着分流参数重启端口内核。
-                    val proxyPort = protectedProxy?.port ?: 0
-                    if (vpn && proxyPort == 0 && watchdogRunning) {
-                        runCatching { protectedProxy?.stop() }
-                        protectedProxy = null
-                        val addr = ensureProxy()
-                        vpnLog("watchdog: 出口代理失效 -> 复活 $addr 并重启内核")
+                    // 保护通道是内核出网的前提：它没了，内核每条连接都会被自己的 TUN 捕获。
+                    // 每轮探测前确认它还在，不在就重建并重启内核（不改策略、不重建 TUN）。
+                    if (vpn && !protectBridgeAlive() && watchdogRunning) {
+                        startProtectBridge()
+                        vpnLog("watchdog: 保护通道失效 -> 重建并重启内核")
                         runCatching { OurplayRuntime.stop() }
                         OurplayRuntime.start(
                             this,
                             prefs().getString(PREF_REGION, "hk") ?: "hk",
                             prefs().getString(PREF_NODE, "").orEmpty(),
-                            upstreamProxy = addr,
-                            upstreamProxyToken = proxyToken(),
+                            protectSocket = PROTECT_SOCKET,
                             customNode = CustomNodeStore.selected(this)?.coreArg,
                             rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                             directAll = RouteConfig.mode(this) == RouteMode.Direct,
@@ -255,6 +439,7 @@ class OurplayVpnService : VpnService() {
                     if (ok) {
                         fails = 0
                         probeFailRebuilds = 0
+                        hardFailRounds = 0
                         OurplayRuntime.markHealthy()
                     } else {
                         Log.w(TAG, "core watchdog: 无响应 mode=${if (vpn) "vpn" else "port"} woken=$woken fails=${fails + 1}/3")
@@ -283,6 +468,13 @@ class OurplayVpnService : VpnService() {
                                 OurplayRuntime.markUnhealthy("probe-fail")
                                 val rebuilt = if (vpn) rebuildVpn("probe-fail") else restartPortCore()
                                 Log.i(TAG, "[watchdog] rebuild reason=probe-fail ok=$rebuilt")
+                                // 重建后数据面仍然不通：连续几轮都救不回来就别再占着用户的网络，
+                                // 宁可没有加速，也别让人彻底上不了网。
+                                hardFailRounds++
+                                if (hardFailRounds >= HARD_FAIL_LIMIT) {
+                                    failOpenTunnel("数据面连续 $hardFailRounds 轮不通")
+                                    break
+                                }
                                 if (rebuilt) {
                                     startedAt = System.currentTimeMillis()
                                     woken = false
@@ -482,11 +674,10 @@ class OurplayVpnService : VpnService() {
         }
         lastCoreStartAt = System.currentTimeMillis()
         vpnLog("rebuild: start core first")
-        val proxyAddr = ensureProxy()
+        startProtectBridge()
         if (!OurplayRuntime.start(
                 this, region, node,
-                upstreamProxy = proxyAddr,
-                upstreamProxyToken = proxyToken(),
+                protectSocket = PROTECT_SOCKET,
                 customNode = CustomNodeStore.selected(this)?.coreArg,
                 rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                 directAll = RouteConfig.mode(this) == RouteMode.Direct,
@@ -502,6 +693,31 @@ class OurplayVpnService : VpnService() {
             return false
         }
         return true
+    }
+
+    /**
+     * 数据面长时间不通时的兵底：主动断开隧道，把网络还给用户。
+     *
+     * 背景：分流规则把国内 IP 判成直连，而受保护代理的直连在并发高时会超时；
+     * 重建也救不回来时继续挂着，只会让用户彻底上不了网。
+     */
+    private fun broadcastVpnState(on: Boolean) {
+        runCatching {
+            sendBroadcast(Intent(ACTION_VPN_STATE).setPackage(packageName).putExtra("on", on))
+        }
+    }
+
+    private fun failOpenTunnel(reason: String) {
+        Log.w(TAG, "[watchdog] fail-open: $reason，断开隧道以恢复网络")
+        vpnLog("fail-open: $reason，主动断开隧道以恢复网络")
+        stopCoreWatchdog()
+        stopProtectBridge()
+        OurplayPortKeepalive.cancel(this)
+        teardown()
+        OurplayRuntime.stop()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        sendBroadcast(Intent(ACTION_FAIL_OPEN).setPackage(packageName))
+        stopSelf()
     }
 
     private fun restartPortCore(): Boolean {
@@ -526,7 +742,11 @@ class OurplayVpnService : VpnService() {
         if (netCallbackDefault != null) return
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = wakeWatchdog("available")
+            override fun onAvailable(network: Network) {
+                setUnderlying(network)
+                wakeWatchdog("available")
+            }
+
             override fun onLost(network: Network) = wakeWatchdog("lost")
         }
         runCatching { cm.registerDefaultNetworkCallback(cb) }
@@ -546,6 +766,19 @@ class OurplayVpnService : VpnService() {
             netCallbackAll = cb
             Log.i(TAG, "network callback(all) registered")
         }.onFailure { Log.w(TAG, "registerNetworkCallback failed: $it") }
+    }
+
+    /**
+     * 把当前物理网络登记为 VPN 的底层网络。
+     *
+     * 不登记时 underlyingNetworks 为 null（默认 = 系统默认网络），而 VPN 建立后
+     * 系统默认网络就是 VPN 自己，部分 ROM 上 protect(fd) 因此等于把 socket 又绑回 TUN，
+     * 表现为内核出站连接无限自环、全部 i/o timeout。
+     */
+    private fun setUnderlying(network: Network) {
+        if (tun == null) return
+        val ok = runCatching { setUnderlyingNetworks(arrayOf(network)) }.getOrDefault(false)
+        if (ok) underlyingNetwork = network else Log.w(TAG, "setUnderlyingNetworks 失败")
     }
 
     private fun unregisterNetworkCallback() {
@@ -593,14 +826,34 @@ class OurplayVpnService : VpnService() {
     }
 
 
+    /**
+     * 官方路径：把内核落盘的节点目录快照（.ourplay/nodes.json）里全部 server IP
+     * 登记进 VpnBypass。内核每次取目录都会刷新快照（见 Go 侧 pkgNode），
+     * 快照覆盖本地区全部候选节点，/32+/24 前缀也覆盖服务端轮换的同段新节点。
+     */
+    private fun seedNodeBypassFromSnapshot() {
+        runCatching {
+            val f = File(filesDir, ".ourplay/nodes.json")
+            if (!f.isFile) return
+            val arr = JSONArray(f.readText())
+            for (i in 0 until arr.length()) {
+                VpnBypass.add(arr.getJSONObject(i).optString("server"))
+            }
+            if (arr.length() > 0) vpnLog("tun: bypass 登记目录节点 ${arr.length()} 个")
+        }
+    }
+
     private fun establishTunAndForward(announce: Boolean = true) {
         if (tun != null) return
+        // 内核取到的节点目录里全部候选节点 IP 登记进 bypass：UI 侧只播种手选/探活最优
+        // 的一个，node=auto 或内核轮换选中的节点不在排除表时，拨号会被自己的 TUN 捕获
+        // 自环成 i/o timeout（本 ROM protect() 不生效），看门狗随之无限重建。
+        seedNodeBypassFromSnapshot()
         val builder = Builder()
             .setSession(getString(R.string.app_name))
             .setMtu(1500)
             .addAddress("10.200.0.2", 32)
             .addRoute("0.0.0.0", 0)
-            .addRoute("::", 0)
             .addDnsServer(DNS_PRIMARY)
             .addDnsServer(DNS_FALLBACK)
             .setBlocking(false)
@@ -623,8 +876,8 @@ class OurplayVpnService : VpnService() {
         if (allowed.isEmpty()) {
             // 注意：这里绝不能再枚举已安装应用（getInstalledApplications）——
             // MIUI / HyperOS 等 ROM 会因此弹「读取已安装应用列表」的系统授权框，
-            // 用户看到的就是「点连接突然要权限」。内核自身的出网已由 ProtectedProxy
-            // 的 protect() 保护，不再需要 allowlist-others 这种反向兜底。
+            // 用户看到的就是「点连接突然要权限」。内核自身的出网已由保护通道
+            // （每个出站 socket 交给 App 调 protect）解决，不再需要这种反向兜底。
             val r = runCatching { builder.addDisallowedApplication(packageName) }
             vpnLog("tun: disallow self ok=${r.isSuccess}${r.exceptionOrNull()?.let { " err=$it" } ?: ""}")
         }
@@ -632,7 +885,7 @@ class OurplayVpnService : VpnService() {
         // 路由排除（LAN / DNS / 节点 IP）只在 API 33+ 可用：
         // addRoute(IpPrefix) 与 excludeRoute(IpPrefix) 都是 Android 13 引入的，
         // 低版本没有任何等价的排除 API。Android 12 上的替代保障是：
-        //   ① ProtectedProxy 的 protect()（与 API 无关，内核所有 TCP 出网都绕过 TUN）
+        //   ① 保护通道（ProtectBridge）：内核每个出站 socket 都由 App protect，与 API 无关
         //   ② 内核 DNS 走 TCP 经同一个出口代理（resolver.go），不依赖路由排除
         //   ③ Java 侧的订阅/推荐抓取经内核 SOCKS5（远端解析域名）
         var bypass = 0
@@ -664,6 +917,13 @@ class OurplayVpnService : VpnService() {
 
         val fd = runCatching { builder.establish() }.getOrNull()
         vpnLog("tun: establish=${fd != null}")
+        if (fd != null) {
+            // 回调可能在 establish 之前就跑过了（那时 tun 还是 null 被跳过），这里补一次
+            runCatching {
+                val cm = getSystemService(ConnectivityManager::class.java)
+                cm?.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
+            }
+        }
         if (fd == null) {
             Log.e(TAG, "establish() null —— 授权被拒或接口冲突（如其他 VPN 占用）")
             if (announce) {
@@ -710,27 +970,22 @@ class OurplayVpnService : VpnService() {
                     vpnLog(
                         "diag: tunnelPlain=$plain tls=$tls dnsMs=$dnsMs " +
                             "bypass=${VpnBypass.snapshot().size} " +
-                            "proxy=${protectedProxy?.port ?: 0}" +
+                            "protect=${if (protectBridgeAlive()) 1 else 0}" +
                             if (retry > 0) " retry=$retry" else "",
                     )
                     if (!plain && watchdogRunning) {
-                        val proxyAlive = protectedProxy?.port ?: 0 > 0
-                        if (!proxyAlive) {
-                            // 代理没了 → 内核的拨号目标已经失效，先复活代理再重启内核
-                            vpnLog("diag: 出口代理已失效 -> 重建代理并重启内核")
+                        if (!protectBridgeAlive()) {
+                            // 保护通道没了 → 内核拨号会被自己的 TUN 捕获，先重建通道再重启内核
+                            vpnLog("diag: 保护通道已失效 -> 重建并重启内核")
                             mainHandler.post {
                                 if (!watchdogRunning) return@post
-                                runCatching { protectedProxy?.stop() }
-                                protectedProxy = null
-                                val addr = ensureProxy()
-                                vpnLog("diag: 新代理=$addr，重启内核")
+                                startProtectBridge()
                                 runCatching { OurplayRuntime.stop() }
                                 OurplayRuntime.start(
                                     this,
                                     prefs().getString(PREF_REGION, "hk") ?: "hk",
                                     prefs().getString(PREF_NODE, "").orEmpty(),
-                                    upstreamProxy = addr,
-                                    upstreamProxyToken = proxyToken(),
+                                    protectSocket = PROTECT_SOCKET,
                                 )
                             }
                         } else {
@@ -805,11 +1060,24 @@ class OurplayVpnService : VpnService() {
     }
 
     private fun teardown() {
-        // 注意：这里绝不能停掉出口代理——内核进程还活着并持有旧端口，一停就全线 i/o timeout
+        // 无条件收引擎：状态标志一旦不同步（启动失败、进程重建）就会残留 TUN 和临时配置
+        val hadMihomo = mihomoRunning || MihomoEngine.isRunning
+        mihomoRunning = false
+        runCatching { MihomoEngine.stop(this) }
+        if (hadMihomo) {
+            isRunning = false
+            lastTrafficBytes = -1
+            lastReportedHealthy = true
+            MihomoEngine.healthy = false
+            broadcastVpnState(false)
+            sendBroadcast(Intent(ACTION_DATA_PLANE).setPackage(packageName).putExtra("ok", true))
+            return
+        }
         runCatching { TProxyService.TProxyStopService() }
         runCatching { tun?.close() }
         tun = null
         isRunning = false
+        broadcastVpnState(false)
     }
 
     private fun prefs() = getSharedPreferences("ourplay", MODE_PRIVATE)
@@ -842,19 +1110,42 @@ class OurplayVpnService : VpnService() {
     @Volatile
     private var customFailRounds = 0
 
-    /** 受保护出口代理（方案 A：逐 socket protect 的落地实现）。 */
-    private var protectedProxy: ProtectedProxy? = null
+    /**
+     * 数据面连续不通的轮数：重建也救不回来时用来触发「断开隧道、把网络还给用户」。
+     */
+    @Volatile
+    private var hardFailRounds = 0
 
-    /** 受保护代理的会话密钥：内核出示它才能用代理（没有密钥的连接会被拒）。 */
-    private fun proxyToken(): String = protectedProxy?.token.orEmpty()
+    /** 连续多少轮重建后数据面仍不通，就主动断开隧道（宁可没加速，也别彻底断网）。 */
+    private val HARD_FAIL_LIMIT = 3
 
-    /** 代理跟随「服务」而不是「TUN」生命周期：teardown 重建 TUN 时不能关它。 */
+    /** 自定义节点是否走 mihomo（此时没有 Go 内核、没有 hev）。 */
+    private var mihomoRunning = false
+
+    /** 当前登记的 VPN 底层物理网络。 */
+    private var underlyingNetwork: Network? = null
+
+    /** 内核出站 socket 的保护通道（App 侧调 VpnService.protect）。 */
+    private var protectBridge: ProtectBridge? = null
+
+    /**
+     * 保护通道跟随「服务」而不是「TUN」生命周期：teardown 重建 TUN 时不能关它，
+     * 否则重建窗口里内核新开的 socket 会没被 protect，重新回环到自己的隧道。
+     */
     @Synchronized
-    private fun ensureProxy(): String {
-        val p = protectedProxy ?: ProtectedProxy(this).also { protectedProxy = it }
-        if (p.port == 0) runCatching { p.start() }
-        return if (p.port > 0) "127.0.0.1:${p.port}" else ""
+    private fun startProtectBridge() {
+        if (protectBridge != null) return
+        val bridge = ProtectBridge(this, PROTECT_SOCKET)
+        if (bridge.start()) protectBridge = bridge
     }
+
+    @Synchronized
+    private fun stopProtectBridge() {
+        runCatching { protectBridge?.stop() }
+        protectBridge = null
+    }
+
+    private fun protectBridgeAlive(): Boolean = protectBridge != null
 
     /** 本次连接是否已做过 egress 自测（避免每次重建都测）。 */
     @Volatile
@@ -977,6 +1268,17 @@ class OurplayVpnService : VpnService() {
     companion object {
         private const val TAG = "ourplay-vpn"
 
+        /** mihomo 的 TUN 地址：网段内第一个地址做网关，第二个做 DNS（sing_tun 要求）。 */
+        private const val MIHOMO_TUN_IP = "198.18.0.1"
+        private const val MIHOMO_TUN_PREFIX = 30
+        private const val MIHOMO_DNS = "198.18.0.2"
+
+        /** TUN MTU：必须与 mihomo sing_tun 里的一致（ClashMeta/FlClash 同样用 9000）。 */
+        private const val MIHOMO_TUN_MTU = 9000
+
+        /** 内核与 App 之间的保护通道（Unix 抽象命名空间，不出现在文件系统里）。 */
+        const val PROTECT_SOCKET = "ourplay-protect"
+
         /** 空闲超过这个时长再连接，就认为节点目录快照已过期。 */
         private const val STALE_SNAPSHOT_MS = 120_000L
 
@@ -1027,6 +1329,9 @@ class OurplayVpnService : VpnService() {
         const val ACTION_START = "com.callacat.ourplay.action.START"
         /** 数据面探测结果回传 UI：extra "ok" = 隧道是否真的能出网。 */
         const val ACTION_DATA_PLANE = "com.callacat.ourplay.action.DATA_PLANE"
+
+        /** 连接状态变化（on=true 已连接 / false 已断开），UI 用它同步「已连接」显示。 */
+        const val ACTION_VPN_STATE = "com.callacat.ourplay.action.VPN_STATE"
         const val ACTION_START_PORT = "com.callacat.ourplay.action.START_PORT"
         private const val EXTRA_REGION = "region"
         private const val EXTRA_NODE = "node"
@@ -1041,6 +1346,8 @@ class OurplayVpnService : VpnService() {
         const val ACTION_VPN_CONFLICT = "com.callacat.ourplay.action.VPN_CONFLICT"
         const val ACTION_VPN_REVOKED = "com.callacat.ourplay.action.VPN_REVOKED"
         const val ACTION_CORE_FAILED = "com.callacat.ourplay.action.CORE_FAILED"
+        /** 数据面长时间不通，App 主动断开隧道让网络恢复。 */
+        const val ACTION_FAIL_OPEN = "com.wuyuan.ourplay.action.FAIL_OPEN"
 
         /** TUN 是否已建立 */
         @Volatile

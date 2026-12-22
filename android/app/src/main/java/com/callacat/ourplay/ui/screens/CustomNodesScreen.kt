@@ -3,18 +3,27 @@ package com.callacat.ourplay.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,10 +40,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +65,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,15 +77,12 @@ import com.callacat.ourplay.R
 import com.callacat.ourplay.SubscriptionProfile
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.theme.AppReduceMotion
-import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
-import com.callacat.ourplay.ui.theme.swapTransition
-import com.callacat.ourplay.ui.theme.rememberPressScale
 import kotlinx.coroutines.delay
 
 /**
- * 「节点」页（Material 3）：自定义节点管理 + 推荐节点面板。
+ * 「节点」页（Material 3）：自定义节点管理与测速。
  *
  * - 卡片显示：名称 / host:port · 加密 / 实时测速结果 / 当前选中标记
  * - 点卡片 = 设为当前节点；右侧按钮 = 测速 / 收藏 / 删除（二次确认）
@@ -87,26 +100,15 @@ fun CustomNodesScreen(
     onSubscriptionUpdateAll: () -> Unit = {},
     onSubscriptionDelete: (id: String) -> Unit = {},
     onSubscriptionToggleAuto: (id: String, enabled: Boolean) -> Unit = { _, _ -> },
-    onAdd: (CustomNode) -> Unit,
     onSelect: (CustomNode?) -> Unit,
     onDelete: (CustomNode) -> Unit,
-    onToggleFav: (CustomNode) -> Unit,
-    onTest: (CustomNode) -> Unit,
     onTestAll: () -> Unit,
-    onImportSubscription: (url: String, tag: String) -> Unit,
-    recommend: List<com.callacat.ourplay.RecommendedNode>,
-    recommendLoading: Boolean,
-    recommendOpen: Boolean,
-    onToggleRecommend: () -> Unit,
-    recommendSources: List<com.callacat.ourplay.RecommendFetcher.SourceStat>,
-    recommendPoolInfo: String = "",
-    onAddRecommendSource: (url: String) -> Unit,
-    onRefreshRecommend: () -> Unit,
-    onUseRecommend: (com.callacat.ourplay.RecommendedNode, Boolean) -> Unit,
+    /** 一键测速进行中：节点头部的测速控件显示转圈并禁用。 */
+    customTestingAll: Boolean = false,
+    /** 一键测速失败的节点地址：延迟位显示红色「失败」，与「未测速」区分。 */
+    failedAddrs: Set<String> = emptySet(),
 ) {
     val scheme = MaterialTheme.colorScheme
-    var showAdd by remember { mutableStateOf(false) }
-    var showSub by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<CustomNode?>(null) }
     var pendingProfileDelete by remember { mutableStateOf<SubscriptionProfile?>(null) }
@@ -120,18 +122,6 @@ fun CustomNodesScreen(
         leaving.remove(addr)
     }
 
-    if (showSub) {
-        SubscriptionDialog(
-            onDismiss = { showSub = false },
-            onConfirm = { url, tag -> showSub = false; onImportSubscription(url, tag) },
-        )
-    }
-    if (showAdd) {
-        AddNodeDialog(
-            onDismiss = { showAdd = false },
-            onSave = { showAdd = false; onAdd(it) },
-        )
-    }
     if (showProfile) {
         AddSubscriptionDialog(
             onDismiss = { showProfile = false },
@@ -145,7 +135,7 @@ fun CustomNodesScreen(
         AlertDialog(
             onDismissRequest = { pendingProfileDelete = null },
             title = { Text("删除订阅") },
-            text = { Text("确定删除订阅「${profile.name}」？已导入的节点会保留。") },
+            text = { Text("确定删除订阅「${profile.name}」？该订阅导入的节点会一并删除。") },
             confirmButton = {
                 TextButton(onClick = {
                     pendingProfileDelete = null
@@ -180,37 +170,21 @@ fun CustomNodesScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = D.screenH),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = D.gap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "节点",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = scheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { showAdd = true }) {
-                    Text("＋", style = MaterialTheme.typography.titleLarge, color = scheme.primary)
-                }
-            }
-
             // ---- 订阅（配置档）：FlClash 式的订阅列表，可手动/自动更新 ----
-            SectionLabel("订阅")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(D.gap),
+            SectionHeader(
+                title = "订阅",
+                count = subscriptions.size.takeIf { it > 0 },
             ) {
-                FilledTonalButton(onClick = { showProfile = true }) {
-                    Text("＋订阅")
-                }
-                OutlinedButton(
-                    onClick = onSubscriptionUpdateAll,
-                    enabled = subscriptions.any { it.due() },
-                ) {
-                    Text("更新到期订阅")
+                Row(horizontalArrangement = Arrangement.spacedBy(D.gap)) {
+                    AssistChip(
+                        onClick = { showProfile = true },
+                        label = { Text("＋订阅") },
+                    )
+                    AssistChip(
+                        onClick = onSubscriptionUpdateAll,
+                        enabled = subscriptions.any { it.due() },
+                        label = { Text("更新到期订阅") },
+                    )
                 }
             }
             if (subscriptions.isEmpty()) {
@@ -233,85 +207,70 @@ fun CustomNodesScreen(
                 Spacer(Modifier.height(D.gap))
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = D.gap),
-                horizontalArrangement = Arrangement.spacedBy(D.gap),
+            SectionHeader(
+                title = "已保存的自定义节点",
+                count = nodes.size.takeIf { it > 0 },
             ) {
-                FilledTonalButton(onClick = onToggleRecommend) {
-                    Text(if (recommendOpen) "收起推荐" else "推荐")
-                }
-                OutlinedButton(onClick = { showSub = true }) {
-                    Text("链接导入")
+                // 一键测速：FlClash 式全局测速入口，取代每张卡上的单点测速按钮
+                if (customTestingAll) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = scheme.primary,
+                        )
+                        Text(
+                            text = "测速中",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                } else {
+                    TextButton(
+                        onClick = onTestAll,
+                        enabled = nodes.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text("测速", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
 
-            SectionLabel("已保存的自定义节点")
-
             if (nodes.isEmpty()) {
                 Text(
-                    text = "暂无自定义节点 · 可用「推荐」或「订阅导入」快速添加",
+                    text = "暂无自定义节点 · 添加订阅或添加节点后开始测速",
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = D.gap),
                 )
             }
 
-            nodes.forEach { node ->
-                val addr = node.addr
-                key(addr) {
-                    var shown by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { shown = true }
-                    AnimatedVisibility(
-                        visible = shown && addr !in leaving,
-                        enter = if (reduce) {
-                            fadeIn(tween(Motion.MICRO))
-                        } else {
-                            fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
-                                expandVertically(animationSpec = tween(Motion.ENTER, easing = Motion.EASE))
-                        },
-                        exit = if (reduce) {
-                            fadeOut(tween(Motion.MICRO))
-                        } else {
-                            fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
-                                shrinkVertically(animationSpec = tween(Motion.EXIT, easing = Motion.EASE_EXIT))
-                        },
-                    ) {
-                        val selected = node.addr == selectedAddr
-                        val ms = latencyOf(node.addr)
-                        NodeCard(
-                            node = node,
-                            selected = selected,
-                            latencyMs = ms,
-                            onSelect = { onSelect(node) },
-                            onTest = { onTest(node) },
-                            onToggleFav = { onToggleFav(node) },
-                            onDelete = { pendingDelete = node },
-                        )
+            nodes.chunked(2).forEach { rowNodes ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = D.gap),
+                    horizontalArrangement = Arrangement.spacedBy(D.gap),
+                ) {
+                    rowNodes.forEach { node ->
+                        val addr = node.addr
+                        key(addr) {
+                            Box(Modifier.weight(1f)) {
+                                NodeCell(
+                                    node = node,
+                                    selected = node.addr == selectedAddr,
+                                    latencyMs = latencyOf(node.addr),
+                                    failed = addr in failedAddrs,
+                                    measuring = customTestingAll,
+                                    leaving = addr in leaving,
+                                    onSelect = { onSelect(node) },
+                                    onDelete = { pendingDelete = node },
+                                )
+                            }
+                        }
                     }
-                }
-            }
-
-            // ---- 推荐节点面板（公开源，仅手动试用）----
-            AnimatedVisibility(
-                visible = recommendOpen,
-                enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
-                    expandVertically(animationSpec = tween(Motion.ENTER, easing = Motion.EASE)),
-                exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
-                    shrinkVertically(animationSpec = tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    SectionLabel("推荐 · 公开免费源")
-                    RecommendPanel(
-                        nodes = recommend,
-                        loading = recommendLoading,
-                        sources = recommendSources,
-                        poolInfo = recommendPoolInfo,
-                        onRefresh = onRefreshRecommend,
-                        onUse = onUseRecommend,
-                        onAddSource = onAddRecommendSource,
-                    )
+                    repeat(2 - rowNodes.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
 
@@ -335,69 +294,158 @@ private fun SubscriptionCard(
     onToggleAuto: (Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val reduce = AppReduceMotion
+    val spinTransition = rememberInfiniteTransition(label = "sub-refresh-spin")
+    val spinAngle by spinTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        label = "sub-refresh-angle",
+    )
+    val updatedText = if (profile.lastUpdatedAt <= 0L) {
+        "尚未更新"
+    } else {
+        "上次更新 ${relativeTime(profile.lastUpdatedAt)}"
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = D.gap),
-        shape = MaterialTheme.shapes.small,
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = scheme.surfaceContainerLow,
             contentColor = scheme.onSurface,
         ),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            // 第一行：身份信息（头像 + 名称 + 更新时间）
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 订阅名首字头像：比纯色块更快建立识别
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = profile.name.trim().take(1).ifBlank { "订" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp),
+                ) {
+                    Text(
+                        text = profile.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = updatedText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // 第二行：控制区（自动更新 + 说明 在左，刷新 + 删除 在右）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier.height(40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Switch(
+                        checked = profile.autoUpdate,
+                        onCheckedChange = onToggleAuto,
+                    )
+                }
                 Text(
-                    text = profile.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = if (updating) "更新中…" else "${profile.nodeCount} 个节点",
+                    text = "自动更新 · 每 ${profile.updateIntervalHours}h",
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = onUpdate, enabled = !updating) {
-                    if (updating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = scheme.primary,
-                        )
-                    } else {
-                        Text("⟳", style = MaterialTheme.typography.titleMedium, color = scheme.primary)
-                    }
+                IconButton(
+                    onClick = onUpdate,
+                    enabled = !updating,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "更新订阅",
+                        tint = scheme.primary,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = if (updating && !reduce) spinAngle else 0f },
+                    )
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "删除订阅",
+                        tint = scheme.error,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 
             val used = profile.used
             if (profile.total > 0L) {
                 val ratio = (used.toDouble() / profile.total).coerceIn(0.0, 1.0)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .background(scheme.surfaceContainerHighest, RoundedCornerShape(2.dp)),
+                        .height(6.dp)
+                        .background(scheme.surfaceContainerHighest, RoundedCornerShape(percent = 50)),
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(ratio.toFloat())
-                            .height(4.dp)
-                            .background(scheme.primary, RoundedCornerShape(2.dp)),
+                            .height(6.dp)
+                            .background(scheme.primary, RoundedCornerShape(percent = 50)),
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "已用 ${formatBytes(used)} / ${formatBytes(profile.total)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "已用 ${formatBytes(used)} / ${formatBytes(profile.total)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${(ratio * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
             if (profile.expireAt > 0L) {
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "到期 ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(profile.expireAt * 1000))}",
                     style = MaterialTheme.typography.labelSmall,
@@ -408,39 +456,12 @@ private fun SubscriptionCard(
                     },
                 )
             }
-            val updatedText = if (profile.lastUpdatedAt <= 0L) {
-                "尚未更新"
-            } else {
-                "上次更新 ${relativeTime(profile.lastUpdatedAt)}"
-            }
-            Text(
-                text = updatedText,
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant,
-            )
             if (profile.lastError.isNotBlank()) {
                 Text(
                     text = profile.lastError,
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.error,
                 )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Switch(
-                    checked = profile.autoUpdate,
-                    onCheckedChange = onToggleAuto,
-                )
-                Text(
-                    text = "自动更新（每 ${profile.updateIntervalHours} 小时）",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onDelete) { Text("删除") }
             }
         }
     }
@@ -518,28 +539,64 @@ private fun AddSubscriptionDialog(
     )
 }
 
+/**
+ * 双列网格中的一个单元：占半行宽，带淡入淡出。
+ *
+ * 抽成独立函数是为了让 [AnimatedVisibility] 脱离 RowScope 接收者——
+ * 否则在 Row 内容里会被解析成 RowScope 扩展重载而无法隐式调用。
+ */
+@Composable
+private fun NodeCell(
+    node: CustomNode,
+    selected: Boolean,
+    latencyMs: Long?,
+    failed: Boolean,
+    measuring: Boolean,
+    leaving: Boolean,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val reduce = AppReduceMotion
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    AnimatedVisibility(
+        visible = shown && !leaving,
+        enter = if (reduce) {
+            fadeIn(tween(Motion.MICRO))
+        } else {
+            fadeIn(tween(Motion.ENTER, easing = Motion.EASE))
+        },
+        exit = if (reduce) {
+            fadeOut(tween(Motion.MICRO))
+        } else {
+            fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT))
+        },
+    ) {
+        NodeCard(
+            node = node,
+            selected = selected,
+            latencyMs = latencyMs,
+            failed = failed,
+            measuring = measuring,
+            onSelect = onSelect,
+            onDelete = onDelete,
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun NodeCard(
     node: CustomNode,
     selected: Boolean,
     latencyMs: Long?,
+    failed: Boolean,
+    measuring: Boolean,
     onSelect: () -> Unit,
-    onTest: () -> Unit,
-    onToggleFav: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val reduce = AppReduceMotion
     val scheme = MaterialTheme.colorScheme
-    val latencyTarget = when {
-        latencyMs == null -> scheme.onSurfaceVariant
-        latencyMs < 120 -> AppTheme.stateConnected
-        latencyMs < 300 -> AppTheme.stateConnecting
-        else -> scheme.error
-    }
-    val latencyColor by animateColorAsState(
-        targetValue = latencyTarget,
-        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
-        label = "latency-color",
-    )
     val container by animateColorAsState(
         targetValue = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
         animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
@@ -550,129 +607,127 @@ private fun NodeCard(
         animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
         label = "node-content",
     )
-    Card(
-        onClick = onSelect,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = D.gap),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        border = BorderStroke(1.dp, scheme.outlineVariant),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = D.cardPad, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = node.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    AnimatedVisibility(
-                        visible = selected,
-                        enter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE)),
-                        exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = "当前节点",
-                            tint = scheme.primary,
-                            modifier = Modifier
-                                .padding(start = 6.dp)
-                                .size(16.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = "${node.protoLabel}  ·  ${node.addr}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            TextButton(onClick = onTest) {
-                AnimatedValueText(
-                    text = if (latencyMs == null) "测速" else "${latencyMs}ms",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = latencyColor,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            val (favSource, favPress) = rememberPressScale(0.88f)
-            IconButton(onClick = onToggleFav, interactionSource = favSource, modifier = favPress) {
-                AnimatedValueText(
-                    text = if (node.favorite) "★" else "☆",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.primary,
-                )
-            }
-            val (delSource, delPress) = rememberPressScale(0.88f)
-            IconButton(onClick = onDelete, interactionSource = delSource, modifier = delPress) {
-                Text(
-                    text = "✕",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                )
+    val measuringPending = measuring && latencyMs == null && !failed
+    val latencyText = when {
+        failed -> "失败"
+        latencyMs != null -> "${latencyMs}ms"
+        measuring -> "…"
+        else -> "未测速"
+    }
+    // 延迟颜色由文本反解，保证 AnimatedContent 过渡中新旧值各自着色正确；
+    // 主题色在组合期先取出，供非组合函数 colorFor 使用
+    val errColor = scheme.error
+    val mutedColor = scheme.onSurfaceVariant
+    val okColor = AppTheme.stateConnected
+    val warnColor = AppTheme.stateConnecting
+    // 延迟出现/变化：滑动+淡入，比纯交叉淡化更易感知
+    val latencyTransition = if (reduce) {
+        fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.MICRO))
+    } else {
+        (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+            slideInVertically(tween(Motion.ENTER, easing = Motion.EASE)) { it / 2 }) togetherWith
+            (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 2 })
+    }
+    // 新延迟到达时轻微弹跳，让「结果出来了」有明确反馈
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(latencyText) {
+        if (latencyMs != null && !reduce) {
+            pop.snapTo(1.14f)
+            pop.animateTo(1f, tween(220, easing = Motion.EASE))
+        }
+    }
+    fun colorFor(text: String): Color = when {
+        text == "失败" -> errColor
+        text == "未测速" || text == "…" -> mutedColor
+        else -> {
+            val ms = text.removeSuffix("ms").toLongOrNull()
+            when {
+                ms == null -> mutedColor
+                ms < 120 -> okColor
+                ms < 300 -> warnColor
+                else -> errColor
             }
         }
     }
-}
-
-/** 添加节点：支持 ss:// 链接或手填。 */
-@Composable
-private fun AddNodeDialog(onDismiss: () -> Unit, onSave: (CustomNode) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf("aes-256-gcm") }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("添加自定义节点") },
-        text = {
-            Column {
-                Field("名称（可空）", name) { name = it }
-                Field("ss:// 或 trojan:// 链接", address) { address = it }
-                Field("密码", password) { password = it }
-                Field("加密方式", method) { method = it }
-                error?.let {
+    val pulseTransition = rememberInfiniteTransition(label = "latency-pulse")
+    val pulse by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
+        label = "latency-pulse-alpha",
+    )
+    val latencyAlpha = if (measuringPending && !reduce) pulse else 1f
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onSelect,
+                onLongClick = onDelete,
+            ),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
+        border = BorderStroke(1.dp, if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = node.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = if (selected) scheme.onSecondaryContainer.copy(alpha = 0.10f)
+                    else scheme.surfaceContainerHighest,
+                    contentColor = scheme.onSurface,
+                ) {
                     Text(
-                        text = it,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = node.protoLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                AnimatedContent(
+                    targetState = latencyText,
+                    transitionSpec = { latencyTransition },
+                    label = "node-latency",
+                ) { t ->
+                    Text(
+                        text = t,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorFor(t),
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .alpha(latencyAlpha)
+                            .graphicsLayer {
+                                scaleX = pop.value
+                                scaleY = pop.value
+                            },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                // 颜色之外的选中线索：色弱用户靠它判断当前节点
+                if (selected) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = "当前节点",
+                        tint = scheme.primary,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val raw = address.trim()
-                val parsed = when {
-                    raw.startsWith("trojan://") -> com.callacat.ourplay.SubscriptionParser.parseTrojanUri(raw)
-                    raw.startsWith("vless://") -> com.callacat.ourplay.SubscriptionParser.parseVlessUri(raw)
-                    raw.startsWith("vmess://") -> com.callacat.ourplay.SubscriptionParser.parseVmessUri(raw)
-                    raw.startsWith("ss://") -> com.callacat.ourplay.CustomNodeStore.parseSsUri(raw)
-                    else -> {
-                        val host = raw.substringBeforeLast(':', "")
-                        val port = raw.substringAfterLast(':', "").toIntOrNull() ?: 0
-                        if (host.isBlank() || port <= 0 || password.isBlank()) null
-                        else CustomNode(name.ifBlank { host }, host, port, password, method.ifBlank { "aes-256-gcm" })
-                    }
-                }
-                if (parsed == null) error = "地址或密码不完整" else onSave(parsed)
-            }) { Text("保存") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+        }
+    }
 }
 
 @Composable
@@ -689,262 +744,34 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
     )
 }
 
-/** 订阅导入：机场链接（base64 列表或 Clash YAML），仅导入 Shadowsocks 节点。 */
+/** 分组标题：titleMedium 主色 + 计数弱化后缀，右侧可放动作；与卡内标题拉开层级。 */
 @Composable
-private fun SubscriptionDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (url: String, tag: String) -> Unit,
+private fun SectionHeader(
+    title: String,
+    count: Int? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
-    var url by remember { mutableStateOf("") }
-    var tag by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("从订阅导入") },
-        text = {
-            Column {
-                Text(
-                    text = "支持机场订阅链接（base64 列表或 Clash YAML）。本内核只支持 Shadowsocks，" +
-                        "vmess/vless/trojan 会被跳过。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                Field("订阅链接", url) { url = it }
-                Field("备注名（可空，会加到节点名前）", tag) { tag = it }
-                error?.let {
-                    Text(
-                        text = it,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (!url.trim().startsWith("http")) error = "请输入 http(s) 开头的订阅链接"
-                else onConfirm(url.trim(), tag.trim())
-            }) { Text("导入") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
-/**
- * 推荐节点面板：来自公开免费订阅源，实测延迟后按快慢排序。
- * 顶部固定安全警示 —— 这些节点由陌生人运营，可能记录流量，只建议试用。
- */
-@Composable
-private fun RecommendPanel(
-    nodes: List<com.callacat.ourplay.RecommendedNode>,
-    loading: Boolean,
-    sources: List<com.callacat.ourplay.RecommendFetcher.SourceStat>,
-    poolInfo: String,
-    onRefresh: () -> Unit,
-    onUse: (com.callacat.ourplay.RecommendedNode, Boolean) -> Unit,
-    onAddSource: (String) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var showSources by remember { mutableStateOf(false) }
-    var showAddSource by remember { mutableStateOf(false) }
-    if (showAddSource) {
-        var url by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAddSource = false },
-            title = { Text("添加推荐源") },
-            text = {
-                Column {
-                    Text(
-                        text = "填一个能返回节点列表的 URL（base64 列表或 Clash YAML）。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("https://…") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (url.trim().startsWith("http")) {
-                        onAddSource(url.trim())
-                        showAddSource = false
-                    }
-                }) { Text("添加并刷新") }
-            },
-            dismissButton = { TextButton(onClick = { showAddSource = false }) { Text("取消") } },
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = D.groupTop, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
         )
-    }
-
-    Column(Modifier.fillMaxWidth()) {
-        // 警示条
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = AppTheme.stateConnecting.copy(alpha = 0.12f),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        if (count != null) {
             Text(
-                text = "公开免费节点由陌生人运营，可能记录或篡改流量；仅建议临时试用，不要登录重要账号。",
-                color = AppTheme.stateConnecting,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                text = "· $count",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) {
-                val headTransition = swapTransition()
-                AnimatedContent(
-                    targetState = loading,
-                    transitionSpec = { headTransition },
-                    label = "recommend-head",
-                ) { busy ->
-                if (busy) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text(
-                            text = "正在抓取并测速…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                } else {
-                    val ok = sources.count { it.ok }
-                    Text(
-                        text = buildString {
-                            append("可用 ${nodes.size} 个")
-                            if (sources.isNotEmpty()) append(" · 源 $ok/${sources.size}")
-                            if (poolInfo.isNotBlank()) append(" · $poolInfo")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showSources = !showSources }
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                    )
-                }
-                }
-            }
-            TextButton(onClick = { showAddSource = true }) { Text("＋源") }
-            TextButton(onClick = onRefresh, enabled = !loading) { Text("刷新") }
-        }
-        AnimatedVisibility(
-            visible = showSources && sources.isNotEmpty(),
-            enter = fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) +
-                expandVertically(animationSpec = tween(Motion.ENTER, easing = Motion.EASE)),
-            exit = fadeOut(tween(90, easing = Motion.EASE_EXIT)) +
-                shrinkVertically(animationSpec = tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-            ) {
-                sources.forEach { st ->
-                    Text(
-                        text = (if (st.ok) "✓ " else "✗ ") +
-                            st.url.substringAfter("://").take(38) +
-                            if (st.ok) "  ${st.ssCount} SS" else "  ${st.error ?: "失败"}",
-                        color = if (st.ok && st.ssCount > 0) AppTheme.stateConnected else scheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        // 2 列网格卡片：结果集变化（刷新/轮转）时整块淡入淡出，空态给一句说明
-        val gridTransition = swapTransition()
-        AnimatedContent(
-            targetState = nodes,
-            transitionSpec = { gridTransition },
-            label = "recommend-grid",
-        ) { list ->
-        if (list.isEmpty()) {
-            Text(
-                text = if (loading) "正在探测节点可用性…" else "本轮没有可用节点，点「刷新」再试",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = D.gap),
-            )
-        }
-        list.take(20).chunked(2).forEach { rowNodes ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = D.gap),
-                horizontalArrangement = Arrangement.spacedBy(D.gap),
-            ) {
-                rowNodes.forEach { rec ->
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
-                        border = BorderStroke(1.dp, scheme.outlineVariant),
-                    ) {
-                        Column(Modifier.padding(D.cardPad)) {
-                            Text(
-                                text = rec.node.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${rec.node.protoLabel}  ·  ${rec.node.addr}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${rec.latencyMs ?: "-"}ms",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = when {
-                                    (rec.latencyMs ?: 9999) < 600 -> AppTheme.stateConnected
-                                    else -> AppTheme.stateConnecting
-                                },
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TextButton(onClick = { onUse(rec, true) }) { Text("试用") }
-                                TextButton(onClick = { onUse(rec, false) }) { Text("保存") }
-                            }
-                        }
-                    }
-                }
-                repeat(2 - rowNodes.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-        }
+        Spacer(Modifier.weight(1f))
+        actions?.invoke()
     }
-}
-
-/** 分组标题：labelLarge + primary。 */
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = D.groupTop, bottom = 6.dp),
-    )
 }

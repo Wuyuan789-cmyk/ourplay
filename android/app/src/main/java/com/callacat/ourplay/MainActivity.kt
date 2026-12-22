@@ -11,6 +11,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.util.Log
@@ -34,6 +35,7 @@ import com.callacat.ourplay.ui.ConnectUiState
 import com.callacat.ourplay.ui.NodeItemUi
 import com.callacat.ourplay.ui.PermissionUi
 import com.callacat.ourplay.ui.RegionUi
+import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.SettingsUiState
 import com.callacat.ourplay.ui.theme.LocalUiStyle
 import com.callacat.ourplay.ui.theme.MuchaDay
@@ -48,10 +50,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.Proxy
 import java.net.Socket
+import java.net.URL
 import java.util.Collections
 import java.util.Locale
 import androidx.compose.ui.graphics.toArgb
@@ -100,7 +105,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 屏幕只喊动作，业务仍在本类里跑。 */
     private val actions = AppActions(
-        onConnectClick = { if (wantVpn || OurplayRuntime.running) onStopClicked() else onStartClicked() },
+        onConnectClick = { if (wantVpn || OurplayRuntime.running || MihomoEngine.isRunning) onStopClicked() else onStartClicked() },
         onRegionSelect = { code -> onRegionClicked(Regions.byCode(code)) },
         onPerAppClick = { startActivity(Intent(this, PerAppProxyActivity::class.java)) },
         onAppearanceClick = { showAppearanceDialog() },
@@ -118,7 +123,7 @@ class MainActivity : AppCompatActivity() {
             reloadCustomNodes()
         nodeStats = NodeStatsStore.load(this)
             // 切换节点需要重连才生效
-            if (wantVpn || OurplayRuntime.running) {
+            if (isOn()) {
                 Toast.makeText(this, "已切换，断开重连后生效", Toast.LENGTH_SHORT).show()
             }
         },
@@ -134,14 +139,11 @@ class MainActivity : AppCompatActivity() {
         },
         onCustomTest = { node -> testCustomNode(node) },
         onCustomTestAll = { testAllCustomNodes() },
-        onCustomImportSubscription = { url, tag -> importSubscription(url, tag) },
         onSubscriptionAdd = { name, url, intervalHours -> addSubscription(name, url, intervalHours) },
         onSubscriptionUpdate = { id -> updateSubscription(id) },
         onSubscriptionUpdateAll = { updateAllSubscriptions() },
         onSubscriptionDelete = { id -> deleteSubscription(id) },
         onSubscriptionToggleAuto = { id, enabled -> toggleSubscriptionAuto(id, enabled) },
-        onRefreshRecommend = { refreshRecommend() },
-        onUseRecommend = { rec, tryIt -> useRecommend(rec, tryIt) },
         onReduceMotionToggle = {
             reduceMotion = !reduceMotion
             prefs().edit().putBoolean(PREF_REDUCE_MOTION, reduceMotion).apply()
@@ -150,6 +152,7 @@ class MainActivity : AppCompatActivity() {
         onNodeRescan = { rescanBestNode() },
         onInlineNodePick = { addr -> pickInlineNode(addr) },
         onPermissionClick = { key -> onPermissionClicked(key) },
+        onSiteProbe = { probeConnectivity(manual = true) },
     )
 
     // ---------------------------------------------------------------- 业务状态
@@ -159,9 +162,16 @@ class MainActivity : AppCompatActivity() {
     private var selectedNode: String = ""
     /** 当前连接模式：VPN（默认）/ 仅端口。 */
     private var mode by mutableStateOf(ConnMode.MODE_VPN)
-    private var wantVpn by mutableStateOf(false)
+    private var wantVpn by mutableStateOf(OurplayRuntime.running || MihomoEngine.isRunning)
     private var latencyMs: Int? = null
     private var latencyJob: Job? = null
+
+    // ---- 连接卡：站内/站外 IP 与站点连通性（数据走应用网络路径，不另开探测通道）
+    private var localIp by mutableStateOf("")
+    private var exitIp by mutableStateOf("")
+    private var serviceProbes by mutableStateOf<List<ServiceProbeUi>>(emptyList())
+    private var siteProbing by mutableStateOf(false)
+    private var siteProbeJob: Job? = null
 
 
     // ---- 全区自动测速：走 <libourplay.so> -list-nodes 的真实探活（每区一次，~1s）
@@ -182,20 +192,14 @@ class MainActivity : AppCompatActivity() {
     /** 各地区探测到的可用节点列表（连接页内联展示用）。 */
     private var regionNodeList by mutableStateOf<Map<String, List<NodeInfo>>>(emptyMap())
 
-    /** 节点页：推荐节点（来自公开源，仅手动试用）。 */
-    private var recommendNodes by mutableStateOf<List<RecommendedNode>>(emptyList())
-    private var recommendLoading by mutableStateOf(false)
-    /** 面板是否展开：放在 Activity 里，切 tab 不会被销毁（之前放在页面内 remember，切页就丢）。 */
-    private var recommendOpen by mutableStateOf(false)
-    /** 上次抓取时每个源的状态（哪个源活着、抓到几个 SS）。 */
-    private var recommendSources by mutableStateOf<List<RecommendFetcher.SourceStat>>(emptyList())
-    /** 轮转偏移：每次刷新往后挪一批，避免永远看到同样几个节点。 */
-    private var recommendPoolInfo by mutableStateOf("")
-
     /** 节点页：自定义节点列表与选中项。 */
     private var customNodes by mutableStateOf<List<CustomNode>>(emptyList())
     private var customSelected by mutableStateOf<String?>(null)
     private var customLatency by mutableStateOf<Map<String, Long>>(emptyMap())
+    /** 一键测速进行中：节点页测速控件显示转圈。 */
+    private var customTestingAll by mutableStateOf(false)
+    /** 一键测速失败的节点地址：卡片延迟位显示红色「失败」。 */
+    private var customTestFailed by mutableStateOf<Set<String>>(emptySet())
 
     /** 节点页：订阅（配置档）列表与正在更新的 id。 */
     private var subscriptions by mutableStateOf<List<SubscriptionProfile>>(emptyList())
@@ -245,6 +249,33 @@ class MainActivity : AppCompatActivity() {
                     wantVpn = false
                     render()
                     Toast.makeText(this@MainActivity, R.string.status_error, Toast.LENGTH_LONG).show()
+                }
+                OurplayVpnService.ACTION_VPN_STATE -> runOnUiThread {
+                    val on = intent.getBooleanExtra("on", false)
+                    wantVpn = on
+                    // 断开后清掉上一次的数据面判定，否则下次连接会先显示上一轮的结果
+                    if (!on) dataPlaneOk = null
+                    if (!on) {
+                        localIp = ""
+                        exitIp = ""
+                        serviceProbes = emptyList()
+                    } else {
+                        // 隧道刚建立时 DNS/分流还没稳，等 2.5s 再测一轮
+                        lifecycleScope.launch {
+                            delay(2500)
+                            if (isOn() && !siteProbing) probeConnectivity()
+                        }
+                    }
+                    render()
+                }
+                OurplayVpnService.ACTION_FAIL_OPEN -> runOnUiThread {
+                    wantVpn = false
+                    render()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "隧道长时间不通，已自动断开以恢复网络",
+                        Toast.LENGTH_LONG,
+                    ).show()
                 }
             }
         }
@@ -298,31 +329,20 @@ class MainActivity : AppCompatActivity() {
                     customNodes = customNodes,
                     customSelected = customSelected,
                     customLatency = { addr -> customLatency[addr] },
+                    customTestingAll = customTestingAll,
+                    customTestFailed = customTestFailed,
                     subscriptions = subscriptions,
                     updatingSubscriptions = updatingSubscriptions,
-                    recommendNodes = recommendNodes,
-                    recommendLoading = recommendLoading,
-                    recommendOpen = recommendOpen,
-                    recommendSources = recommendSources,
-                    recommendPoolInfo = recommendPoolInfo,
-                    onAddRecommendSource = { url ->
-                        RecommendSources.addSource(this, url)
-                        refreshRecommend()
-                    },
-                    onToggleRecommend = {
-                        recommendOpen = !recommendOpen
-                        if (recommendOpen && recommendNodes.isEmpty() && !recommendLoading) {
-                            refreshRecommend()
-                        }
-                    },
                 )
             }
         }
 
         val vpnStateFilter = IntentFilter().apply {
+            addAction(OurplayVpnService.ACTION_VPN_STATE)
             addAction(OurplayVpnService.ACTION_VPN_CONFLICT)
             addAction(OurplayVpnService.ACTION_VPN_REVOKED)
             addAction(OurplayVpnService.ACTION_CORE_FAILED)
+            addAction(OurplayVpnService.ACTION_FAIL_OPEN)
         }
         // RECEIVER_NOT_EXPORTED 是 API 33 才有的常量：低版本用两参重载，
         // 否则在 Android 12 上行为未定义（minSdk 31 起必须显式分支）。
@@ -357,7 +377,7 @@ class MainActivity : AppCompatActivity() {
         applySystemBars()
         startTicker()
         requestNotificationPermissionIfNeeded()
-        if (OurplayRuntime.running || OurplayVpnService.isRunning) {
+        if (OurplayRuntime.running || OurplayVpnService.isRunning || MihomoEngine.isRunning) {
             wantVpn = true
         }
         render()
@@ -365,7 +385,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (OurplayRuntime.running || OurplayVpnService.isRunning) {
+        if (OurplayRuntime.running || OurplayVpnService.isRunning || MihomoEngine.isRunning) {
             wantVpn = true
         }
         mode = ConnMode.mode(this)
@@ -444,10 +464,14 @@ class MainActivity : AppCompatActivity() {
 
     /** 连接页内联选节点：空串=恢复自动选择；否则固定该节点。 */
     private fun pickInlineNode(addr: String) {
+        // 官方节点与自定义节点二选一：手选官方节点即撤销自定义选择。
+        // 服务端路由以 CustomNodeStore.selected() 为准，不清空会一直走 mihomo 连自定义节点，
+        // 用户选的官方节点被静默忽略，表现为反复重连也连不上官方。
+        CustomNodeStore.select(this, null)
         selectedNode = addr
         prefs().edit().putString(OurplayVpnService.PREF_NODE, addr).apply()
         render()
-        if (wantVpn || OurplayRuntime.running) {
+        if (isOn()) {
             Toast.makeText(this, "已切换节点，重连后生效", Toast.LENGTH_SHORT).show()
         }
     }
@@ -463,15 +487,23 @@ class MainActivity : AppCompatActivity() {
         // 内核活着但数据面死了不再显示「已连接」（CMP-513）。
         // 内核 ready 就是「已连接」（按钮可断开）；数据面好坏单独用 visible 状态表达，
         // 否则节点一死 healthy 永远 false，UI 会一直停在「连接中/重连中」。
-        val connected = wantVpn && ready
+        // 自定义节点走 mihomo（进程内），此时旧内核没起，状态以引擎为准。
+        // 引擎在跑就说明用户请求过连接（服务只会在连接时起），不必依赖进程内 wantVpn。
+        val mihomoOn = MihomoEngine.isRunning
+        val connected = ready || mihomoOn
         val sinceReady = if (core.ready && core.since > 0L) {
             System.currentTimeMillis() - core.since
         } else {
             Long.MAX_VALUE
         }
         // 数据面异常：ready 超过 settle 时间仍不 healthy，或 diag 明确说 tunnelPlain=false
-        val dataPlaneBad = connected &&
-            ((!healthy && sinceReady > CONNECT_SETTLE_MS) || dataPlaneOk == false)
+        val dataPlaneBad = connected && (
+            if (mihomoOn) {
+                dataPlaneOk == false
+            } else {
+                (!healthy && sinceReady > CONNECT_SETTLE_MS) || dataPlaneOk == false
+            }
+            )
         val reconnecting = dataPlaneBad
         val connecting = wantVpn && !connected && !reconnecting
 
@@ -596,6 +628,10 @@ class MainActivity : AppCompatActivity() {
             regions = buildRegionItems(selectedReady = core.ready && healthy),
             portInfo = if (mode == ConnMode.MODE_PORT && connected) buildPortInfo() else null,
             portAuth = if (mode == ConnMode.MODE_PORT && connected) ConnMode.auth(this) else null,
+            localIp = localIp,
+            exitIp = exitIp,
+            serviceProbes = serviceProbes,
+            siteProbing = siteProbing,
         )
 
         settingsState = settingsState.copy(
@@ -702,7 +738,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 只强制刷新一个地区（冷启动用）：重新拉目录、测延迟、更新最优节点。 */
     private fun probeRegionNow(region: Region): Job? {
-        if (wantVpn || OurplayRuntime.running) return null
+        if (isOn()) return null
         if (probeJob?.isActive == true) return null
         probeJob = lifecycleScope.launch {
             probingRegions = probingRegions + region.code
@@ -749,7 +785,7 @@ class MainActivity : AppCompatActivity() {
         if (probeJob?.isActive == true) return
         // 连接中/已连接一律不探测：取票接口有频率限制，连接期间反复拉目录会被拒，
         // 表现为「节点全部未测速 + 失效次数乱涨」。测速只在空闲时做。
-        if (wantVpn || OurplayRuntime.running) return
+        if (isOn()) return
         probedAt = now
         probeJob = lifecycleScope.launch {
             // 并发上限 3：每个地区都要起一次 libourplay.so 拉目录，串行 7 个区冷启动要 5~10s。
@@ -806,6 +842,99 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 连接卡数据：站内 IP（国内直连出口）、站外 IP（代理出口）与常见站点延迟。
+     *
+     * 本 App 进程被排除出 TUN（直连底层网络），所以境外/代理相关的探测必须走本地
+     * 代理端口回 mihomo（FlClash 同款做法），否则直连境外必超时；站内 IP 直连查。
+     */
+    private fun probeConnectivity(manual: Boolean = false) {
+        if (siteProbing) return
+        val proxy = localProxy()
+        if (proxy == null) {
+            if (manual) Toast.makeText(this, "连接后才能测试", Toast.LENGTH_SHORT).show()
+            return
+        }
+        siteProbing = true
+        serviceProbes = SITE_PROBES.map { ServiceProbeUi(it.first) }
+        render()
+        siteProbeJob = lifecycleScope.launch {
+            coroutineScope {
+                val localDeferred = async(Dispatchers.IO) { fetchDomesticIp() }
+                val exitDeferred = async(Dispatchers.IO) { fetchExitIp(proxy) }
+                val probeDeferreds = SITE_PROBES.map { (name, url) ->
+                    async(Dispatchers.IO) { name to probeSiteLatency(url, proxy) }
+                }
+                localIp = localDeferred.await().orEmpty()
+                exitIp = exitDeferred.await().orEmpty()
+                val results = probeDeferreds.awaitAll().toMap()
+                serviceProbes = SITE_PROBES.map { (name, _) ->
+                    ServiceProbeUi(name, results[name] ?: -1)
+                }
+            }
+            siteProbing = false
+            render()
+        }
+    }
+
+    /** 当前本地代理（null = 未连接）：mihomo 混合端口 / 旧内核 SOCKS5。 */
+    private fun localProxy(): Proxy? = when {
+        MihomoEngine.isRunning -> Proxy(
+            Proxy.Type.HTTP,
+            InetSocketAddress("127.0.0.1", MihomoEngine.MIXED_PORT),
+        )
+        OurplayRuntime.running -> Proxy(
+            Proxy.Type.SOCKS,
+            InetSocketAddress("127.0.0.1", OurplayRuntime.VPN_PORT),
+        )
+        else -> null
+    }
+
+    /** 国内 IP 服务返回「当前 IP：1.2.3.4 …」，取出地址。 */
+    private fun fetchDomesticIp(): String? {
+        val text = fetchHttpText(DOMESTIC_IP_URL) ?: return null
+        return IPV4.find(text)?.value
+    }
+
+    private fun fetchExitIp(proxy: Proxy): String? {
+        val text = fetchHttpText(EXIT_IP_URL, proxy)?.trim() ?: return null
+        return if (IPV4.matches(text)) text else null
+    }
+
+    private fun fetchHttpText(url: String, proxy: Proxy? = null, timeoutMs: Int = 5000): String? = runCatching {
+        val conn = (if (proxy != null) URL(url).openConnection(proxy) else URL(url).openConnection()) as HttpURLConnection
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        conn.instanceFollowRedirects = false
+        try {
+            if (conn.responseCode in 200..399) {
+                conn.inputStream.bufferedReader().use { it.readText().take(4096) }
+            } else {
+                null
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    /** 到站点完成一次请求的总耗时（TCP+TLS+HTTP，经本地代理）；超时/失败返回 -1。 */
+    private fun probeSiteLatency(url: String, proxy: Proxy, timeoutMs: Int = 5000): Int = runCatching {
+        val start = SystemClock.elapsedRealtime()
+        val conn = URL(url).openConnection(proxy) as HttpURLConnection
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        conn.instanceFollowRedirects = false
+        try {
+            if (conn.responseCode in 200..399) {
+                (SystemClock.elapsedRealtime() - start).toInt()
+            } else {
+                -1
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(-1)
+
     /** 仅端口模式：展示当前模式与实际可连地址（同机 / 同网）及认证账号。 */
     private fun buildPortInfo(): String {
         val port = ConnMode.port(this)
@@ -855,7 +984,7 @@ class MainActivity : AppCompatActivity() {
                 // 连不上节点：累计计数，连续 3 次（≈15s）判定节点已失效。
                 // 之前只会显示「已连接」但实际什么都通不了，用户还停不下来。
                 nodeSampleFails++
-                if (nodeSampleFails >= 3 && (wantVpn || OurplayRuntime.running)) {
+                if (nodeSampleFails >= 3 && isOn()) {
                     OurplayVpnService.appendLog(
                         "watch: 节点 $addr 连续 $nodeSampleFails 次连不上，自动断开",
                     )
@@ -881,77 +1010,6 @@ class MainActivity : AppCompatActivity() {
     private fun reloadCustomNodes() {
         customNodes = CustomNodeStore.load(this)
         customSelected = CustomNodeStore.selectedAddr(this)
-    }
-
-    /** 拉取推荐源并测速（后台，结果只展示不自动使用）。 */
-    private fun refreshRecommend() {
-        if (recommendLoading) return
-        recommendLoading = true
-        render()
-        lifecycleScope.launch {
-            val allSources = RecommendSources.sources(this@MainActivity)
-            val offset = prefs().getInt(PREF_RECOMMEND_OFFSET, 0)
-            val res = withContext(Dispatchers.IO) { RecommendFetcher.collect(allSources, offset, this@MainActivity) }
-            prefs().edit().putInt(PREF_RECOMMEND_OFFSET, res.nextOffset).apply()
-            recommendPoolInfo = if (res.poolSize > 0) "池 ${res.poolSize} · 抽测 ${res.totalParsed}" else ""
-            recommendNodes = res.nodes
-            recommendSources = res.sources
-            recommendLoading = false
-            render()
-            val msg = if (res.error != null) {
-                "推荐获取失败：${res.error}"
-            } else {
-                "池 ${res.poolSize} 个 · 抽测 ${res.totalParsed} · 可用 ${res.nodes.size}"
-            }
-            OurplayVpnService.appendLog(
-                "recommend: sources=${res.fetchedSources} parsed=${res.totalParsed} " +
-                    "alive=${res.nodes.size} err=${res.error ?: "-"}",
-            )
-            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    /** 试用/保存推荐节点：都会写入自定义节点；试用额外选中它。 */
-    private fun useRecommend(rec: RecommendedNode, tryIt: Boolean) {
-        val node = rec.node.copy(name = rec.node.name.ifBlank { rec.node.addr })
-        val existing = CustomNodeStore.load(this)
-        if (existing.none { it.addr == node.addr }) {
-            CustomNodeStore.save(this, existing + node)
-        }
-        if (tryIt) {
-            CustomNodeStore.select(this, node)
-            Toast.makeText(this, "已设为当前节点，重连后生效", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(this, "已保存到自定义节点", Toast.LENGTH_SHORT).show()
-        }
-        reloadCustomNodes()
-    }
-
-    /** 从订阅链接导入：解析后批量加入自定义节点（只保留 Shadowsocks）。 */
-    private fun importSubscription(url: String, tag: String) {
-        Toast.makeText(this, "正在拉取订阅…", Toast.LENGTH_SHORT).show()
-        lifecycleScope.launch {
-            val res = withContext(Dispatchers.IO) { Subscription.fetch(url, tag, this@MainActivity) }
-            if (!res.ok) {
-                OurplayVpnService.appendLog(
-                    "subscription: ${DiagnosticLogs.redactUrl(url)} 失败: ${res.error}",
-                )
-                Toast.makeText(this@MainActivity, "订阅导入失败：${res.error}", Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            val existing = CustomNodeStore.load(this@MainActivity)
-            val merged = (existing + res.nodes).distinctBy { it.addr }
-            CustomNodeStore.save(this@MainActivity, merged)
-            reloadCustomNodes()
-            val msg = buildString {
-                append("导入 ${res.nodes.size} 个节点")
-                if (res.skipped > 0) append("，跳过 ${res.skipped} 个（协议不支持或解析失败）")
-            }
-            OurplayVpnService.appendLog(
-                "subscription: ${DiagnosticLogs.redactUrl(url)} ok=${res.nodes.size} skipped=${res.skipped}",
-            )
-            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-        }
     }
 
     // ---------------------------------------------------------------- 订阅（配置档）
@@ -1002,8 +1060,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun deleteSubscription(id: String) {
+        val profile = subscriptions.firstOrNull { it.id == id } ?: return
         SubscriptionStore.remove(this, id)
+        // 这个订阅导入的节点一起清掉（节点名带订阅名前缀），否则会变成没人认领的孤儿节点
+        val tag = profile.name
+        if (tag.isNotBlank()) {
+            val rest = CustomNodeStore.load(this).filterNot { it.name.startsWith("$tag·") }
+            CustomNodeStore.save(this, rest)
+            if (CustomNodeStore.selectedAddr(this) in rest.map { it.addr }) {
+                CustomNodeStore.select(this, null)
+            }
+        }
         subscriptions = SubscriptionStore.load(this)
+        reloadCustomNodes()
     }
 
     private fun toggleSubscriptionAuto(id: String, enabled: Boolean) {
@@ -1040,6 +1109,7 @@ class MainActivity : AppCompatActivity() {
         val list = customNodes
         if (list.isEmpty()) return
         Toast.makeText(this, "正在测速 ${list.size} 个节点…", Toast.LENGTH_SHORT).show()
+        customTestingAll = true
         lifecycleScope.launch {
             val results = withContext(Dispatchers.IO) {
                 val out = mutableMapOf<String, Long>()
@@ -1060,9 +1130,14 @@ class MainActivity : AppCompatActivity() {
                 }
                 out
             }
-            customLatency = customLatency + results
+            customTestingAll = false
+            val failed = list.map { it.addr }.filterNot { it in results }.toSet()
+            customTestFailed = failed
+            // 失败节点清掉旧延迟，避免卡片还显示上一次的成功结果
+            customLatency = (customLatency - failed) + results
             OurplayVpnService.appendLog(
-                "custom-test-all: " + results.entries.joinToString { "${it.key}=${it.value}ms" },
+                "custom-test-all: " + results.entries.joinToString { "${it.key}=${it.value}ms" } +
+                    if (failed.isNotEmpty()) " · 失败 ${failed.size} 个" else "",
             )
         }
     }
@@ -1116,7 +1191,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 主界面「重新测速」：清掉缓存，逐区重新探活并自动选最优节点。 */
     private fun rescanBestNode() {
-        if (wantVpn || OurplayRuntime.running) {
+        if (isOn()) {
             Toast.makeText(this, "连接中不测速，请先断开", Toast.LENGTH_SHORT).show()
             return
         }
@@ -1309,6 +1384,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun onRegionClicked(region: Region) {
         if (selectedRegion.code == region.code) return
+        // 切地区=切回官方节点路径，同样撤销自定义选择（理由同 pickInlineNode）
+        CustomNodeStore.select(this, null)
         selectedRegion = region
         // 固定节点属于旧地区，切地区即回到「自动选择」
         selectedNode = ""
@@ -1396,8 +1473,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 当前是否有连接在跑（VPN 的 TUN 或仅端口模式的内核进程）。 */
+    /**
+     * 当前是否有隧道在跑。
+     *
+     * 两条路径状态来源不同，必须分开看：
+     * - 官方节点：Go 内核进程（OurplayRuntime）+ VpnService
+     * - 自定义节点：进程内 mihomo 引擎（MihomoEngine），没有 Go 内核，coreFlow.ready 永远为 false
+     * 之前只认前者，自定义节点连接时 UI 会一直「内核未就绪」并把隧道掐掉。
+     */
     private fun isOn(): Boolean =
-        wantVpn || OurplayRuntime.running || OurplayVpnService.isRunning
+        wantVpn || OurplayRuntime.running || OurplayVpnService.isRunning || MihomoEngine.isRunning
 
 
     // ---------------------------------------------------------------- 检查更新
@@ -1706,7 +1791,9 @@ class MainActivity : AppCompatActivity() {
             val startedAt = System.currentTimeMillis()
             while (isActive) {
                 delay(2000)
-                if (!wantVpn || OurplayRuntime.coreFlow.value.ready) {
+                // mihomo 路径没有旧内核的 ready 状态，以引擎运行状态为准，
+                // 否则看门狗会一直显示「内核未就绪」并在超时后主动断开一个正常的连接。
+                if (!wantVpn || OurplayRuntime.coreFlow.value.ready || MihomoEngine.isRunning) {
                     connectState = connectState.copy(diagnostic = null)
                     return@launch
                 }
@@ -1790,6 +1877,19 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "ourplay-main"
+
+        /** 连接卡探测：国内 IP 走规则直连，境外 IP 走代理出口。 */
+        private const val DOMESTIC_IP_URL = "https://myip.ipip.net"
+        private const val EXIT_IP_URL = "https://api.ipify.org"
+        private val IPV4 = Regex("(\\d{1,3}(?:\\.\\d{1,3}){3})")
+        /** 站点连通性（FlClash 服务状态卡同款）：204 端点体积极小，只测连通与往返。 */
+        private val SITE_PROBES = listOf(
+            "Google" to "https://www.google.com/generate_204",
+            "GitHub" to "https://github.com",
+            "YouTube" to "https://www.youtube.com/generate_204",
+            "Cloudflare" to "https://www.cloudflare.com/cdn-cgi/trace",
+        )
+
         /** 刚 ready 后的「首次建链」窗口，期间未探测成功仍按连接中处理，不显示重连中。 */
         private const val CONNECT_SETTLE_MS = 15_000L
         private const val REQ_VPN = 1001
@@ -1804,8 +1904,6 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_UI_STYLE = com.callacat.ourplay.ui.theme.UI_STYLE_KEY
         /** 地区探测结果缓存（延迟/最优节点/时间戳），Activity 重建后恢复。 */
         private const val PREF_REDUCE_MOTION = "reduce_motion"
-        /** 推荐节点轮转偏移（持久化，重启后继续换一批）。 */
-        private const val PREF_RECOMMEND_OFFSET = "recommend_offset"
         private const val PREF_PROBE_TS = "probe_ts"
         private const val PREF_PROBE_LAT = "probe_lat"
         private const val PREF_PROBE_NODE = "probe_node"

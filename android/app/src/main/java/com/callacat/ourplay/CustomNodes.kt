@@ -43,6 +43,12 @@ data class CustomNode(
     /** REALITY publicKey / shortId。 */
     val pbk: String = "",
     val sid: String = "",
+    /**
+     * 订阅里这条 proxy 的原始 YAML（含我们没建模的字段：plugin-opts、alpn、obfs…）。
+     * 走 mihomo 时原样下发，所以 mihomo 支持的协议都能量；
+     * 由 URI 手动添加的节点为 null，按上面的字段生成。
+     */
+    val raw: String? = null,
 ) {
     val addr: String get() = "$host:$port"
     /** 显示用协议名。 */
@@ -152,8 +158,12 @@ object CustomNodeStore {
                     fp = o.optString("fp"),
                     pbk = o.optString("pbk"),
                     sid = o.optString("sid"),
+                    raw = o.optString("raw").ifBlank { null },
                 )
-            }.getOrNull()?.takeIf { it.host.isNotBlank() && it.port > 0 && it.password.isNotBlank() }
+                // 有 raw 的节点不要求填 password：协议细节由 mihomo 从 raw 里取
+            }.getOrNull()?.takeIf {
+                it.host.isNotBlank() && it.port > 0 && (it.password.isNotBlank() || it.raw != null)
+            }
         }.sortedByDescending { it.favorite }
     }
 
@@ -182,7 +192,8 @@ object CustomNodeStore {
                     .put("serviceName", n.serviceName)
                     .put("fp", n.fp)
                     .put("pbk", n.pbk)
-                    .put("sid", n.sid),
+                    .put("sid", n.sid)
+                    .put("raw", n.raw ?: ""),
             )
         }
         prefs(ctx).edit().putString(PREF_LIST, arr.toString()).apply()

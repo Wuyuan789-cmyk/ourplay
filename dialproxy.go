@@ -44,10 +44,10 @@ func proxyEnabled() bool { return upstreamProxy != "" }
 // dialTCP 是所有 TCP 出网的统一入口：配置了代理就走代理，否则直连。
 func dialTCP(ctx context.Context, addr string) (net.Conn, error) {
 	if upstreamProxy == "" {
-		d := net.Dialer{Timeout: proxyDialTimeout}
+		d := newDialer(proxyDialTimeout)
 		return d.DialContext(ctx, "tcp", addr)
 	}
-	d := net.Dialer{Timeout: proxyDialTimeout}
+	d := newDialer(proxyDialTimeout)
 	c, err := d.DialContext(ctx, "tcp", upstreamProxy)
 	if err != nil {
 		return nil, fmt.Errorf("连本地出口代理失败: %w", err)

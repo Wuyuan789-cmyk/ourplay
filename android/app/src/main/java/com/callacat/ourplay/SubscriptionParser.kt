@@ -1,5 +1,7 @@
 package com.callacat.ourplay
 
+import org.yaml.snakeyaml.Yaml
+
 import java.util.Base64
 
 /**
@@ -26,7 +28,12 @@ object SubscriptionParser {
         val text = body.trim()
         if (text.isEmpty()) return null
         return when {
-            Regex("""(?m)^\s*proxies\s*:""").containsMatchIn(text) -> parseClash(text, tag)
+            // YAML 统一交给 ClashConfigParser：它保留每种协议的原始配置，
+            // 不像下面的逐行解析只认 ss
+            Regex("""(?m)^\s*(proxies|proxy-providers)\s*:""").containsMatchIn(text) -> {
+                val r = ClashConfigParser.parse(text, tag)
+                Parsed(r.nodes, r.skipped, r.skippedProtocols)
+            }
             text.contains("://") -> parseUriList(text, tag)
             else -> decodeBase64(text)
                 ?.takeIf { it.contains("://") }
@@ -91,9 +98,17 @@ object SubscriptionParser {
                     insecure = v == "1" || v.equals("true", true)
             }
         }
+        val map = LinkedHashMap<String, Any?>()
+        map["type"] = "trojan"
+        map["server"] = host
+        map["port"] = port
+        map["password"] = pass
+        if (sni.isNotBlank()) map["sni"] = sni
+        if (insecure) map["skip-cert-verify"] = true
+        val raw = runCatching { Yaml().dump(map) }.getOrDefault("")
         CustomNode(
             name = cleanName(name), host = host, port = port, password = pass,
-            protocol = "trojan", sni = sni, insecure = insecure,
+            protocol = "trojan", sni = sni, insecure = insecure, raw = raw,
         )
     }.getOrNull()
 
@@ -126,6 +141,7 @@ object SubscriptionParser {
         var fp = ""
         var pbk = ""
         var sid = ""
+        var alpn = ""
         query.split('&').forEach { kv ->
             val k = kv.substringBefore('=').lowercase()
             val v = decodePercent(kv.substringAfter('=', ""))
@@ -141,18 +157,60 @@ object SubscriptionParser {
                 "fp" -> fp = v.lowercase()
                 "pbk" -> pbk = v
                 "sid" -> sid = v
+                "alpn" -> alpn = v
             }
         }
         // 传输安全交给 Xray 内核处理（tls / reality / none）
         if (security != "tls" && security != "reality" && security != "none") return null
         if (sni.isBlank() && hostHdr.isNotBlank()) sni = hostHdr
+        val raw = buildVlessYaml(host, port, uuid, flow, security, sni, insecure, fp, pbk, sid, alpn, net, path, hostHdr, serviceName)
         CustomNode(
             name = cleanName(name), host = host, port = port, password = uuid,
             protocol = "vless", sni = sni, insecure = insecure,
             net = net, path = path, hostHdr = hostHdr, tls = security != "none",
             security = security, flow = flow, serviceName = serviceName, fp = fp, pbk = pbk, sid = sid,
+            raw = raw,
         )
     }.getOrNull()
+
+    /** 由 vless 字段生成完整的 Clash YAML（含 reality-opts 嵌套），存进 raw 原样下发。 */
+    private fun buildVlessYaml(
+        host: String, port: Int, uuid: String, flow: String, security: String,
+        sni: String, insecure: Boolean, fp: String, pbk: String, sid: String, alpn: String,
+        net: String, path: String, hostHdr: String, serviceName: String,
+    ): String {
+        val map = LinkedHashMap<String, Any?>()
+        map["type"] = "vless"
+        map["server"] = host
+        map["port"] = port
+        map["uuid"] = uuid
+        if (flow.isNotBlank()) map["flow"] = flow
+        if (security == "tls" || security == "reality") {
+            map["tls"] = true
+            if (sni.isNotBlank()) map["servername"] = sni
+            if (insecure) map["skip-cert-verify"] = true
+            if (fp.isNotBlank()) map["client-fingerprint"] = fp
+            if (security == "reality") {
+                val realityOpts = LinkedHashMap<String, Any?>()
+                realityOpts["public-key"] = pbk
+                if (sid.isNotBlank()) realityOpts["short-id"] = sid
+                map["reality-opts"] = realityOpts
+            }
+            if (alpn.isNotBlank()) map["alpn"] = alpn
+        }
+        if (net.isNotBlank() && net != "tcp") {
+            map["network"] = net
+            if (net == "ws") {
+                val wsOpts = LinkedHashMap<String, Any?>()
+                wsOpts["path"] = path.ifBlank { "/" }
+                if (hostHdr.isNotBlank()) wsOpts["headers"] = mapOf("Host" to hostHdr)
+                map["ws-opts"] = wsOpts
+            } else if (net == "grpc") {
+                if (serviceName.isNotBlank()) map["grpc-opts"] = mapOf("grpc-service-name" to serviceName)
+            }
+        }
+        return runCatching { Yaml().dump(map) }.getOrDefault("")
+    }
 
     /** vmess://base64(JSON) → 节点。JSON 是扁平结构，用轻量字段提取（不依赖 org.json，便于 JVM 单测）。 */
     fun parseVmessUri(uri: String): CustomNode? = runCatching {
@@ -175,12 +233,38 @@ object SubscriptionParser {
         val serviceName = if (net == "grpc") vmPath else ""
         // SNI 缺失时优先用 ws 的 Host 头（CDN 节点靠它路由），没有再退到 add
         val sni = jsonField(json, "sni").ifBlank { if (tls) hostHdr.ifBlank { host } else "" }
+        val map = LinkedHashMap<String, Any?>()
+        map["type"] = "vmess"
+        map["server"] = host
+        map["port"] = port
+        map["uuid"] = id
+        map["alterId"] = aid
+        map["cipher"] = scy
+        if (tls) {
+            map["tls"] = true
+            if (sni.isNotBlank()) map["servername"] = sni
+            if (insecure) map["skip-cert-verify"] = true
+            if (fp.isNotBlank()) map["client-fingerprint"] = fp
+        }
+        if (net.isNotBlank() && net != "tcp") {
+            map["network"] = net
+            if (net == "ws") {
+                val wsOpts = LinkedHashMap<String, Any?>()
+                wsOpts["path"] = vmPath.ifBlank { "/" }
+                if (hostHdr.isNotBlank()) wsOpts["headers"] = mapOf("Host" to hostHdr)
+                map["ws-opts"] = wsOpts
+            } else if (net == "grpc") {
+                if (serviceName.isNotBlank()) map["grpc-opts"] = mapOf("grpc-service-name" to serviceName)
+            }
+        }
+        val raw = runCatching { Yaml().dump(map) }.getOrDefault("")
         CustomNode(
             name = cleanName(jsonField(json, "ps").ifBlank { host }),
             host = host, port = port, password = id, protocol = "vmess",
             sni = sni, insecure = insecure,
             net = net, path = vmPath, hostHdr = hostHdr,
             aid = aid, scy = scy, tls = tls, serviceName = serviceName, fp = fp,
+            raw = raw,
         )
     }.getOrNull()
 
@@ -213,7 +297,14 @@ object SubscriptionParser {
             val host = hostPort.substringBeforeLast(':')
             val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
             if (host.isBlank() || port <= 0 || pass.isBlank()) return null
-            CustomNode(name = name, host = host, port = port, password = pass, method = method.ifBlank { "aes-256-gcm" })
+            val map = LinkedHashMap<String, Any?>()
+            map["type"] = "ss"
+            map["server"] = host
+            map["port"] = port
+            map["cipher"] = method.ifBlank { "aes-256-gcm" }
+            map["password"] = pass
+            val raw = runCatching { Yaml().dump(map) }.getOrDefault("")
+            CustomNode(name = name, host = host, port = port, password = pass, method = method.ifBlank { "aes-256-gcm" }, raw = raw)
         }.getOrNull()
     }
 
@@ -249,6 +340,27 @@ object SubscriptionParser {
                     if (n == null) {
                         skipped++
                         skippedProtocols["vmess"] = (skippedProtocols["vmess"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
+                }
+                line.startsWith("hysteria2://") || line.startsWith("hy2://") -> {
+                    val n = parseHysteria2Uri(line)
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["hysteria2"] = (skippedProtocols["hysteria2"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
+                }
+                line.startsWith("tuic://") -> {
+                    val n = parseTuicUri(line)
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["tuic"] = (skippedProtocols["tuic"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
+                }
+                line.startsWith("ssr://") -> {
+                    val n = parseSsrUri(line)
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["ssr"] = (skippedProtocols["ssr"] ?: 0) + 1
                     } else out += n.copy(name = qualify(tag, n.name))
                 }
                 line.contains("://") -> {
@@ -329,6 +441,114 @@ object SubscriptionParser {
         return Parsed(dedupe(out), skipped)
     }
 
+    /**
+     * hysteria2://auth@host:port?sni=&insecure=1&obfs=salamander&obfs-password=#name
+     *
+     * 这些协议只保留 mihomo 需要的字段，原始参数以 YAML 形式存进 CustomNode.raw，
+     * 由 MihomoEngine 原样下发（我们不再自己实现协议）。
+     */
+    private fun parseHysteria2Uri(line: String): CustomNode? {
+        val body = line.substringAfter("://")
+        val name = cleanName(decodePercent(body.substringAfter('#', "").ifBlank { "hysteria2" }))
+        val core = body.substringBefore('#').substringBefore('?').removeSuffix("/")
+        val q = queryOf(body.substringBefore('#'))
+        val at = core.lastIndexOf('@')
+        if (at <= 0) return null
+        val auth = decodePercent(core.substring(0, at))
+        val hostPort = core.substring(at + 1)
+        val host = hostPort.substringBeforeLast(':')
+        val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
+        if (host.isBlank() || port <= 0) return null
+        val raw = yamlOf(
+            "type" to "hysteria2",
+            "server" to host,
+            "port" to port,
+            "password" to auth,
+            "sni" to (q["sni"] ?: q["peer"]).orEmpty().ifBlank { null },
+            "skip-cert-verify" to if (q["insecure"] == "1" || q["allowInsecure"] == "1") true else null,
+            "obfs" to q["obfs"].orEmpty().ifBlank { null },
+            "obfs-password" to q["obfs-password"].orEmpty().ifBlank { null },
+        )
+        return CustomNode(name = name, host = host, port = port, password = auth, protocol = "hysteria2", raw = raw)
+    }
+
+    /** tuic://uuid:pass@host:port?congestion_control=&alpn=h3&sni=&udp_relay_mode= */
+    private fun parseTuicUri(line: String): CustomNode? {
+        val body = line.substringAfter("://")
+        val name = cleanName(decodePercent(body.substringAfter('#', "").ifBlank { "tuic" }))
+        val core = body.substringBefore('#').substringBefore('?').removeSuffix("/")
+        val q = queryOf(body.substringBefore('#'))
+        val at = core.lastIndexOf('@')
+        if (at <= 0) return null
+        val cred = core.substring(0, at)
+        val uuid = decodePercent(cred.substringBefore(':'))
+        val pass = decodePercent(cred.substringAfter(':', ""))
+        val hostPort = core.substring(at + 1)
+        val host = hostPort.substringBeforeLast(':')
+        val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
+        if (host.isBlank() || port <= 0) return null
+        val raw = yamlOf(
+            "type" to "tuic",
+            "server" to host,
+            "port" to port,
+            "uuid" to uuid,
+            "password" to pass,
+            "sni" to q["sni"].orEmpty().ifBlank { null },
+            "alpn" to (q["alpn"].orEmpty().ifBlank { "h3" }),
+            "skip-cert-verify" to if (q["allow_insecure"] == "1" || q["insecure"] == "1") true else null,
+            "congestion-controller" to q["congestion_control"].orEmpty().ifBlank { null },
+            "udp-relay-mode" to q["udp_relay_mode"].orEmpty().ifBlank { null },
+        )
+        return CustomNode(name = name, host = host, port = port, password = pass, protocol = "tuic", raw = raw)
+    }
+
+    /** ssr://base64(host:port:protocol:method:obfs:base64pass/?obfsparam=&protoparam=&remarks=) */
+    private fun parseSsrUri(line: String): CustomNode? {
+        val decoded = decodeBase64(line.substringAfter("ssr://")) ?: return null
+        val main = decoded.substringBefore("/?")
+        val parts = main.split(":")
+        if (parts.size < 6) return null
+        val host = parts[0]
+        val port = parts[1].toIntOrNull() ?: return null
+        val protocol = parts[2]
+        val method = parts[3]
+        val obfs = parts[4]
+        val pass = decodeBase64(parts[5]) ?: ""
+        val q = queryOf(decoded)
+        val name = cleanName(decodeBase64(q["remarks"].orEmpty())?.ifBlank { null } ?: "ssr")
+        val raw = yamlOf(
+            "type" to "ssr",
+            "server" to host,
+            "port" to port,
+            "cipher" to method,
+            "password" to pass,
+            "protocol" to protocol,
+            "protocol-param" to decodeBase64(q["protoparam"].orEmpty()).orEmpty().ifBlank { null },
+            "obfs" to obfs,
+            "obfs-param" to decodeBase64(q["obfsparam"].orEmpty()).orEmpty().ifBlank { null },
+        )
+        return CustomNode(name = name, host = host, port = port, password = pass, protocol = "ssr", raw = raw)
+    }
+
+    /** 取 ?a=b&c=d（百分号解码；值可能为空）。 */
+    private fun queryOf(uri: String): Map<String, String> {
+        val q = uri.substringAfter('?', "")
+        if (q.isBlank()) return emptyMap()
+        return q.split('&').mapNotNull { part ->
+            if (part.isBlank()) return@mapNotNull null
+            val k = part.substringBefore('=')
+            val v = part.substringAfter('=', "")
+            k to decodePercent(v)
+        }.toMap()
+    }
+
+    /** 过滤空值后 dump 成 YAML，存进 CustomNode.raw 交给 mihomo。 */
+    private fun yamlOf(vararg pairs: Pair<String, Any?>): String {
+        val map = LinkedHashMap<String, Any?>()
+        pairs.forEach { (k, v) -> if (v != null && v.toString().isNotBlank()) map[k] = v }
+        return runCatching { Yaml().dump(map) }.getOrDefault("")
+    }
+
     private fun decodeBase64(text: String): String? {
         val clean = text.trim().replace("\n", "").replace("\r", "").replace(" ", "")
         if (clean.isEmpty()) return null
@@ -363,6 +583,6 @@ object SubscriptionParser {
 
     private fun dedupe(list: List<CustomNode>): List<CustomNode> {
         val seen = HashSet<String>()
-        return list.filter { seen.add(it.addr) }
+        return list.filter { seen.add("${it.protocol}|${it.addr}|${it.password}") }
     }
 }

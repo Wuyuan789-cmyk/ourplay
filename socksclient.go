@@ -82,7 +82,7 @@ func dialSocks5(ctx context.Context, proxyAddr, target string) (net.Conn, error)
 	if err != nil || port <= 0 || port > 65535 {
 		return nil, fmt.Errorf("目标端口非法 %q", portStr)
 	}
-	d := net.Dialer{Timeout: 10 * time.Second}
+	d := newDialer(10 * time.Second)
 	c, err := d.DialContext(ctx, "tcp", proxyAddr)
 	if err != nil {
 		return nil, fmt.Errorf("连本地 SOCKS5 出口失败: %w", err)

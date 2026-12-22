@@ -7,3 +7,6 @@ ourplay-cli-x86_64
 *.test
 tools/mucha/mucha_paths.txt
 *.bak
+
+# mihomo 内核产物（androidcore/build.sh 生成）
+android/app/src/main/jniLibs/arm64-v8a/libmihomo.so

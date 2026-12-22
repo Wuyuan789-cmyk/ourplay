@@ -36,12 +36,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +70,7 @@ import com.callacat.ourplay.ui.ButtonMode
 import com.callacat.ourplay.ui.ConnectUiState
 import com.callacat.ourplay.ui.NodeItemUi
 import com.callacat.ourplay.ui.RegionUi
+import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.DelayBadge
 import com.callacat.ourplay.ui.components.SectionCard
@@ -109,8 +110,6 @@ private fun ConnectScreenBody(
     val scheme = MaterialTheme.colorScheme
     val reduce = AppReduceMotion
     var nodesExpanded by rememberSaveable { mutableStateOf(true) }
-    val connected = state.buttonMode == ButtonMode.Connected
-    val connecting = state.buttonMode == ButtonMode.Connecting
     val idle = state.buttonMode == ButtonMode.Idle
     val showDetails = !idle
 
@@ -128,6 +127,13 @@ private fun ConnectScreenBody(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(D.gap),
             ) {
+                // 连接卡：大按钮 + 连接后独有的数据（站内/站外 IP、站点连通性）
+                ConnectCard(
+                    state = state,
+                    actions = actions,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 // 地区卡：空闲显示宫格；连接/连接中只显示当前地区（其余隐藏）
                 SectionCard(
                     title = "地区",
@@ -312,66 +318,230 @@ private fun ConnectScreenBody(
                     }
                 }
             }
-            // 悬浮 FAB 的让位空间，避免遮住最后一张卡
-            Spacer(Modifier.height(88.dp))
+            // 底部留白
+            Spacer(Modifier.height(D.gap))
         }
+    }
+}
 
-        // 连接控制：默认样式 FAB，靠右下角；底色保持默认 tonal，图标带状态色
-        val iconTransition = if (reduce) {
-            fadeIn(tween(90)) togetherWith fadeOut(tween(60))
-        } else {
-            fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) togetherWith
-                fadeOut(tween(90, easing = Motion.EASE_EXIT))
-        }
-        val fabIconColor by animateColorAsState(
-            targetValue = when {
-                connected -> AppTheme.stateConnected
-                connecting -> AppTheme.stateConnecting
-                else -> scheme.onPrimaryContainer
-            },
-            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
-            label = "fab-icon-color",
-        )
-        // 底色只带一点状态色（状态色 22% 叠在中性表面上），不抢默认 FAB 的视觉重量
-        val fabContainer by animateColorAsState(
-            targetValue = when {
-                connected -> lerp(scheme.surfaceContainerHigh, AppTheme.stateConnected, 0.22f)
-                connecting -> lerp(scheme.surfaceContainerHigh, AppTheme.stateConnecting, 0.22f)
-                else -> scheme.primaryContainer
-            },
-            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
-            label = "fab-container",
-        )
-        FloatingActionButton(
+/**
+ * 连接卡（FlClash 状态卡式）：大按钮 + 连接后独有数据。
+ * 站内 IP = 国内直连出口（真实 IP）；站外 IP = 代理出口（节点所在地）；
+ * 站点格 = Google/GitHub/YouTube/Cloudflare 经当前出口的往返延迟。
+ */
+@Composable
+private fun ConnectCard(
+    state: ConnectUiState,
+    actions: AppActions,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val reduce = AppReduceMotion
+    val connected = state.buttonMode == ButtonMode.Connected
+    val connecting = state.buttonMode == ButtonMode.Connecting
+    val iconTransition = if (reduce) {
+        fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+    } else {
+        fadeIn(tween(Motion.MICRO, easing = Motion.EASE)) togetherWith
+            fadeOut(tween(90, easing = Motion.EASE_EXIT))
+    }
+    // 底色只带一点状态色（状态色 22% 叠在中性表面上），不抢按钮的视觉重量
+    val btnContainer by animateColorAsState(
+        targetValue = when {
+            connected -> lerp(scheme.surfaceContainerHigh, AppTheme.stateConnected, 0.22f)
+            connecting -> lerp(scheme.surfaceContainerHigh, AppTheme.stateConnecting, 0.22f)
+            else -> scheme.primaryContainer
+        },
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "connect-btn-container",
+    )
+    val btnContent by animateColorAsState(
+        targetValue = when {
+            connected -> AppTheme.stateConnected
+            connecting -> AppTheme.stateConnecting
+            else -> scheme.onPrimaryContainer
+        },
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "connect-btn-content",
+    )
+    SectionCard(
+        title = "连接",
+        modifier = modifier,
+        actions = {
+            if (connected) {
+                TextButton(
+                    onClick = { actions.onSiteProbe() },
+                    enabled = !state.siteProbing,
+                ) {
+                    Text(if (state.siteProbing) "测试中…" else "测试")
+                }
+            }
+        },
+    ) {
+        Button(
             onClick = actions.onConnectClick,
-            containerColor = fabContainer,
-            contentColor = fabIconColor,
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = D.screenH, bottom = D.gap),
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = btnContainer,
+                contentColor = btnContent,
+            ),
         ) {
             AnimatedContent(
                 targetState = state.buttonMode,
                 transitionSpec = { iconTransition },
-                label = "fab-icon",
+                label = "connect-btn-icon",
             ) { mode ->
                 when (mode) {
                     ButtonMode.Connecting -> CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.5.dp,
-                        color = fabIconColor,
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = btnContent,
                     )
                     ButtonMode.Connected -> Icon(
                         painter = painterResource(R.drawable.ic_check),
-                        contentDescription = "断开",
-                        modifier = Modifier.size(24.dp),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
                     )
                     else -> Icon(
                         painter = painterResource(R.drawable.ic_power),
-                        contentDescription = "连接",
-                        modifier = Modifier.size(24.dp),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
+            }
+            Spacer(Modifier.width(8.dp))
+            // 按钮文案随状态切换（连接/连接中/断开）：与图标同批淡入淡出，不生硬跳变
+            val labelTransition = if (reduce) {
+                fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.MICRO))
+            } else {
+                (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                    slideInVertically(tween(Motion.ENTER, easing = Motion.EASE)) { it / 2 }) togetherWith
+                    (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                        slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 2 })
+            }
+            AnimatedContent(
+                targetState = state.buttonLabel,
+                transitionSpec = { labelTransition },
+                label = "connect-btn-label",
+            ) { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = connected,
+            enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+            exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+        ) {
+            Column(
+                modifier = Modifier.padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                DetailRow("站内 IP", state.localIp.ifBlank { "—" })
+                DetailRow("站外 IP", state.exitIp.ifBlank { "—" })
+                if (state.serviceProbes.isNotEmpty()) {
+                    ServiceProbeGrid(
+                        probes = state.serviceProbes,
+                        probing = state.siteProbing,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 站点连通性：2 列小格，每格一站名 + 延迟（超时红色）。 */
+@Composable
+private fun ServiceProbeGrid(
+    probes: List<ServiceProbeUi>,
+    probing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(GridGap),
+    ) {
+        probes.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(GridGap),
+            ) {
+                row.forEach { probe ->
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp),
+                        shape = MaterialTheme.shapes.small,
+                        colors = CardDefaults.cardColors(
+                            containerColor = scheme.surfaceContainerLow,
+                            contentColor = scheme.onSurface,
+                        ),
+                        border = BorderStroke(1.dp, scheme.outlineVariant),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = probe.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            // 延迟数字切换（… → 892ms → 51ms）：与地区宫格延迟同款动效
+                            val reduce = AppReduceMotion
+                            val labelTransition = if (reduce) {
+                                fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.MICRO))
+                            } else {
+                                (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                                    slideInVertically(tween(Motion.ENTER, easing = Motion.EASE)) { it / 2 }) togetherWith
+                                    (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                                        slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 2 })
+                            }
+                            AnimatedContent(
+                                targetState = Triple(
+                                    probe.latencyMs,
+                                    probe.latencyMs != null && probe.latencyMs >= 0,
+                                    probing,
+                                ),
+                                transitionSpec = { labelTransition },
+                                label = "probe-latency",
+                            ) { (ms, ok, busy) ->
+                                when {
+                                    ms == null -> Text(
+                                        text = if (busy) "…" else "—",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                    !ok -> Text(
+                                        text = "超时",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = scheme.error,
+                                    )
+                                    else -> DelayBadge(
+                                        text = "${ms}ms",
+                                        color = if (ms < 800) AppTheme.stateConnected else AppTheme.stateConnecting,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

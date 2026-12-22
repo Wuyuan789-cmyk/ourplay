@@ -27,8 +27,13 @@ object ClashConfigParser {
         val providers: List<Provider> = emptyList(),
     )
 
-    /** 支持解析的协议；其余（hysteria2/tuic/ssr/wireguard…）只计数不生成节点。 */
-    private val SUPPORTED = setOf("ss", "shadowsocks", "vmess", "vless", "trojan")
+    /**
+     * 我们建模过字段的协议。
+     *
+     * 其余协议（hysteria2/tuic/ssr/wireguard/anytls/socks/http…）不再丢弃：
+     * 走 mihomo 时按原始 YAML 原样下发，mihomo 支持什么就能用什么。
+     */
+    private val MODELED = setOf("ss", "shadowsocks", "vmess", "vless", "trojan")
 
     /** 解析正文；不是 YAML 或没有 proxies 段时返回空结果（不抛异常）。 */
     fun parse(text: String, tag: String): Result {
@@ -46,17 +51,15 @@ object ClashConfigParser {
                 val m = entry as? Map<*, *> ?: return@forEach
                 val type = str(m, "type")?.lowercase().orEmpty()
                 val name = cleanName(str(m, "name") ?: str(m, "server").orEmpty())
-                val node = if (type in SUPPORTED) {
-                    buildNode(type, m, name)
-                } else {
-                    null
-                }
-                if (node == null) {
+                val rawYaml = runCatching { Yaml().dump(m) }.getOrNull()
+                val built = if (type in MODELED) buildNode(type, m, name) else genericNode(type, m, name)
+                if (built == null) {
                     skipped++
                     skippedByProto[type.ifBlank { "unknown" }] =
                         (skippedByProto[type.ifBlank { "unknown" }] ?: 0) + 1
                 } else {
-                    nodes += node.copy(name = qualify(tag, node.name))
+                    // raw 交给 mihomo 原样使用：协议细节（plugin-opts/alpn/obfs/reality…）不丢
+                    nodes += built.copy(name = qualify(tag, built.name), raw = rawYaml)
                 }
             }
         }
@@ -76,6 +79,21 @@ object ClashConfigParser {
             out += Provider(key?.toString().orEmpty(), url, intervalHours.toInt().coerceAtLeast(1))
         }
         return out
+    }
+
+    /** 不建模协议的兜底构造：只保证 UI 能展示，协议细节全在 raw 里。 */
+    private fun genericNode(type: String, m: Map<*, *>, name: String): CustomNode? {
+        val host = str(m, "server")?.takeIf { it.isNotBlank() } ?: return null
+        val port = num(m, "port")?.toInt() ?: return null
+        if (port <= 0 || port > 65535) return null
+        return CustomNode(
+            name = name,
+            host = host,
+            port = port,
+            password = str(m, "password") ?: str(m, "uuid") ?: str(m, "auth-str") ?: "",
+            method = str(m, "cipher") ?: str(m, "method") ?: "",
+            protocol = type.ifBlank { "unknown" },
+        )
     }
 
     private fun buildNode(type: String, m: Map<*, *>, name: String): CustomNode? {

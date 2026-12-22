@@ -37,3 +37,7 @@
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 -keepattributes Signature,InnerClasses,EnclosingMethod
 -keepattributes SourceFile,LineNumberTable
+
+# SnakeYAML 的 JavaBean introspection（java.beans.*）在 Android 上不存在。
+# 我们只用 SafeConstructor 解析 Map/List、用 Representer dump Map，不涉及 bean 反射。
+-dontwarn java.beans.**

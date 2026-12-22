@@ -24,24 +24,8 @@ object RouteConfig {
     private const val PREF_MODE = "route_mode"
     private const val RULES_FILE = "route-rules.txt"
 
-    /**
-     * 内置的国内 IP 段（精简版，覆盖三大运营商与主要 IDC/CDN 大头）。
-     * 不是完整 GeoIP：漏判的国内地址会走节点（多消耗流量，但不影响可用性）；
-     * 误判的境外地址会直连（可能影响访问）。
-     */
-    private val CN_CIDRS = listOf(
-        "1.0.1.0/24", "1.2.0.0/16", "1.24.0.0/13", "14.0.0.0/12", "27.0.0.0/8",
-        "36.0.0.0/10", "39.0.0.0/11", "42.0.0.0/12", "49.0.0.0/12", "58.0.0.0/11",
-        "59.32.0.0/13", "60.0.0.0/11", "61.0.0.0/11", "101.0.0.0/10", "106.0.0.0/10",
-        "110.0.0.0/10", "111.0.0.0/10", "112.0.0.0/10", "113.0.0.0/12", "114.0.0.0/10",
-        "115.0.0.0/11", "116.0.0.0/10", "117.0.0.0/10", "118.0.0.0/10", "119.0.0.0/10",
-        "120.0.0.0/10", "121.0.0.0/10", "122.0.0.0/10", "123.0.0.0/11", "124.0.0.0/11",
-        "125.0.0.0/11", "139.196.0.0/14", "140.75.0.0/16", "144.7.0.0/16", "150.115.0.0/16",
-        "153.0.0.0/12", "157.0.0.0/12", "159.226.0.0/16", "161.207.0.0/16", "171.0.0.0/12",
-        "175.0.0.0/11", "180.0.0.0/10", "182.0.0.0/10", "183.0.0.0/10", "202.96.0.0/12",
-        "203.0.0.0/16", "210.0.0.0/11", "211.0.0.0/12", "218.0.0.0/11", "219.0.0.0/12",
-        "220.0.0.0/11", "221.0.0.0/12", "222.0.0.0/11", "223.0.0.0/11",
-    )
+    @Volatile
+    private var cnCidrsCache: List<String>? = null
 
     fun mode(ctx: Context): RouteMode = RouteMode.of(ctx.getSharedPreferences("ourplay", Context.MODE_PRIVATE)
         .getString(PREF_MODE, null))
@@ -51,13 +35,33 @@ object RouteConfig {
             .putString(PREF_MODE, mode.key).apply()
     }
 
-    /** 生成规则文件并返回路径；Global 模式返回 null（不传 -rules）。 */
+    /**
+     * 国内 IPv4 段全量表：APNIC delegated-apnic-latest 的 CN ipv4 分配，分解成 CIDR
+     * 并合并相邻网段后存于 res/raw/cn_cidrs.txt（每行一条），首次读取后缓存。
+     *
+     * 这台 ROM 上 mihomo 的 DIRECT 拨号会被自己的 TUN 捕获而出不去，国内流量必须靠
+     * excludeRoute 摘出 TUN、由系统直接发；mihomo 里的 IP-CIDR,DIRECT 规则只是兜底。
+     * 所以这张表的完整性直接决定国内 App 能不能联网。
+     */
+    fun cnCidrs(ctx: Context): List<String> {
+        cnCidrsCache?.let { return it }
+        val list = ctx.resources.openRawResource(R.raw.cn_cidrs)
+            .bufferedReader()
+            .useLines { lines ->
+                lines.map { it.trim() }
+                    .filter { it.isNotEmpty() && !it.startsWith("#") }
+                    .toList()
+            }
+        cnCidrsCache = list
+        return list
+    }
+
     fun prepareRulesFile(ctx: Context, mode: RouteMode): String? {
         if (mode != RouteMode.Rule) return null
         val f = File(ctx.filesDir, RULES_FILE)
         val sb = StringBuilder()
-        sb.append("# 内置国内 IP 段直连（精简版）\n")
-        CN_CIDRS.forEach { sb.append("IP-CIDR,$it,DIRECT\n") }
+        sb.append("# 内置国内 IP 段直连（APNIC 全量表）\n")
+        cnCidrs(ctx).forEach { sb.append("IP-CIDR,$it,DIRECT\n") }
         f.writeText(sb.toString())
         return f.absolutePath
     }

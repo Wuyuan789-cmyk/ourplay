@@ -69,8 +69,10 @@ class SubscriptionParserTest {
         """.trimIndent()
         val parsed = SubscriptionParser.parse(yaml, "机场X")
         assertNotNull("Clash YAML 应能识别", parsed)
-        assertEquals("块式 + 行内两个 SS", 2, parsed!!.nodes.size)
-        assertEquals("trojan 计 skipped", 1, parsed.skipped)
+        // trojan 现在也会保留（原样 YAML 交给内核），不再计入跳过
+        assertEquals("块式 + 行内两个 SS + trojan", 3, parsed!!.nodes.size)
+        assertEquals("没有节点被丢弃", 0, parsed.skipped)
+        assertTrue("trojan 协议保留", parsed.nodes.any { it.protocol == "trojan" })
         val block = parsed.nodes.first { it.host == "6.6.6.6" }
         assertEquals("香港-A", block.name.removePrefix("机场X·"))
         assertEquals("pa", block.password)

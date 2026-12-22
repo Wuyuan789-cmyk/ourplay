@@ -81,17 +81,14 @@ fun AppScaffold(
     customNodes: List<CustomNode>,
     customSelected: String?,
     customLatency: (String) -> Long?,
+    /** 自定义节点一键测速进行中。 */
+    customTestingAll: Boolean = false,
+    /** 一键测速失败的节点地址：卡片延迟位显示红色「失败」。 */
+    customTestFailed: Set<String> = emptySet(),
     /** 订阅（配置档）列表。 */
     subscriptions: List<com.callacat.ourplay.SubscriptionProfile> = emptyList(),
     /** 正在更新的订阅 id。 */
     updatingSubscriptions: Set<String> = emptySet(),
-    recommendNodes: List<com.callacat.ourplay.RecommendedNode>,
-    recommendLoading: Boolean,
-    recommendOpen: Boolean,
-    onToggleRecommend: () -> Unit,
-    recommendSources: List<com.callacat.ourplay.RecommendFetcher.SourceStat>,
-    recommendPoolInfo: String,
-    onAddRecommendSource: (String) -> Unit,
 ) {
     PredictiveBackHandler(enabled = tab != AppTab.Connect) { progress ->
         // 必须消费 progress flow，否则返回手势触发时抛 IllegalStateException
@@ -123,22 +120,11 @@ fun AppScaffold(
                         onSubscriptionUpdateAll = actions.onSubscriptionUpdateAll,
                         onSubscriptionDelete = actions.onSubscriptionDelete,
                         onSubscriptionToggleAuto = actions.onSubscriptionToggleAuto,
-                        onAdd = actions.onCustomAdd,
                         onSelect = actions.onCustomSelect,
                         onDelete = actions.onCustomDelete,
-                        onToggleFav = actions.onCustomFav,
-                        onTest = actions.onCustomTest,
                         onTestAll = actions.onCustomTestAll,
-                        onImportSubscription = actions.onCustomImportSubscription,
-                        recommend = recommendNodes,
-                        recommendLoading = recommendLoading,
-                        recommendOpen = recommendOpen,
-                        onToggleRecommend = onToggleRecommend,
-                        recommendSources = recommendSources,
-                        recommendPoolInfo = recommendPoolInfo,
-                        onAddRecommendSource = onAddRecommendSource,
-                        onRefreshRecommend = actions.onRefreshRecommend,
-                        onUseRecommend = actions.onUseRecommend,
+                        customTestingAll = customTestingAll,
+                        failedAddrs = customTestFailed,
                     )
                     AppTab.Hotspot -> HotspotScreen(
                         portMode = portMode,

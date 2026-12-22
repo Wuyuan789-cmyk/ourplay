@@ -418,6 +418,12 @@ func (p *pool) pkgNode(ctx context.Context) error {
 	if p.zs.IP == "" {
 		return errors.New("pkgnode: 缺 zsApiServer 地址")
 	}
+	// 每次取到目录都刷新快照：正常启动（-region/-node）原本只在 -list-nodes 落盘。
+	// Android 壳建 TUN 时靠快照把全部候选节点 IP 登记进 excludeRoute——
+	// 没有快照时 node=auto 或内核换点选中的节点不在排除表，拨号被自身 TUN 捕获自环超时。
+	if err := writeNodeSnapshot(p.nodeFile, nodes); err != nil {
+		log.Printf("[pkgnode] 写节点快照失败: %v", err)
+	}
 	return nil
 }
 
@@ -1189,8 +1195,14 @@ func acquireDialSlot(ctx context.Context) error {
 func (p *pool) dialTunnel(ctx context.Context, target string) (net.Conn, error) {
 	switch p.routes.decide(target) {
 	case actionDirect:
-		// 直连：走受保护出口代理（绕过 VPN），不加密、不经节点
-		return dialTCP(ctx, target)
+		// 直连只是优化，不是强制：直连超时/拒绝时回落到隧道，
+		// 否则分流规则命中的国内 IP 一旦连不上，用户这边就是直接断网。
+		// （实测：并发高时受保护代理的直连会超时，而同一目标经隧道是通的。）
+		if c, err := dialTCP(ctx, target); err == nil {
+			return c, nil
+		} else {
+			log.Printf("[route] 直连失败，回落隧道: %v", err)
+		}
 	case actionReject:
 		return nil, fmt.Errorf("被分流规则拒绝：%s", target)
 	}
@@ -1750,6 +1762,7 @@ var upstreamSocksAddr string
 func main() {
 	applyTZOffset()
 	var (
+		protectSocket         = flag.String("protect-socket", "", "Android 保护通道（抽象命名空间名）；每个出站 socket 交给 App 调 VpnService.protect")
 		listen                = flag.String("listen", defaultListen(), "SOCKS5 监听地址（Windows 默认 0.0.0.0:1080，非本机监听必须配 -auth）")
 		region                = flag.String("region", "auto", "地区代码，auto 或逗号多选（hk,jp,tw,us）")
 		nodePin               = flag.String("node", "", "固定节点 ip:port，跳过自动选择（不在目录/快照时回退自动）")
@@ -1771,6 +1784,8 @@ func main() {
 		ver                   = flag.Bool("version", false, "打印版本")
 	)
 	flag.Parse()
+	// 保护通道必须最先建立：之后任何出站 socket 都要先 protect，否则会被自己的 TUN 捕获
+	openProtectChannel(*protectSocket)
 	upstreamSocksAddr = *upstreamSocks
 	upstreamSocksAuth = *upstreamSocksAuthFlag
 

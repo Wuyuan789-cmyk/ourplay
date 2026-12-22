@@ -38,7 +38,7 @@ func init() {
 			if useTCP {
 				return dialTCP(ctx, dns)
 			}
-			d := net.Dialer{Timeout: 5 * time.Second}
+			d := newDialer(5 * time.Second)
 			return d.DialContext(ctx, "udp", dns)
 		},
 	}

@@ -1,5 +1,10 @@
 package com.callacat.ourplay.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -33,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +62,8 @@ import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
 import com.callacat.ourplay.ui.theme.rememberPressScale
 import com.callacat.ourplay.ui.theme.swapTransition
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import dev.shizzi.AdbPairingService
 import dev.shizzi.AdbSettings
 import dev.shizzi.SessionService
@@ -88,6 +97,20 @@ fun HotspotScreen(
     val session by SessionService.liveState.collectAsState()
     var code by remember { mutableStateOf("") }
 
+    // 共享期间手机会被放到一边，是系统省电杀进程的高发场景（真机实测 MIUI 约 4 分钟）：
+    // 开始共享前未进白名单就给出可点击的引导。
+    var batteryOk by remember { mutableStateOf(isIgnoringBatteryOptimizations(ctx)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryOk = isIgnoringBatteryOptimizations(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val shareUp = session.status == UiStatus.CONNECTED
     val shareBusy = session.status == UiStatus.LOADING
 
@@ -96,6 +119,17 @@ fun HotspotScreen(
         if (code.length == 6 && pairing.active && !pairing.busy) {
             AdbPairingService.submit(ctx, code)
         }
+    }
+
+    // 进共享页自动重连：进程被杀重开/无线调试刚就绪时，免手动点「连接 ADB 服务」。
+    // 启动时 initialize() 只重连 3 次，赶不上 mDNS/端口恢复就会停在「已配对，未连接」。
+    // 节流 15s：reconnect 失败→busy 翻转会重触发本 effect，不节流会无限循环。
+    LaunchedEffect(adb.paired, adb.connected, adb.busy) {
+        if (portMode || !adb.paired || adb.connected || adb.busy) return@LaunchedEffect
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastAutoReconnectAt < 15_000L) return@LaunchedEffect
+        lastAutoReconnectAt = now
+        AdbAccess.reconnect()
     }
 
     val adbStage = when {
@@ -335,6 +369,28 @@ fun HotspotScreen(
                             ) {
                                 Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
                             }
+                            AnimatedVisibility(
+                                visible = vpnConnected && customNodeReady && !batteryOk,
+                                enter = rowEnter + expandVertically(tween(Motion.MICRO)),
+                                exit = rowExit + shrinkVertically(tween(90)),
+                            ) {
+                                Column {
+                                    Hint("建议允许后台运行：手机放一边几分钟后系统会杀掉 App，共享随之中断")
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                ctx.startActivity(
+                                                    Intent(
+                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                        Uri.parse("package:" + ctx.packageName),
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("去设置省电策略") }
+                                }
+                            }
                         }
                     }
                 }
@@ -483,6 +539,14 @@ private fun StatusRow(label: String, value: String, valueColor: Color = Color.Un
         )
     }
 }
+
+/** 共享页自动重连的节流锚点（文件级：切页重建 remember 不至于丢）。 */
+private var lastAutoReconnectAt = 0L
+
+/** 后台杀进程是共享中断的头号原因：检查 App 是否在系统电池优化白名单里。 */
+private fun isIgnoringBatteryOptimizations(ctx: Context): Boolean =
+    ctx.getSystemService(PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(ctx.packageName) == true
 
 @Composable
 private fun Hint(text: String) {

@@ -1,6 +1,7 @@
 package com.callacat.ourplay
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONObject
 
 /**
@@ -10,6 +11,8 @@ import org.json.JSONObject
  * 解析出来的节点统一进 [CustomNodeStore]，连接链路仍走现有 Xray / 内核。
  */
 object SubscriptionManager {
+
+    private const val TAG = "ourplay-sub"
 
     data class UpdateResult(
         val ok: Boolean,
@@ -30,6 +33,21 @@ object SubscriptionManager {
 
         val tag = profile.name.ifBlank { "订阅" }
         val parsed = parseBody(fetched.body, tag)
+        // 只打结构信息，不打正文（正文含节点凭据）
+        val schemes = Regex("""(?m)^([a-z0-9]+)://""").findAll(fetched.body)
+            .groupingBy { it.groupValues[1] }.eachCount()
+        Log.i(
+            TAG,
+            "body=${fetched.body.length}B lines=${fetched.body.count { it == '\n' }} " +
+                "proxiesKey=${fetched.body.contains("proxies:")} " +
+                "providersKey=${fetched.body.contains("proxy-providers:")} " +
+                "schemes=$schemes",
+        )
+        Log.i(
+            TAG,
+            "parse nodes=${parsed.nodes.size} skipped=${parsed.skipped} " +
+                "skippedBy=${parsed.skippedProtocols} byProto=${parsed.nodes.groupingBy { it.protocol }.eachCount()}",
+        )
         if (parsed.nodes.isEmpty() && parsed.providers.isEmpty()) {
             return fail(ctx, profile, "没解析出可用节点（跳过 ${parsed.skipped} 个）")
         }
@@ -50,7 +68,8 @@ object SubscriptionManager {
         val merged = CustomNodeStore.load(ctx)
             .filterNot { it.name.startsWith("$tag·") }
             .plus(nodes)
-            .distinctBy { it.addr }
+            // 同一 host:port 上可能同时挂 ss 与 hysteria2，去重必须带上协议
+            .distinctBy { "${it.protocol}|${it.addr}|${it.password}" }
         CustomNodeStore.save(ctx, merged)
 
         val updated = profile.copy(

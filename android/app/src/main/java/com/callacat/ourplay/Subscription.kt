@@ -4,18 +4,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 订阅拉取（只做网络）。解析逻辑在 [SubscriptionParser]：
- * 纯 JVM、无 Android 依赖，因此可以被单元测试覆盖。
- */
-data class SubscriptionResult(
-    val nodes: List<CustomNode>,
-    val skipped: Int,
-    val error: String? = null,
-) {
-    val ok: Boolean get() = error == null
-}
-
-/**
  * 订阅下载的结果（带响应头信息）。
  *
  * 机场普遍用 `subscription-userinfo` 头回传流量配额（upload/download/total/expire），
@@ -35,27 +23,11 @@ data class SubscriptionFetch(
 object Subscription {
 
     private const val TIMEOUT_MS = 15000
-    private const val UA = "ourplay/1.0 (Android) ClashforAndroid/2.5.12"
-
-    fun fetch(url: String, tag: String, ctx: android.content.Context? = null): SubscriptionResult {
-        val body = runCatching { download(url, ctx) }
-            .getOrElse { return SubscriptionResult(emptyList(), 0, friendly(it)) }
-        if (body.isBlank()) return SubscriptionResult(emptyList(), 0, "订阅内容为空")
-        val parsed = SubscriptionParser.parse(body, tag)
-            ?: return SubscriptionResult(emptyList(), 0, "无法识别的订阅格式")
-        if (parsed.nodes.isEmpty()) {
-            return SubscriptionResult(
-                emptyList(),
-                parsed.skipped,
-                skipMessage(parsed),
-            )
-        }
-        return SubscriptionResult(parsed.nodes, parsed.skipped)
-    }
-
-    private fun download(rawUrl: String, ctx: android.content.Context?): String {
-        return downloadDetailed(rawUrl, ctx).body
-    }
+    /**
+     * 绝不能带 "Clash" 字样：多数机场看到 Clash UA 会返回裁剪过的 Clash 配置
+     * （实测同一链接只给 6 个 proxy），换普通 UA 才给完整的多协议链接列表。
+     */
+    private const val UA = "ourplay/1.0 (Android)"
 
     /**
      * 下载订阅并解析流量配额等响应头；失败时抛异常，由调用方捕获并写入 lastError。
@@ -77,9 +49,14 @@ object Subscription {
     }
 
     private fun downloadDetailed(rawUrl: String, ctx: android.content.Context?): SubscriptionFetch {
+        val url = URL(rawUrl)
+        // 只允许 http/https：拒绝 file://、content:// 等本地/内容协议，防订阅链接被用来读本地文件或探测内网
+        if (url.protocol != "http" && url.protocol != "https") {
+            throw java.io.IOException("订阅下载失败：unsupported protocol ${url.protocol}")
+        }
         val proxy = ctx?.let { TunnelFetch.proxyOrNull(it) }
-        val open = if (proxy != null) URL(rawUrl).openConnection(proxy)
-        else URL(rawUrl).openConnection()
+        val open = if (proxy != null) url.openConnection(proxy)
+        else url.openConnection()
         val conn = (open as HttpURLConnection).apply {
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
@@ -112,13 +89,6 @@ object Subscription {
             .find(raw) ?: return ""
         return m.groupValues[1].trim().substringAfterLast('/').substringAfterLast('\\')
     }
-
-    private fun friendly(t: Throwable): String = when (t) {
-        is java.net.UnknownHostException -> "域名解析失败"
-        is java.net.SocketTimeoutException -> "连接超时"
-        is java.io.IOException -> "网络错误：${t.message ?: t.javaClass.simpleName}"
-        else -> t.message ?: t.javaClass.simpleName
-    }
 }
 
 /**
@@ -136,17 +106,4 @@ internal fun parseUserInfo(header: String?): Map<String, Long> {
         }
     }
     return out
-}
-
-/** 按协议生成准确的跳过提示：Trojan/SS 已支持，其余（vmess 等）明确说明不支持。 */
-private fun skipMessage(parsed: SubscriptionParser.Parsed): String {
-    if (parsed.skipped == 0) return "订阅里没有可用节点"
-    val groups = parsed.skippedProtocols.entries
-        .sortedByDescending { it.value }
-        .joinToString("、") { "${it.key} ${it.value} 个" }
-    return if (groups.isEmpty()) {
-        "订阅里 ${parsed.skipped} 个节点解析失败（格式不完整）"
-    } else {
-        "订阅里 $groups 暂不支持（本应用仅支持 Shadowsocks 与 Trojan）"
-    }
 }

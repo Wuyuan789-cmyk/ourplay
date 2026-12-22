@@ -1,0 +1,405 @@
+package com.callacat.ourplay
+
+import android.content.Context
+import android.net.VpnService
+import android.util.Log
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+import java.io.File
+
+/**
+ * 自定义节点的内核：mihomo（gomobile 编进 App，进程内运行）。
+ *
+ * 与 FlClash / ClashMetaForAndroid 同一套接法：
+ *   - VpnService 建好 TUN 后把 fd 交给 mihomo 的 sing_tun，由它直接读写；
+ *   - 每个出站 socket 通过 [Protector] 回到 App 调 VpnService.protect(fd)，
+ *     否则内核自己的连接会被本 App 的 TUN 捕获，形成自环直到超时。
+ *
+ * 自定义节点不再经过 Go 内核 / HEV / Xray：协议解析、分流、DNS 都由 mihomo 负责。
+ */
+object MihomoEngine {
+
+    private const val TAG = "ourplay-mihomo"
+    private const val CONFIG = "mihomo.yaml"
+
+    private var running = false
+
+    /** TUN 层被劫持的 DNS 地址，必须与 VpnService.Builder.addDnsServer 一致。 */
+    private const val HIJACK_DNS = "198.18.0.2"
+
+    /**
+     * mihomo 自己的上游解析器。
+     *
+     * 绝不能写 [HIJACK_DNS]：那个地址已经被 TUN 劫持回 mihomo 自己，
+     * 拿它当上游就是自己问自己，所有域名解析失败（表现为「已连接但上不了网」）。
+     */
+    // 用 tcp://：这台机器上内核自建的 UDP socket 会被自己的 TUN 吞掉（老内核也因此改用 TCP DNS）
+    private val RESOLVERS = listOf("tcp://223.5.5.5", "tcp://119.29.29.29")
+
+    /** 解析器裸地址（去掉协议前缀），VpnService 要用它们做路由排除。 */
+    val resolverAddresses: List<String>
+        get() = RESOLVERS.map { it.substringAfterLast("//").substringBefore(":") }
+
+    /** TUN 地址：必须与 OurplayVpnService 里 addAddress 的地址一致。 */
+    private const val TUN_ADDRESS = "198.18.0.1/30"
+
+    /** 本地混合代理端口（HTTP+SOCKS）：App 自身在 TUN 外，连接卡探测走这里回到 mihomo。 */
+    const val MIXED_PORT = 7890
+
+    val isRunning: Boolean get() = running
+
+    private var currentNodeName: String = ""
+
+    /**
+     * 让 mihomo 自己去测当前节点的延迟。
+     *
+     * 为什么不用 App 自己建 socket 探测：本进程为了内核出网必须排除出 TUN，
+     * 于是 App 的 socket 走的是底层网络，根本测不到隧道（底层那条路本来就不通境外）。
+     */
+
+    /** 内核累计上/下行字节；取不到返回 -1。 */
+    fun trafficBytes(): Long {
+        val raw = runCatching { MihomoNative.traffic() }.getOrNull() ?: return -1
+        val parts = raw.split(",")
+        if (parts.size != 2) return -1
+        return (parts[0].toLongOrNull() ?: 0L) + (parts[1].toLongOrNull() ?: 0L)
+    }
+
+    /** 原始延迟值：>0 毫秒，-1 找不到代理，-2 拨号失败。 */
+    fun probeRaw(): Int = runCatching { MihomoNative.probe(currentNodeName) }.getOrDefault(-1)
+
+
+    /** 看门狗最近一次端到端探测结果，供 UI 显示「数据面异常」。 */
+    @Volatile
+    var healthy: Boolean = false
+
+    /**
+     * 生成配置、注册 protect 回调并接管 TUN。
+     *
+     * @param tunFd establish() 后 detachFd() 拿到的描述符，所有权交给 mihomo
+     */
+    fun start(ctx: Context, vpn: VpnService, node: CustomNode, tunFd: Int): Boolean {
+        currentNodeName = node.name
+        val configPath = try {
+            writeConfig(ctx, node)
+        } catch (e: Throwable) {
+            Log.e(TAG, "生成配置失败: $e", e)
+            return false
+        }
+        MihomoNative.setVpn(vpn)
+        val err = runCatching { MihomoNative.start(configPath, tunFd, "gvisor", TUN_ADDRESS, HIJACK_DNS) }
+            .getOrElse { it.message ?: it.javaClass.simpleName }
+        if (err != null) {
+            Log.e(TAG, "mihomo 启动失败: $err")
+            runCatching { MihomoNative.setVpn(null) }
+            deleteConfig(ctx)
+            return false
+        }
+        running = true
+        healthy = false
+        Log.i(TAG, "mihomo ${MihomoNative.version()} 已接管 TUN (fd=$tunFd, node=${node.name})")
+        return true
+    }
+
+    fun stop(ctx: Context) {
+        if (running) runCatching { MihomoNative.stop() }
+        running = false
+        healthy = false
+        runCatching { MihomoNative.setVpn(null) }
+        deleteConfig(ctx)
+    }
+
+    private fun deleteConfig(ctx: Context) {
+        runCatching { File(ctx.filesDir, ".ourplay/$CONFIG").delete() }
+    }
+
+    private fun writeConfig(ctx: Context, node: CustomNode): String {
+        val f = File(ctx.filesDir, ".ourplay/$CONFIG")
+        f.parentFile?.mkdirs()
+        f.writeText(buildConfig(ctx, node))
+        // 含节点密码/uuid，权限收紧
+        runCatching { f.setReadable(false, false); f.setReadable(true, true) }
+        return f.absolutePath
+    }
+
+    /** 生成 Clash YAML：单个自定义节点 + 与分流模式一致的规则。 */
+    internal fun buildConfig(ctx: Context, node: CustomNode): String {
+        val sb = StringBuilder()
+        sb.appendLine("mode: rule")
+        // 混合端口只绑 127.0.0.1（allow-lan 默认 false），供 App 内探测（出口 IP/站点延迟）回到 mihomo 的路由
+        sb.appendLine("mixed-port: $MIXED_PORT")
+        // info 级会为每条连接打一行，高频流量几秒就冲掉 logcat 环形缓冲，
+        // 真出问题时反而看不到关键日志，只留 warning 以上。
+        sb.appendLine("log-level: warning")
+        sb.appendLine("ipv6: false")
+        // TUN 的 DNS 由 sing_tun 劫持（DNSHijack），这里只配置 mihomo 自己的解析器
+        sb.appendLine("dns:")
+        sb.appendLine("  enable: true")
+        sb.appendLine("  ipv6: false")
+        // redir-host：直接返回真实 IP。这台 ROM 上内核的 DIRECT 拨号出不去（protect 无效），
+        // 用 fake-ip 会把国内域名也骗进隧道再让它直连，导致全部超时。
+        // 返回真实 IP 后，路由由 VpnService 的「国内段排除」决定：国内从 App 直接走，
+        // 境外才进 TUN，规则分流也只处理境外，DIRECT 基本用不到。
+        sb.appendLine("  enhanced-mode: redir-host")
+        sb.appendLine("  default-nameserver:")
+        sb.appendLine("    - 223.5.5.5")
+        sb.appendLine("  nameserver:")
+        RESOLVERS.forEach { sb.appendLine("    - $it") }
+        // 节点服务器域名（订阅里多是域名）单独走一个解析器，避免被 fake-ip 逻辑绕住
+        sb.appendLine("  proxy-server-nameserver:")
+        RESOLVERS.forEach { sb.appendLine("    - $it") }
+        // 真实 IP 模式下 mihomo 只能看到 IP，域名规则靠 sniff 恢复
+        sb.appendLine("sniffer:")
+        sb.appendLine("  enable: true")
+        sb.appendLine("  sniff:")
+        sb.appendLine("    TLS:")
+        sb.appendLine("      ports: [443, 8443]")
+        sb.appendLine("    HTTP:")
+        sb.appendLine("      ports: [80, 8080-8880]")
+        sb.appendLine("      override-destination: true")
+        sb.appendLine("proxies:")
+        val proxyLines = proxyBlock(node).joinToString("\n")
+        logProxyShape(node, proxyLines)
+        sb.appendLine(proxyLines)
+        sb.appendLine("proxy-groups:")
+        sb.appendLine("  - name: PROXY")
+        sb.appendLine("    type: select")
+        sb.appendLine("    proxies:")
+        sb.appendLine("      - ${yamlQuote(node.name.ifBlank { "node" })}")
+        sb.appendLine("rules:")
+        // 全局直连模式下 rules 全是 DIRECT，而内核的 DIRECT 拨号在本机会被自己的 TUN 捕获，
+        // 整条链路等于不可用；自定义节点一律按「国内直连（由路由排除实现）+ 其余走节点」处理。
+        val mode = if (RouteConfig.mode(ctx) == RouteMode.Direct) RouteMode.Rule else RouteConfig.mode(ctx)
+        when (mode) {
+            RouteMode.Direct -> sb.appendLine("  - MATCH,DIRECT")
+            RouteMode.Rule -> {
+                RouteConfig.cnCidrs(ctx).forEach { sb.appendLine("  - IP-CIDR,$it,DIRECT") }
+                sb.appendLine("  - MATCH,PROXY")
+            }
+            RouteMode.Global -> sb.appendLine("  - MATCH,PROXY")
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 一条 proxy 的 YAML（第一行带 `- `，其余已缩进）。
+     *
+     * 订阅里带来的节点优先用 [CustomNode.raw] 原样下发——我们没建模的协议字段
+     * （plugin-opts、alpn、obfs、reality、packet-encoding…）都靠它，mihomo 支持什么就能用什么。
+     */
+    /** 打一段不含密钥的配置结构日志，用来确认协议参数是否真的写下去了。 */
+    private fun logProxyShape(node: CustomNode, block: String) {
+        val keys = block.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains(": ") }
+            .map { it.substringBefore(":") }
+            .toList()
+        Log.i(
+            TAG,
+            "config proto=${node.protocol} keys=$keys reality=${block.contains("reality-opts")} " +
+                "hasFlow=${block.contains("flow:")} raw=${node.raw?.isNotBlank() == true}",
+        )
+    }
+
+    private fun proxyBlock(node: CustomNode): List<String> {
+        val raw = node.raw
+        if (!raw.isNullOrBlank()) {
+            val emitted = runCatching {
+                @Suppress("UNCHECKED_CAST")
+                val map = safeLoad(raw) as? MutableMap<Any?, Any?>
+                    ?: return@runCatching null
+                // 名字必须与本地唯一名一致，否则 proxy-groups 引用不到
+                map["name"] = node.name.ifBlank { node.addr }
+                Yaml().dump(map)
+            }.getOrNull()
+            if (!emitted.isNullOrBlank()) {
+                val lines = emitted.trimEnd().lines()
+                return lines.mapIndexed { i, line ->
+                    if (i == 0) "  - $line" else "    $line"
+                }
+            }
+        }
+        // 兜底：由字段生成完整 YAML（用 SnakeYAML 正确处理嵌套）
+        val generated = generateProxyYaml(node)
+        if (generated.isNotBlank()) {
+            val lines = generated.trimEnd().lines()
+            return lines.mapIndexed { i, line ->
+                if (i == 0) "  - $line" else "    $line"
+            }
+        }
+        return listOf("  - " + flowProxy(node))
+    }
+
+    /** 安全加载：只认标量/列表/映射，不反序列化任意类（防 SnakeYAML 反序列化 RCE）。 */
+    private fun safeLoad(text: String): Any? {
+        val options = LoaderOptions().apply {
+            isAllowDuplicateKeys = false
+            codePointLimit = 4 * 1024 * 1024
+        }
+        return Yaml(SafeConstructor(options)).load<Any?>(text)
+    }
+
+    /** 由节点字段生成完整的 Clash YAML（含 reality-opts 等嵌套结构）。 */
+    private fun generateProxyYaml(node: CustomNode): String {
+        val map = LinkedHashMap<String, Any?>()
+        map["name"] = node.name.ifBlank { node.addr }
+        map["server"] = node.host
+        map["port"] = node.port
+        map["udp"] = true
+        when (node.protocol) {
+            "vless" -> {
+                map["type"] = "vless"
+                map["uuid"] = node.password
+                if (node.flow.isNotBlank()) map["flow"] = node.flow
+                val secure = node.security.ifBlank { if (node.tls) "tls" else "none" }
+                if (secure == "tls" || secure == "reality") {
+                    map["tls"] = true
+                    if (node.sni.isNotBlank()) map["servername"] = node.sni
+                    if (node.insecure) map["skip-cert-verify"] = true
+                    if (node.fp.isNotBlank()) map["client-fingerprint"] = node.fp
+                    if (secure == "reality") {
+                        val realityOpts = LinkedHashMap<String, Any?>()
+                        realityOpts["public-key"] = node.pbk
+                        if (node.sid.isNotBlank()) realityOpts["short-id"] = node.sid
+                        map["reality-opts"] = realityOpts
+                    }
+                }
+                addTransportToMap(map, node)
+            }
+            "trojan" -> {
+                map["type"] = "trojan"
+                map["password"] = node.password
+                if (node.sni.isNotBlank()) map["sni"] = node.sni
+                if (node.insecure) map["skip-cert-verify"] = true
+            }
+            "vmess" -> {
+                map["type"] = "vmess"
+                map["uuid"] = node.password
+                map["alterId"] = node.aid
+                map["cipher"] = node.scy.ifBlank { "auto" }
+                if (node.tls) {
+                    map["tls"] = true
+                    if (node.sni.isNotBlank()) map["servername"] = node.sni
+                    if (node.insecure) map["skip-cert-verify"] = true
+                }
+                addTransportToMap(map, node)
+            }
+            "ss" -> {
+                map["type"] = "ss"
+                map["cipher"] = node.method
+                map["password"] = node.password
+            }
+            else -> {
+                map["type"] = node.protocol
+                map["password"] = node.password
+            }
+        }
+        return runCatching { Yaml().dump(map) }.getOrDefault("")
+    }
+
+    /** 向 map 添加 ws/grpc 传输参数。 */
+    private fun addTransportToMap(map: LinkedHashMap<String, Any?>, node: CustomNode) {
+        when (node.net) {
+            "ws" -> {
+                map["network"] = "ws"
+                val wsOpts = LinkedHashMap<String, Any?>()
+                wsOpts["path"] = node.path.ifBlank { "/" }
+                if (node.hostHdr.isNotBlank()) wsOpts["headers"] = mapOf("Host" to node.hostHdr)
+                map["ws-opts"] = wsOpts
+            }
+            "grpc" -> {
+                map["network"] = "grpc"
+                map["grpc-opts"] = mapOf("grpc-service-name" to node.serviceName)
+            }
+            else -> if (node.net.isNotBlank() && node.net != "tcp") map["network"] = node.net
+        }
+    }
+
+    /** 由节点字段拼 flow 风格的 proxy 定义（仅手动添加的 URI 节点会走到这里）。 */
+    private fun flowProxy(node: CustomNode): String {
+        val name = yamlQuote(node.name.ifBlank { node.addr })
+        val common = mutableListOf(
+            "name: $name",
+            "server: ${node.host}",
+            "port: ${node.port}",
+            "udp: true",
+        )
+        val body = when (node.protocol) {
+            "trojan" -> mutableListOf(
+                "type: trojan",
+                "password: ${yamlQuote(node.password)}",
+            ).apply {
+                if (node.sni.isNotBlank()) add("sni: ${node.sni}")
+                if (node.insecure) add("skip-cert-verify: true")
+                transport(this, node)
+            }
+            "vless" -> mutableListOf(
+                "type: vless",
+                "uuid: ${yamlQuote(node.password)}",
+                "flow: ${node.flow.ifBlank { "" }}".takeIf { node.flow.isNotBlank() },
+            ).filterNotNull().toMutableList().apply {
+                val secure = node.security.ifBlank { if (node.tls) "tls" else "none" }
+                if (secure == "tls" || secure == "reality") add("tls: true")
+                if (node.sni.isNotBlank()) add("servername: ${node.sni}")
+                if (node.insecure) add("skip-cert-verify: true")
+                if (node.fp.isNotBlank()) add("client-fingerprint: ${node.fp}")
+                if (secure == "reality") {
+                    add("reality-opts:")
+                    add("  public-key: ${node.pbk}")
+                    if (node.sid.isNotBlank()) add("  short-id: ${node.sid}")
+                }
+                transport(this, node)
+            }
+            "vmess" -> mutableListOf(
+                "type: vmess",
+                "uuid: ${yamlQuote(node.password)}",
+                "alterId: ${node.aid}",
+                "cipher: ${node.scy.ifBlank { "auto" }}",
+            ).apply {
+                if (node.tls) add("tls: true")
+                if (node.sni.isNotBlank()) add("servername: ${node.sni}")
+                if (node.insecure) add("skip-cert-verify: true")
+                transport(this, node)
+            }
+            // 未知协议（没有 raw 时）按协议名下发，让 mihomo 自己校验，避免被当成 ss 蒙混
+            "ss" -> mutableListOf(
+                "type: ss",
+                "cipher: ${node.method}",
+                "password: ${yamlQuote(node.password)}",
+            )
+            else -> mutableListOf(
+                "type: ${node.protocol}",
+                "password: ${yamlQuote(node.password)}",
+            )
+        }
+        // ss 之外的协议都带 transport 片段（可能是多行），需要按行缩进拼成 flow 块
+        val all = common + body
+        val sb = StringBuilder("{")
+        all.forEachIndexed { i, line ->
+            if (i > 0) sb.append(", ")
+            sb.append(line.trim())
+        }
+        sb.append("}")
+        return sb.toString()
+    }
+
+    /** ws / grpc 传输参数。 */
+    private fun transport(out: MutableList<String>, node: CustomNode) {
+        when (node.net) {
+            "ws" -> {
+                out.add("network: ws")
+                out.add("ws-opts: {path: ${yamlQuote(node.path.ifBlank { "/" })}" +
+                    (if (node.hostHdr.isNotBlank()) ", headers: {Host: ${node.hostHdr}}" else "") + "}")
+            }
+            "grpc" -> {
+                out.add("network: grpc")
+                out.add("grpc-opts: {grpc-service-name: ${yamlQuote(node.serviceName)}}")
+            }
+            else -> if (node.net.isNotBlank() && node.net != "tcp") out.add("network: ${node.net}")
+        }
+    }
+
+    private fun yamlQuote(s: String): String =
+        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+}

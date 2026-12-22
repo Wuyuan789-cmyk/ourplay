@@ -148,6 +148,7 @@ object OurplayRuntime {
         parentWatch: Boolean = true,
         upstreamProxy: String = "",
         upstreamProxyToken: String = "",
+        protectSocket: String = "",
         customNode: String? = null,
         rulesPath: String? = null,
         directAll: Boolean = false,
@@ -171,6 +172,8 @@ object OurplayRuntime {
             args += listOf("-custom-node-file", f.absolutePath)
         }
         if (directAll) args += listOf("-direct-all")
+        // Android：内核出自己的 socket 必须交给 App 调 VpnService.protect，否则会被本 App 的 TUN 捕获
+        if (protectSocket.isNotBlank()) args += listOf("-protect-socket", protectSocket)
         if (!rulesPath.isNullOrBlank()) args += listOf("-rules", rulesPath)
         if (auth.isNotBlank()) {
             val f = writeSecretFile(ctx, "auth", auth)
