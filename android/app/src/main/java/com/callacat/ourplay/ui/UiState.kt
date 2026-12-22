@@ -46,6 +46,12 @@ data class ConnectUiState(
     val pinnedNodeAddr: String = "",
     /** 节点行副标题：自动测速说明或“手动固定”。 */
     val nodeDetail: String = "",
+    /** true = 当前选中/连接的是自定义节点：无「地区」概念，地区卡换成「当前节点」卡。 */
+    val customActive: Boolean = false,
+    /** 自定义节点名（当前节点卡主文案）。 */
+    val customNodeName: String = "",
+    /** 自定义节点协议标签（VLESS / SS / …，当前节点卡徽标与会话行）。 */
+    val customNodeProtocol: String = "",
     /** 下拉刷新/自动测速进行中（驱动下拉指示器转圈）。 */
     val refreshing: Boolean = false,
     /** 当前地区最近几次实测延迟（画质量曲线）。 */

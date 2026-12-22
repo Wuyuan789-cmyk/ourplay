@@ -149,7 +149,11 @@ class MainActivity : AppCompatActivity() {
             prefs().edit().putBoolean(PREF_REDUCE_MOTION, reduceMotion).apply()
             render()
         },
-        onNodeRescan = { rescanBestNode() },
+        onNodeRescan = {
+            // 自定义节点下「刷新」重测该节点延迟，而不是重扫官方地区
+            val custom = CustomNodeStore.selected(this)
+            if (custom != null) testCustomNode(custom) else rescanBestNode()
+        },
         onInlineNodePick = { addr -> pickInlineNode(addr) },
         onPermissionClick = { key -> onPermissionClicked(key) },
         onSiteProbe = { probeConnectivity(manual = true) },
@@ -540,10 +544,14 @@ class MainActivity : AppCompatActivity() {
         }
         if (!wantVpn) connectState = connectState.copy(diagnostic = null)
 
+        val customSel = CustomNodeStore.selected(this)
         val session = when {
             connected -> {
                 if (mode == ConnMode.MODE_PORT) {
                     getString(R.string.session_port_listening, ConnMode.port(this))
+                } else if (customSel != null) {
+                    // 自定义节点没有「地区」，会话行用协议代替，避免误显示官方地区
+                    getString(R.string.session_connected, customSel.protoLabel)
                 } else {
                     val region = if (core.region.isNotBlank()) {
                         Regions.byCode(core.region).name
@@ -603,18 +611,24 @@ class MainActivity : AppCompatActivity() {
             pinnedNodeAddr = selectedNode,
             inlineProbing = selectedRegion.code in probingRegions,
             nodeLatency = run {
-                val live = liveSamples[OurplayRuntime.coreFlow.value.node]
-                live?.lastOrNull() ?: nodeStats[OurplayRuntime.coreFlow.value.node]?.samples?.lastOrNull()
+                if (customSel != null) {
+                    customLatency[customSel.addr]
+                } else {
+                    val live = liveSamples[OurplayRuntime.coreFlow.value.node]
+                    live?.lastOrNull() ?: nodeStats[OurplayRuntime.coreFlow.value.node]?.samples?.lastOrNull()
+                }
             },
             nodeJitter = run {
-                val live = liveSamples[OurplayRuntime.coreFlow.value.node]
-                if (!live.isNullOrEmpty()) {
-                    if (live.size < 2) null else {
-                        val mean = live.average()
-                        kotlin.math.sqrt(live.sumOf { (it - mean) * (it - mean) } / live.size).toLong()
+                if (customSel != null) null else {
+                    val live = liveSamples[OurplayRuntime.coreFlow.value.node]
+                    if (!live.isNullOrEmpty()) {
+                        if (live.size < 2) null else {
+                            val mean = live.average()
+                            kotlin.math.sqrt(live.sumOf { (it - mean) * (it - mean) } / live.size).toLong()
+                        }
+                    } else {
+                        nodeStats[OurplayRuntime.coreFlow.value.node]?.jitter
                     }
-                } else {
-                    nodeStats[OurplayRuntime.coreFlow.value.node]?.jitter
                 }
             },
             nodeText = CustomNodeStore.selected(this)?.let { "自定义 · ${it.name}" }
@@ -625,6 +639,9 @@ class MainActivity : AppCompatActivity() {
             } else {
                 CustomNodeStore.selected(this)?.let { "标准 SS（支持 UDP）· ${it.addr}" } ?: nodeDetail
             },
+            customActive = customSel != null,
+            customNodeName = customSel?.name.orEmpty(),
+            customNodeProtocol = customSel?.protoLabel.orEmpty(),
             regions = buildRegionItems(selectedReady = core.ready && healthy),
             portInfo = if (mode == ConnMode.MODE_PORT && connected) buildPortInfo() else null,
             portAuth = if (mode == ConnMode.MODE_PORT && connected) ConnMode.auth(this) else null,
@@ -1638,17 +1655,22 @@ class MainActivity : AppCompatActivity() {
     private fun preflightCustomNode(node: CustomNode, done: (Boolean) -> Unit) {
         Toast.makeText(this, "检查节点可用性…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
+            val ms = withContext(Dispatchers.IO) {
                 runCatching {
+                    val started = System.currentTimeMillis()
                     java.net.Socket().use { s ->
                         s.connect(java.net.InetSocketAddress(node.host, node.port), 2000)
                     }
-                }.isSuccess
+                    System.currentTimeMillis() - started
+                }.getOrNull()
             }
+            // 预检顺带记录节点延迟，连接页「节点延迟」即取此值
+            customLatency = if (ms != null) customLatency + (node.addr to ms)
+            else customLatency - node.addr
             OurplayVpnService.appendLog(
-                "preflight: ${node.addr} ${if (ok) "ok" else "unreachable"}",
+                "preflight: ${node.addr} ${if (ms != null) "ok ${ms}ms" else "unreachable"}",
             )
-            done(ok)
+            done(ms != null)
         }
     }
 

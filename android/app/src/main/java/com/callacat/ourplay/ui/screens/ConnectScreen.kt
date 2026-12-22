@@ -43,6 +43,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -134,9 +135,10 @@ private fun ConnectScreenBody(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // 地区卡：空闲显示宫格；连接/连接中只显示当前地区（其余隐藏）
+                // 地区卡：自定义节点无「地区」概念，整卡换成「当前节点」卡；
+                // 官方节点空闲显示宫格，连接/连接中只显示当前地区（其余隐藏）
                 SectionCard(
-                    title = "地区",
+                    title = if (state.customActive) "当前节点" else "地区",
                     actions = {
                         TextButton(
                             onClick = { actions.onNodeRescan() },
@@ -146,39 +148,49 @@ private fun ConnectScreenBody(
                         }
                     },
                 ) {
-                    val regionTransition = if (reduce) {
-                        fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+                    if (state.customActive) {
+                        ActiveCustomNodeCard(
+                            name = state.customNodeName,
+                            protocol = state.customNodeProtocol,
+                            mode = state.buttonMode,
+                            latency = state.nodeLatency,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     } else {
-                        fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) togetherWith
-                            fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT))
-                    }
-                    AnimatedContent(
-                        targetState = idle,
-                        transitionSpec = { regionTransition },
-                        label = "region-body",
-                    ) { isIdle ->
-                        if (isIdle) {
-                            RegionGrid(
-                                regions = state.regions,
-                                onSelect = actions.onRegionSelect,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                        val regionTransition = if (reduce) {
+                            fadeIn(tween(90)) togetherWith fadeOut(tween(60))
                         } else {
-                            ActiveRegionCard(
-                                region = state.regions.firstOrNull { it.selected }
-                                    ?: state.regions.firstOrNull(),
-                                mode = state.buttonMode,
-                                nodeLatency = state.nodeLatency,
-                                nodeJitter = state.nodeJitter,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) togetherWith
+                                fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT))
+                        }
+                        AnimatedContent(
+                            targetState = idle,
+                            transitionSpec = { regionTransition },
+                            label = "region-body",
+                        ) { isIdle ->
+                            if (isIdle) {
+                                RegionGrid(
+                                    regions = state.regions,
+                                    onSelect = actions.onRegionSelect,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                ActiveRegionCard(
+                                    region = state.regions.firstOrNull { it.selected }
+                                        ?: state.regions.firstOrNull(),
+                                    mode = state.buttonMode,
+                                    nodeLatency = state.nodeLatency,
+                                    nodeJitter = state.nodeJitter,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
 
-                // 节点卡：仅空闲态显示（连接后隐藏，让位给连接详情）
+                // 节点卡：仅空闲态显示（连接后隐藏，让位给连接详情）；自定义节点下不显示官方内联节点
                 AnimatedVisibility(
-                    visible = idle,
+                    visible = idle && !state.customActive,
                     enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
                         expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
                     exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
@@ -723,6 +735,76 @@ private fun ActiveRegionCard(
                         scheme.onSurfaceVariant
                     },
                 )
+            }
+        }
+    }
+}
+
+/** 自定义节点的「当前节点」卡：节点名 / 协议徽标 / 状态或延迟（无地区概念）。 */
+@Composable
+private fun ActiveCustomNodeCard(
+    name: String,
+    protocol: String,
+    mode: ButtonMode,
+    latency: Long?,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier.height(84.dp),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = scheme.surfaceContainerHigh,
+            contentColor = scheme.onSurface,
+        ),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name.ifBlank { "自定义节点" },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                val status = when (mode) {
+                    ButtonMode.Connected -> buildString {
+                        append("已连接")
+                        latency?.let { append(" · ${it}ms") }
+                    }
+                    ButtonMode.Connecting -> "连接中…"
+                    else -> "未连接"
+                }
+                AnimatedValueText(
+                    text = status,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (mode == ButtonMode.Connected) {
+                        AppTheme.stateConnected
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
+                )
+            }
+            if (protocol.isNotBlank()) {
+                Spacer(Modifier.width(10.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = scheme.surfaceContainerHighest,
+                    contentColor = scheme.onSurface,
+                ) {
+                    Text(
+                        text = protocol,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
     }
