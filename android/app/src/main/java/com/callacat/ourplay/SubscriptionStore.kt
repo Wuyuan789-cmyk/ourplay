@@ -9,7 +9,7 @@ import org.json.JSONObject
  *
  * 参照 FlClash 的产品形态：一条订阅 = 一个 URL + 自动更新间隔 + 上次更新时间 +
  * 流量配额（来自响应头 subscription-userinfo）。本项目只取节点，不跑 Clash 内核，
- * 节点解析后统一进 [CustomNodeStore]，连接链路仍走现有 Xray / 内核。
+ * 节点解析后统一进 [CustomNodeStore]，连接时由 mihomo 承载。
  */
 data class SubscriptionProfile(
     val id: String,

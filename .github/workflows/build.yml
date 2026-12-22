@@ -129,16 +129,6 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
             -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
           for f in android/app/src/main/jniLibs/*/*.so; do sha256sum "$f"; done
-      - name: Fetch Xray-core v25.10.15 (libxray.so)
-        run: |
-          set -e
-          curl -fsSL -o /tmp/xray-arm64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-arm64-v8a.zip
-          # 锚定官方 SHA2-256（取自 v25.10.15 release 的 .dgst）：上游资产被替换就直接失败，
-          # 不会把来路不明的二进制打进 APK
-          echo "67ea391812f90fa17e29a60c8faa834bcf30ead0f84eb6b2bbd2d398d56b759e  /tmp/xray-arm64.zip" | sha256sum -c -
-          unzip -j -o /tmp/xray-arm64.zip xray -d /tmp/xray-arm64
-          install -m 755 /tmp/xray-arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
-          for f in android/app/src/main/jniLibs/*/libxray.so; do sha256sum "$f"; done
       - name: Install Android NDK (for mihomo core)
         run: |
           set -e
@@ -311,16 +301,6 @@ jobs:
           V="${GITHUB_REF_NAME#v}"
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$V" \
             -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
-      - name: Fetch Xray-core v25.10.15 (libxray.so)
-        run: |
-          set -e
-          curl -fsSL -o /tmp/xray-arm64.zip https://github.com/XTLS/Xray-core/releases/download/v25.10.15/Xray-linux-arm64-v8a.zip
-          # 锚定官方 SHA2-256（取自 v25.10.15 release 的 .dgst）：上游资产被替换就直接失败，
-          # 不会把来路不明的二进制打进 APK
-          echo "67ea391812f90fa17e29a60c8faa834bcf30ead0f84eb6b2bbd2d398d56b759e  /tmp/xray-arm64.zip" | sha256sum -c -
-          unzip -j -o /tmp/xray-arm64.zip xray -d /tmp/xray-arm64
-          install -m 755 /tmp/xray-arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
-          for f in android/app/src/main/jniLibs/*/libxray.so; do sha256sum "$f"; done
       - name: Install Android NDK (for mihomo core)
         run: |
           set -e

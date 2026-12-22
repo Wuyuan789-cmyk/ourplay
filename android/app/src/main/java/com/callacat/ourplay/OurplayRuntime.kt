@@ -149,10 +149,8 @@ object OurplayRuntime {
         upstreamProxy: String = "",
         upstreamProxyToken: String = "",
         protectSocket: String = "",
-        customNode: String? = null,
         rulesPath: String? = null,
         directAll: Boolean = false,
-        upstreamSocksAuth: String = "",
     ): Boolean {
         if (process?.alive() == true) return true
         appContext = ctx.applicationContext
@@ -161,16 +159,6 @@ object OurplayRuntime {
         if (!verifyBinary(bin)) return false
 
         val args = mutableListOf(bin.absolutePath, "-listen", listen, "-region", region)
-        // 自定义节点：内核会跳过登录/目录/取票，用标准 SS 直连该节点
-        // 凭据走临时文件而不是 argv：进程参数在 /proc/<pid>/cmdline 里对 root/adb 可见
-        if (!customNode.isNullOrBlank()) {
-            val f = writeSecretFile(ctx, "custom-node", customNode)
-            if (f == null) {
-                Log.e(TAG, "写自定义节点凭据文件失败")
-                return false
-            }
-            args += listOf("-custom-node-file", f.absolutePath)
-        }
         if (directAll) args += listOf("-direct-all")
         // Android：内核出自己的 socket 必须交给 App 调 VpnService.protect，否则会被本 App 的 TUN 捕获
         if (protectSocket.isNotBlank()) args += listOf("-protect-socket", protectSocket)
@@ -185,24 +173,6 @@ object OurplayRuntime {
         }
         if (node.isNotBlank()) {
             args += listOf("-node", node)
-        }
-        // 自定义 vless/vmess 节点：协议细节（ws/grpc、flow=vision、reality、allowInsecure、uTLS）
-        // 交给 Xray 外部内核；它在本地开 SOCKS5 入口，Go 内核用 -upstream-socks 把流量转过去。
-        if (!customNode.isNullOrBlank()) {
-            val sel = CustomNodeStore.selected(ctx)
-            if (sel != null && XrayRunner.supports(sel)) {
-                val socks = XrayRunner.start(ctx, sel)
-                if (socks != null) {
-                    args += listOf("-upstream-socks", socks.address)
-                    if (socks.auth.isNotBlank()) args += listOf("-upstream-socks-auth", socks.auth)
-                } else {
-                    Log.w(TAG, "xray 启动失败，回退内置协议实现")
-                }
-            } else {
-                XrayRunner.stop()
-            }
-        } else {
-            XrayRunner.stop()
         }
         val pb = ProcessBuilder(args).apply {
             directory(ctx.filesDir)
@@ -259,7 +229,6 @@ object OurplayRuntime {
         // SIGSTOP/卡死的内核不响应 SIGTERM，会一直占着 1080 让新内核 bind 失败；
         // pkill -9 兜底按名字清理本 App 的内核进程。
         killStale()
-        XrayRunner.stop()
         lastLog = "stopped"
         Log.i(TAG, lastLog)
     }
@@ -288,7 +257,7 @@ object OurplayRuntime {
 
     private fun killStale() {
         runCatching {
-            ProcessBuilder("sh", "-c", "pkill -9 -f libourplay.so; pkill -9 -f libxray.so")
+            ProcessBuilder("sh", "-c", "pkill -9 -f libourplay.so")
                 .redirectErrorStream(true).start().waitFor()
         }
     }

@@ -16,7 +16,7 @@ import java.io.File
  *   - 每个出站 socket 通过 [Protector] 回到 App 调 VpnService.protect(fd)，
  *     否则内核自己的连接会被本 App 的 TUN 捕获，形成自环直到超时。
  *
- * 自定义节点不再经过 Go 内核 / HEV / Xray：协议解析、分流、DNS 都由 mihomo 负责。
+ * 自定义节点不再经过 Go 内核 / HEV：协议解析、分流、DNS 都由 mihomo 负责。
  */
 object MihomoEngine {
 

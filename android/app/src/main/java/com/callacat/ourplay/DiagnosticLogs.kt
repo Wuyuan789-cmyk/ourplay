@@ -18,7 +18,7 @@ import java.util.Locale
 object DiagnosticLogs {
 
     /** 由「诊断日志」弹窗管理（清除）的日志文件。 */
-    val FILES = listOf("vpn.log", "core.log", "crash.log", "session.log", "xray.log")
+    val FILES = listOf("vpn.log", "core.log", "crash.log", "session.log")
 
     /**
      * 日志里的订阅链接脱敏。
@@ -110,9 +110,6 @@ object DiagnosticLogs {
             append("\n\n==== session.log（最近 $sessionLines 行）====\n")
             append(tail(dir, "session.log", sessionLines))
 
-            append("\n\n==== xray.log（最近 $sessionLines 行）====\n")
-            append(tail(dir, "xray.log", sessionLines))
-
             val pair = File(ctx.noBackupFilesDir, "adb-pairing-diagnostic.txt")
             if (pair.exists()) {
                 append("\n\n==== 配对诊断 ====\n")
@@ -133,7 +130,6 @@ object DiagnosticLogs {
             "vpn.log" to tail(dir, "vpn.log", 200),
             "core.log" to tail(dir, "core.log", 300),
             "crash.log" to tail(dir, "crash.log", 200),
-            "xray.log" to tail(dir, "xray.log", 200),
             "会话" to sessionSection(ctx),
             "logcat" to logcatTail(300),
         )

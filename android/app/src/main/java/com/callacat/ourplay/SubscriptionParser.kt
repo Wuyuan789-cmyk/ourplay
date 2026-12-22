@@ -160,7 +160,7 @@ object SubscriptionParser {
                 "alpn" -> alpn = v
             }
         }
-        // 传输安全交给 Xray 内核处理（tls / reality / none）
+        // 传输安全字段（tls / reality / none）原样写进节点 YAML，由 mihomo 处理
         if (security != "tls" && security != "reality" && security != "none") return null
         if (sni.isBlank() && hostHdr.isNotBlank()) sni = hostHdr
         val raw = buildVlessYaml(host, port, uuid, flow, security, sni, insecure, fp, pbk, sid, alpn, net, path, hostHdr, serviceName)

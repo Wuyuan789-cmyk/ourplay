@@ -118,7 +118,6 @@ class OurplayVpnService : VpnService() {
             var started = OurplayRuntime.start(
                 this, region, node,
                 protectSocket = PROTECT_SOCKET,
-                customNode = CustomNodeStore.selected(this)?.coreArg,
                 rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                 directAll = RouteConfig.mode(this) == RouteMode.Direct,
             )
@@ -134,7 +133,6 @@ class OurplayVpnService : VpnService() {
                 started = OurplayRuntime.start(
                     this, region, node,
                     protectSocket = PROTECT_SOCKET,
-                    customNode = CustomNodeStore.selected(this)?.coreArg,
                 )
                 ready = started && waitCoreReady(CORE_READY_TIMEOUT_MS)
                 vpnLog("vpn: retry core start=$started ready=$ready")
@@ -424,7 +422,6 @@ class OurplayVpnService : VpnService() {
                             prefs().getString(PREF_REGION, "hk") ?: "hk",
                             prefs().getString(PREF_NODE, "").orEmpty(),
                             protectSocket = PROTECT_SOCKET,
-                            customNode = CustomNodeStore.selected(this)?.coreArg,
                             rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                             directAll = RouteConfig.mode(this) == RouteMode.Direct,
                         )
@@ -678,7 +675,6 @@ class OurplayVpnService : VpnService() {
         if (!OurplayRuntime.start(
                 this, region, node,
                 protectSocket = PROTECT_SOCKET,
-                customNode = CustomNodeStore.selected(this)?.coreArg,
                 rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                 directAll = RouteConfig.mode(this) == RouteMode.Direct,
             )

@@ -8,7 +8,7 @@ import org.json.JSONObject
  * 订阅（配置档）的更新编排：下载 → 解析 → 覆盖节点 → 回写配额与时间。
  *
  * 参照 FlClash 的产品形态，但只做「节点」这一层：不引入 Clash 内核、不跑规则组，
- * 解析出来的节点统一进 [CustomNodeStore]，连接链路仍走现有 Xray / 内核。
+ * 解析出来的节点统一进 [CustomNodeStore]，连接时由 mihomo 承载。
  */
 object SubscriptionManager {
 
