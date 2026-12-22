@@ -122,6 +122,8 @@ class MainActivity : AppCompatActivity() {
             CustomNodeStore.select(this, node)
             reloadCustomNodes()
         nodeStats = NodeStatsStore.load(this)
+            // 节点页切换（含切回官方）后立即刷新连接页，否则 connectState 会停在旧节点
+            render()
             // 切换节点需要重连才生效
             if (isOn()) {
                 Toast.makeText(this, "已切换，断开重连后生效", Toast.LENGTH_SHORT).show()

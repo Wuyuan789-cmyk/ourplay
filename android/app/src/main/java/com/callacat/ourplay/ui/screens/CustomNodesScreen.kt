@@ -237,6 +237,13 @@ fun CustomNodesScreen(
                 }
             }
 
+            // 官方节点：撤销自定义选择、切回内置地区线路
+            OfficialNodeCard(
+                selected = selectedAddr == null,
+                onSelect = { onSelect(null) },
+            )
+            Spacer(Modifier.height(D.gap))
+
             if (nodes.isEmpty()) {
                 Text(
                     text = "暂无自定义节点 · 添加订阅或添加节点后开始测速",
@@ -725,6 +732,65 @@ private fun NodeCard(
                         modifier = Modifier.size(14.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 「官方节点」选项：撤销自定义节点选择、切回内置地区线路。
+ * 选中态与 NodeCard 一致（secondaryContainer + 对勾），让「官方/自定义」的切换一目了然。
+ */
+@Composable
+private fun OfficialNodeCard(
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "official-node-container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "official-node-content",
+    )
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
+        border = BorderStroke(1.dp, if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "官方节点",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "内置地区线路 · 无需订阅",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+                )
+            }
+            if (selected) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = "当前使用官方节点",
+                    tint = scheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }
