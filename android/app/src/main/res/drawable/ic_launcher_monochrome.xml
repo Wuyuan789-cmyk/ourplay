@@ -1,48 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 穆夏风格 App 图标：由 tools/mucha/gen_app_icon.py 生成，改参数请改脚本并重跑 -->
+<!-- App 图标单色层（主题图标）：由 tools/mucha/gen_app_icon.py 生成，改参数请改脚本并重跑 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108.0dp"
-    android:height="108.0dp"
-    android:viewportWidth="108.0"
-    android:viewportHeight="108.0">
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
     <path
-        android:name="ring_outer"
-        android:fillColor="#00000000"
-        android:strokeColor="#000000"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M24,54a30,30 0 1,0 60,0a30,30 0 1,0 -60,0" />
-    <path
-        android:name="dots"
         android:fillColor="#000000"
-        android:pathData="M53.05,28a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M61.08,29.27a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M68.33,32.97a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M74.08,38.72a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M77.78,45.97a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M79.05,54a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M77.78,62.03a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M74.08,69.28a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M68.33,75.03a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M61.08,78.73a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M53.05,80a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M45.02,78.73a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M37.77,75.03a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M32.02,69.28a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M28.32,62.03a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M27.05,54a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M28.32,45.97a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M32.02,38.72a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M37.77,32.97a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0 M45.02,29.27a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0" />
-    <path
-        android:name="ring_inner"
-        android:fillColor="#00000000"
-        android:strokeColor="#000000"
-        android:strokeWidth="0.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M32.5,54a21.5,21.5 0 1,0 43,0a21.5,21.5 0 1,0 -43,0" />
-    <path
-        android:name="curl_left"
-        android:fillColor="#00000000"
-        android:strokeColor="#000000"
-        android:strokeWidth="1.15"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M31,59.5 C26,57.4 23,61 23.4,65.2 C23.8,69 26.6,71.4 28.8,70.4" />
-    <path
-        android:name="curl_right"
-        android:fillColor="#00000000"
-        android:strokeColor="#000000"
-        android:strokeWidth="1.15"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M77,59.5 C82,57.4 85,61 84.6,65.2 C84.2,69 81.4,71.4 79.2,70.4" />
-    <path
-        android:name="bolt"
-        android:fillColor="#000000"
-        android:pathData="M57.5,30.5L41.5,57.5H51.5L48.5,77.5L70.5,48.5H57.5Z" />
+        android:fillType="evenOdd"
+        android:pathData="M54,24 L32,33 L32,50 Q32,70 54,85 Q76,70 76,50 L76,33 Z M57,37 L43,58 L52,58 L49,74 L65,52 L56,52 Z" />
 </vector>
