@@ -47,13 +47,10 @@ data class SubscriptionProfile(
 
 object SubscriptionStore {
 
-    private const val PREFS = "ourplay"
     private const val KEY_LIST = "subscriptions"
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
     fun load(ctx: Context): List<SubscriptionProfile> {
-        val raw = prefs(ctx).getString(KEY_LIST, "[]") ?: "[]"
+        val raw = SecurePrefs.get(ctx, KEY_LIST) ?: "[]"
         val arr = runCatching { JSONArray(raw) }.getOrElse { return emptyList() }
         val out = mutableListOf<SubscriptionProfile>()
         for (i in 0 until arr.length()) {
@@ -97,7 +94,7 @@ object SubscriptionStore {
                     .put("lastError", s.lastError),
             )
         }
-        prefs(ctx).edit().putString(KEY_LIST, arr.toString()).apply()
+        SecurePrefs.put(ctx, KEY_LIST, arr.toString())
     }
 
     fun add(ctx: Context, sub: SubscriptionProfile): SubscriptionProfile {

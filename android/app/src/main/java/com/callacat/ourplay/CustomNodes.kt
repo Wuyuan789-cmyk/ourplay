@@ -60,10 +60,8 @@ object CustomNodeStore {
     private const val PREF_LIST = "custom_nodes"
     private const val PREF_SELECTED = "custom_selected"
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("ourplay", Context.MODE_PRIVATE)
-
     fun load(ctx: Context): List<CustomNode> {
-        val raw = prefs(ctx).getString(PREF_LIST, "[]") ?: "[]"
+        val raw = SecurePrefs.get(ctx, PREF_LIST) ?: "[]"
         val arr = runCatching { JSONArray(raw) }.getOrElse { return emptyList() }
         return (0 until arr.length()).mapNotNull { i ->
             runCatching {
@@ -128,28 +126,17 @@ object CustomNodeStore {
                     .put("raw", n.raw ?: ""),
             )
         }
-        prefs(ctx).edit().putString(PREF_LIST, arr.toString()).apply()
+        SecurePrefs.put(ctx, PREF_LIST, arr.toString())
     }
-
-    fun add(ctx: Context, node: CustomNode) = save(ctx, load(ctx) + node)
 
     fun remove(ctx: Context, node: CustomNode) {
         save(ctx, load(ctx).filterNot { it.host == node.host && it.port == node.port })
         if (selectedAddr(ctx) == node.addr) select(ctx, null)
     }
 
-    fun toggleFavorite(ctx: Context, node: CustomNode) {
-        save(
-            ctx,
-            load(ctx).map {
-                if (it.host == node.host && it.port == node.port) it.copy(favorite = !it.favorite) else it
-            },
-        )
-    }
-
     /** 当前选中的自定义节点地址（null = 用官方节点）。 */
     fun selectedAddr(ctx: Context): String? =
-        prefs(ctx).getString(PREF_SELECTED, null)?.takeIf { it.isNotBlank() }
+        SecurePrefs.get(ctx, PREF_SELECTED)?.takeIf { it.isNotBlank() }
 
     fun selected(ctx: Context): CustomNode? {
         val addr = selectedAddr(ctx) ?: return null
@@ -157,7 +144,9 @@ object CustomNodeStore {
     }
 
     fun select(ctx: Context, node: CustomNode?) {
-        prefs(ctx).edit().putString(PREF_SELECTED, node?.addr ?: "").apply()
+        val addr = node?.addr
+        if (addr.isNullOrBlank()) SecurePrefs.remove(ctx, PREF_SELECTED)
+        else SecurePrefs.put(ctx, PREF_SELECTED, addr)
     }
 
     /** 解析 ss:// 链接（实现见 SubscriptionParser，纯 JVM 可单测）。 */
