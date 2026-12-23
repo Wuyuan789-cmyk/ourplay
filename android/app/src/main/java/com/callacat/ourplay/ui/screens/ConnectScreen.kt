@@ -2,11 +2,10 @@ package com.callacat.ourplay.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -19,7 +18,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -458,14 +456,32 @@ private fun ConnectCard(
                 modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                DetailRow("站内 IP", state.localIp.ifBlank { "—" })
-                DetailRow("站外 IP", state.exitIp.ifBlank { "—" })
-                if (state.serviceProbes.isNotEmpty()) {
-                    ServiceProbeGrid(
-                        probes = state.serviceProbes,
-                        probing = state.siteProbing,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                // IP 结果比连接状态晚到：数值滑动淡入，避免「—」直接跳成 IP
+                val reveal = if (reduce) {
+                    fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.MICRO))
+                } else {
+                    (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                        slideInVertically(tween(Motion.ENTER, easing = Motion.EASE)) { it / 3 }) togetherWith
+                        (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                            slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 3 })
+                }
+                DetailRow("站内 IP", state.localIp.ifBlank { "—" }, valueTransition = reveal)
+                DetailRow("站外 IP", state.exitIp.ifBlank { "—" }, valueTransition = reveal)
+                // 站点格由探测结果决定是否出现：整块淡入并撑开，不能凭空插入
+                AnimatedVisibility(
+                    visible = state.serviceProbes.isNotEmpty(),
+                    enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                        expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+                    exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                        shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+                ) {
+                    if (state.serviceProbes.isNotEmpty()) {
+                        ServiceProbeGrid(
+                            probes = state.serviceProbes,
+                            probing = state.siteProbing,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         }
@@ -574,8 +590,6 @@ private fun NodeChips(
                 addr = "",
                 latency = null,
                 selected = pinnedAddr.isBlank(),
-                unavailable = false,
-                probed = true,
             ),
         )
         addAll(nodes.take(5).map { it.copy(selected = it.addr == pinnedAddr) })
@@ -937,6 +951,7 @@ private fun DetailRow(
     label: String,
     value: String,
     valueColor: Color? = null,
+    valueTransition: ContentTransform? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -962,6 +977,7 @@ private fun DetailRow(
             color = animatedColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            transition = valueTransition,
         )
     }
 }

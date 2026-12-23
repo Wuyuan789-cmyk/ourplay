@@ -37,19 +37,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -76,6 +73,7 @@ import com.callacat.ourplay.CustomNode
 import com.callacat.ourplay.R
 import com.callacat.ourplay.SubscriptionProfile
 import com.callacat.ourplay.ui.components.D
+import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
@@ -168,121 +166,129 @@ fun CustomNodesScreen(
                 .fillMaxWidth()
                 .heightIn(min = minH)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = D.screenH),
+                .padding(horizontal = D.screenH, vertical = D.gap),
+            verticalArrangement = Arrangement.spacedBy(D.gap),
         ) {
             // ---- 订阅（配置档）：FlClash 式的订阅列表，可手动/自动更新 ----
-            SectionHeader(
-                title = "订阅",
-                count = subscriptions.size.takeIf { it > 0 },
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(D.gap)) {
-                    AssistChip(
-                        onClick = { showProfile = true },
-                        label = { Text("＋订阅") },
-                    )
-                    AssistChip(
-                        onClick = onSubscriptionUpdateAll,
-                        enabled = subscriptions.any { it.due() },
-                        label = { Text("更新到期订阅") },
-                    )
-                }
-            }
-            if (subscriptions.isEmpty()) {
-                Text(
-                    text = "还没有订阅 · 添加机场订阅链接后可一键更新节点",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = D.gap),
-                )
-            } else {
-                subscriptions.forEach { profile ->
-                    SubscriptionCard(
-                        profile = profile,
-                        updating = profile.id in updatingSubscriptions,
-                        onUpdate = { onSubscriptionUpdate(profile.id) },
-                        onDelete = { pendingProfileDelete = profile },
-                        onToggleAuto = { enabled -> onSubscriptionToggleAuto(profile.id, enabled) },
-                    )
-                }
-                Spacer(Modifier.height(D.gap))
-            }
-
-            SectionHeader(
-                title = "已保存的自定义节点",
-                count = nodes.size.takeIf { it > 0 },
-            ) {
-                // 一键测速：FlClash 式全局测速入口，取代每张卡上的单点测速按钮
-                if (customTestingAll) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = scheme.primary,
+            SectionCard(
+                title = if (subscriptions.isEmpty()) "订阅" else "订阅 · ${subscriptions.size}",
+                actions = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(D.gap)) {
+                        AssistChip(
+                            onClick = { showProfile = true },
+                            label = { Text("＋订阅") },
                         )
-                        Text(
-                            text = "测速中",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 6.dp),
+                        AssistChip(
+                            onClick = onSubscriptionUpdateAll,
+                            enabled = subscriptions.any { it.due() },
+                            label = { Text("更新到期订阅") },
                         )
                     }
+                },
+            ) {
+                if (subscriptions.isEmpty()) {
+                    EmptyHint("还没有订阅 · 添加机场订阅链接后可一键更新节点")
                 } else {
-                    TextButton(
-                        onClick = onTestAll,
-                        enabled = nodes.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text("测速", style = MaterialTheme.typography.labelLarge)
+                    subscriptions.forEachIndexed { index, profile ->
+                        if (index > 0) Spacer(Modifier.height(D.gap))
+                        SubscriptionCard(
+                            profile = profile,
+                            updating = profile.id in updatingSubscriptions,
+                            onUpdate = { onSubscriptionUpdate(profile.id) },
+                            onDelete = { pendingProfileDelete = profile },
+                            onToggleAuto = { enabled -> onSubscriptionToggleAuto(profile.id, enabled) },
+                        )
                     }
                 }
             }
 
-            // 官方节点：撤销自定义选择、切回内置地区线路
-            OfficialNodeCard(
-                selected = selectedAddr == null,
-                onSelect = { onSelect(null) },
-            )
-            Spacer(Modifier.height(D.gap))
-
-            if (nodes.isEmpty()) {
-                Text(
-                    text = "暂无自定义节点 · 添加订阅或添加节点后开始测速",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = D.gap),
-                )
-            }
-
-            nodes.chunked(2).forEach { rowNodes ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = D.gap),
-                    horizontalArrangement = Arrangement.spacedBy(D.gap),
-                ) {
-                    rowNodes.forEach { node ->
-                        val addr = node.addr
-                        key(addr) {
-                            Box(Modifier.weight(1f)) {
-                                NodeCell(
-                                    node = node,
-                                    selected = node.addr == selectedAddr,
-                                    latencyMs = latencyOf(node.addr),
-                                    failed = addr in failedAddrs,
-                                    measuring = customTestingAll,
-                                    leaving = addr in leaving,
-                                    onSelect = { onSelect(node) },
-                                    onDelete = { pendingDelete = node },
-                                )
-                            }
+            SectionCard(
+                title = if (nodes.isEmpty()) "已保存的自定义节点" else "已保存的自定义节点 · ${nodes.size}",
+                actions = {
+                    // 一键测速：FlClash 式全局测速入口，取代每张卡上的单点测速按钮
+                    if (customTestingAll) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = scheme.primary,
+                            )
+                            Text(
+                                text = "测速中",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    } else {
+                        TextButton(
+                            onClick = onTestAll,
+                            enabled = nodes.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text("测速", style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    repeat(2 - rowNodes.size) { Spacer(Modifier.weight(1f)) }
+                },
+            ) {
+                // 官方节点：撤销自定义选择、切回内置地区线路
+                OfficialNodeCard(
+                    selected = selectedAddr == null,
+                    onSelect = { onSelect(null) },
+                )
+
+                if (nodes.isEmpty()) {
+                    Spacer(Modifier.height(D.gap))
+                    EmptyHint("暂无自定义节点 · 添加订阅或添加节点后开始测速")
+                } else {
+                    Spacer(Modifier.height(D.gap))
+                    nodes.chunked(2).forEach { rowNodes ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = D.gap),
+                            horizontalArrangement = Arrangement.spacedBy(D.gap),
+                        ) {
+                            rowNodes.forEach { node ->
+                                val addr = node.addr
+                                key(addr) {
+                                    Box(Modifier.weight(1f)) {
+                                        NodeCell(
+                                            node = node,
+                                            selected = node.addr == selectedAddr,
+                                            latencyMs = latencyOf(node.addr),
+                                            failed = addr in failedAddrs,
+                                            measuring = customTestingAll,
+                                            leaving = addr in leaving,
+                                            onSelect = { onSelect(node) },
+                                            onDelete = { pendingDelete = node },
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(2 - rowNodes.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                 }
             }
-
-            Spacer(Modifier.height(D.gap))
         }
+    }
+}
+
+/** 空状态占位：卡内的浅色提示块，避免裸文字直接浮在卡片里。 */
+@Composable
+private fun EmptyHint(text: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+        )
     }
 }
 
@@ -315,9 +321,7 @@ private fun SubscriptionCard(
         "上次更新 ${relativeTime(profile.lastUpdatedAt)}"
     }
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = D.gap),
+        modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = scheme.surfaceContainerLow,
@@ -796,48 +800,4 @@ private fun OfficialNodeCard(
     }
 }
 
-@Composable
-private fun Field(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        singleLine = true,
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 6.dp),
-    )
-}
 
-/** 分组标题：titleMedium 主色 + 计数弱化后缀，右侧可放动作；与卡内标题拉开层级。 */
-@Composable
-private fun SectionHeader(
-    title: String,
-    count: Int? = null,
-    actions: (@Composable () -> Unit)? = null,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = D.groupTop, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        if (count != null) {
-            Text(
-                text = "· $count",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        actions?.invoke()
-    }
-}

@@ -44,8 +44,6 @@ data class ConnectUiState(
     val nodeText: String = "",
     /** 用户固定的节点地址（空 = 自动选择），节点卡用它标选中态。 */
     val pinnedNodeAddr: String = "",
-    /** 节点行副标题：自动测速说明或“手动固定”。 */
-    val nodeDetail: String = "",
     /** true = 当前选中/连接的是自定义节点：无「地区」概念，地区卡换成「当前节点」卡。 */
     val customActive: Boolean = false,
     /** 自定义节点名（当前节点卡主文案）。 */
@@ -54,8 +52,6 @@ data class ConnectUiState(
     val customNodeProtocol: String = "",
     /** 下拉刷新/自动测速进行中（驱动下拉指示器转圈）。 */
     val refreshing: Boolean = false,
-    /** 当前地区最近几次实测延迟（画质量曲线）。 */
-    val latencyHistory: List<Long> = emptyList(),
     /** 当前使用节点的最近一次实测延迟（连接后显示在地区旁边）。 */
     val nodeLatency: Long? = null,
     /** 当前使用节点的延迟抖动（标准差 ms）。 */
@@ -105,8 +101,6 @@ data class SettingsUiState(
     val udpTestText: String = "未测试",
     /** 当前分流模式名（全局代理 / 规则分流 / 全部直连）。 */
     val routeText: String = "全局代理",
-    /** 当前分流模式的 key（global / rule / direct），供 SegmentedButton 使用。 */
-    val routeKey: String = "global",
     /** 权限检测：每项带上当前授权状态，进入设置页/回前台时刷新。 */
     val permissions: List<PermissionUi> = emptyList(),
 )
@@ -118,18 +112,6 @@ data class NodeItemUi(
     /** null = 自动行或没有延迟数据。 */
     val latency: Long?,
     val selected: Boolean,
-    val unavailable: Boolean = false,
-    /** 固定节点失效回退的红色徽标文案。 */
-    val badge: String? = null,
-    /** 延迟抖动（标准差 ms）；null = 样本不足。 */
-    val jitter: Long? = null,
-    /** 探活累计失效次数。 */
-    val fails: Int = 0,
-    /** 最近延迟采样（画迷你曲线）。 */
-    val history: List<Long> = emptyList(),
-    /** false = 本轮未测速（可点选，只是没有延迟数据）。 */
-    val probed: Boolean = true,
-    val isAuto: Boolean = false,
 )
 
 /** 分应用代理页的一条应用（图标在后台解码好再传进来）。 */
@@ -157,12 +139,9 @@ class AppActions(
     val onUdpTest: () -> Unit,
     /** 打开分流模式选择弹窗。 */
     val onRouteClick: () -> Unit,
-    /** 节点页动作：添加 / 选中 / 删除 / 收藏 / 测速。 */
-    val onCustomAdd: (com.callacat.ourplay.CustomNode) -> Unit,
+    /** 节点页动作：选中 / 删除 / 全部测速。 */
     val onCustomSelect: (com.callacat.ourplay.CustomNode?) -> Unit,
     val onCustomDelete: (com.callacat.ourplay.CustomNode) -> Unit,
-    val onCustomFav: (com.callacat.ourplay.CustomNode) -> Unit,
-    val onCustomTest: (com.callacat.ourplay.CustomNode) -> Unit,
     val onCustomTestAll: () -> Unit,
     /** 订阅（配置档）：新增 / 更新 / 全部更新 / 删除 / 开关自动更新。 */
     val onSubscriptionAdd: (name: String, url: String, intervalHours: Int) -> Unit,

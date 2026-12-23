@@ -37,7 +37,7 @@ import com.callacat.ourplay.ui.PermissionUi
 import com.callacat.ourplay.ui.RegionUi
 import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.SettingsUiState
-import com.callacat.ourplay.ui.theme.LocalUiStyle
+import com.callacat.ourplay.ui.components.FirstRunTermsDialog
 import com.callacat.ourplay.ui.theme.MuchaDay
 import com.callacat.ourplay.ui.theme.MuchaNight
 import com.callacat.ourplay.ui.theme.OurplayTheme
@@ -59,9 +59,6 @@ import java.net.Socket
 import java.net.URL
 import java.util.Collections
 import java.util.Locale
-import androidx.compose.ui.graphics.toArgb
-import com.callacat.ourplay.ui.theme.MaterialDay
-import com.callacat.ourplay.ui.theme.MaterialNight
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -113,11 +110,6 @@ class MainActivity : AppCompatActivity() {
         onStyleClick = { showStyleDialog() },
         onUdpTest = { runUdpSelfTest() },
         onRouteClick = { showRouteDialog() },
-        onCustomAdd = { node ->
-            CustomNodeStore.add(this, node)
-            reloadCustomNodes()
-        nodeStats = NodeStatsStore.load(this)
-        },
         onCustomSelect = { node ->
             CustomNodeStore.select(this, node)
             reloadCustomNodes()
@@ -134,12 +126,6 @@ class MainActivity : AppCompatActivity() {
             reloadCustomNodes()
         nodeStats = NodeStatsStore.load(this)
         },
-        onCustomFav = { node ->
-            CustomNodeStore.toggleFavorite(this, node)
-            reloadCustomNodes()
-        nodeStats = NodeStatsStore.load(this)
-        },
-        onCustomTest = { node -> testCustomNode(node) },
         onCustomTestAll = { testAllCustomNodes() },
         onSubscriptionAdd = { name, url, intervalHours -> addSubscription(name, url, intervalHours) },
         onSubscriptionUpdate = { id -> updateSubscription(id) },
@@ -177,6 +163,16 @@ class MainActivity : AppCompatActivity() {
     private var exitIp by mutableStateOf("")
     private var serviceProbes by mutableStateOf<List<ServiceProbeUi>>(emptyList())
     private var siteProbing by mutableStateOf(false)
+
+    /**
+     * 数据面转好后允许的补测轮数：官方内核建连比 mihomo 慢，连接广播后 2.5s 的首测
+     * 常落在建连窗口里、必然超时，之后再无探测。数据面判定可用时补测；限制次数避免
+     * 探测持续失败（如出口 IP 服务不可达）被数据面广播无限重触发。
+     */
+    private var probeRetriesLeft = 0
+
+    /** 探测进行中收到「数据面已通」：等这一轮结束再补测，否则这条广播正好落在探测窗口里会被吞掉。 */
+    private var probeAfterCurrent = false
     private var siteProbeJob: Job? = null
 
 
@@ -188,12 +184,6 @@ class MainActivity : AppCompatActivity() {
     private var probingRegions by mutableStateOf<Set<String>>(emptySet())
     private var probeJob: Job? = null
     private var probedAt = 0L
-
-    /** 各地区最近 20 次实测延迟（画质量曲线用）。 */
-    private var regionHistory by mutableStateOf<Map<String, List<Long>>>(emptyMap())
-
-    /** 上一轮地区测速是否全失败（用于提示用户手动重试）。 */
-    private var probeFailed = false
 
     /** 各地区探测到的可用节点列表（连接页内联展示用）。 */
     private var regionNodeList by mutableStateOf<Map<String, List<NodeInfo>>>(emptyMap())
@@ -223,6 +213,14 @@ class MainActivity : AppCompatActivity() {
     private val dataPlaneReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
             dataPlaneOk = intent?.getBooleanExtra("ok", true)
+            if (dataPlaneOk == true && (exitIp.isBlank() || localIp.isBlank()) && isOn()) {
+                if (siteProbing) {
+                    probeAfterCurrent = true
+                } else if (probeRetriesLeft > 0) {
+                    probeRetriesLeft--
+                    probeConnectivity()
+                }
+            }
             render()
         }
     }
@@ -232,6 +230,8 @@ class MainActivity : AppCompatActivity() {
 
     /** 减少动效：关闭呼吸/旋转等持续动画（无障碍与省电）。 */
     private var reduceMotion by mutableStateOf(false)
+    /** 首次安装的免责声明是否已接受：接受后写入 prefs，之后不再弹。 */
+    private var termsAccepted by mutableStateOf(false)
 
     /** 冷启动后第一次回前台：强制测一轮（忽略 TTL），之后按 TTL 走。 */
     private var coldStartProbePending = false
@@ -265,7 +265,9 @@ class MainActivity : AppCompatActivity() {
                         localIp = ""
                         exitIp = ""
                         serviceProbes = emptyList()
+                        probeAfterCurrent = false
                     } else {
+                        probeRetriesLeft = 6
                         // 隧道刚建立时 DNS/分流还没稳，等 2.5s 再测一轮
                         lifecycleScope.launch {
                             delay(2500)
@@ -319,6 +321,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         coldStartProbePending = true
+        termsAccepted = prefs().getBoolean(PREF_TERMS_ACCEPTED, false)
         // 切外观会重建 Activity：恢复重建前所在的页
         if (savedInstanceState?.getBoolean(STATE_PAGE_SETTINGS) == true) tab = AppTab.Settings
 
@@ -340,6 +343,16 @@ class MainActivity : AppCompatActivity() {
                     subscriptions = subscriptions,
                     updatingSubscriptions = updatingSubscriptions,
                 )
+                if (!termsAccepted) {
+                    FirstRunTermsDialog(
+                        onAccept = {
+                            prefs().edit().putBoolean(PREF_TERMS_ACCEPTED, true).apply()
+                            termsAccepted = true
+                            requestNotificationPermissionIfNeeded()
+                        },
+                        onExit = { finishAffinity() },
+                    )
+                }
             }
         }
 
@@ -382,7 +395,7 @@ class MainActivity : AppCompatActivity() {
         }
         applySystemBars()
         startTicker()
-        requestNotificationPermissionIfNeeded()
+        if (termsAccepted) requestNotificationPermissionIfNeeded()
         if (OurplayRuntime.running || OurplayVpnService.isRunning || MihomoEngine.isRunning) {
             wantVpn = true
         }
@@ -414,6 +427,12 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             probeRegions()
+        }
+        // 连接中回到前台但 IP / 站点结果仍为空（Activity 重建、或上次探测撞在建连窗口里）：补测一轮。
+        // 只限 VPN 模式：端口模式监听端口可被用户改，而 localProxy() 固定走 1080。
+        if (mode == ConnMode.MODE_VPN && isOn() && (exitIp.isBlank() || localIp.isBlank()) && !siteProbing) {
+            probeRetriesLeft = 6
+            probeConnectivity()
         }
     }
 
@@ -453,17 +472,11 @@ class MainActivity : AppCompatActivity() {
             .distinctBy { it.addr }
             .take(6)
         return list.map { n ->
-            val st = nodeStats[n.addr]
             NodeItemUi(
                 isp = n.isp.ifBlank { "节点" },
                 addr = n.addr,
                 latency = n.latencyMs,
                 selected = n.addr == selectedNode,
-                unavailable = false,
-                probed = n.probed,
-                jitter = st?.jitter,
-                fails = st?.fails ?: 0,
-                history = st?.samples.orEmpty(),
             )
         }
     }
@@ -568,27 +581,12 @@ class MainActivity : AppCompatActivity() {
             else -> ""
         }
 
-        // 主界面节点行：自动模式显示探出的最优节点与其延迟
+        // 主界面节点行：自动模式显示探出的最优节点
         val bestAddr = regionBestNode[selectedRegion.code].orEmpty()
-        val bestMs = regionLatency[selectedRegion.code]
-        val nodeTitle: String
-        val nodeDetail: String
-        if (selectedNode.isNotBlank()) {
-            nodeTitle = selectedNode
-            nodeDetail = "手动固定 · 失效自动回退"
-        } else if (bestAddr.isNotBlank()) {
-            nodeTitle = bestAddr
-            nodeDetail = buildString {
-                append("自动测速选优")
-                if (bestMs != null) append(" · $bestMs ms")
-            }
-        } else {
-            nodeTitle = "自动选择"
-            nodeDetail = when {
-                selectedRegion.code in probingRegions -> "正在测速…"
-                probeFailed -> "测速失败，点右侧按钮重试"
-                else -> "连接时自动挑选最优节点"
-            }
+        val nodeTitle: String = when {
+            selectedNode.isNotBlank() -> selectedNode
+            bestAddr.isNotBlank() -> bestAddr
+            else -> "自动选择"
         }
 
         // 已连接但数据面探测不通：文案必须降级，不能骗用户「已连接」
@@ -608,7 +606,6 @@ class MainActivity : AppCompatActivity() {
             buttonLabel = getString(buttonLabelRes),
             sessionText = session,
             refreshing = probingRegions.isNotEmpty(),
-            latencyHistory = regionHistory[selectedRegion.code].orEmpty(),
             inlineNodes = buildInlineNodes(),
             pinnedNodeAddr = selectedNode,
             inlineProbing = selectedRegion.code in probingRegions,
@@ -635,12 +632,6 @@ class MainActivity : AppCompatActivity() {
             },
             nodeText = CustomNodeStore.selected(this)?.let { "自定义 · ${it.name}" }
                 ?: "${selectedRegion.name} · $nodeTitle",
-            nodeDetail = if (buttonMode == ButtonMode.Connecting) {
-                // 连接中必须让用户知道「可以取消」，否则会以为卡死
-                "正在连接… 点按按钮可取消"
-            } else {
-                CustomNodeStore.selected(this)?.let { "标准 SS（支持 UDP）· ${it.addr}" } ?: nodeDetail
-            },
             customActive = customSel != null,
             customNodeName = customSel?.name.orEmpty(),
             customNodeProtocol = customSel?.protoLabel.orEmpty(),
@@ -656,9 +647,7 @@ class MainActivity : AppCompatActivity() {
         settingsState = settingsState.copy(
             styleText = uiStyle.label,
             reduceMotion = reduceMotion,
-            udpTestText = settingsState.udpTestText,
             routeText = RouteConfig.mode(this).label,
-            routeKey = RouteConfig.mode(this).key,
             permissions = buildPermissions(),
             perAppText = PerAppConfig.detail(this),
             appearanceText = getString(Appearance.labelRes(Appearance.mode(this))),
@@ -775,17 +764,9 @@ class MainActivity : AppCompatActivity() {
                 // 注意：不覆盖用户手选的节点（selectedNode 优先，preferNode 里再兜底）
                 regionBestNode = regionBestNode + (region.code to (best?.addr ?: ""))
                 regionLatency = regionLatency + (region.code to best?.latencyMs)
-                best?.latencyMs?.let { ms ->
-                    regionHistory = regionHistory + (
-                        region.code to ((regionHistory[region.code] ?: emptyList()) + ms).takeLast(20)
-                        )
-                }
                 probedAt = System.currentTimeMillis()
                 saveProbeCache()
                 nodeStats = NodeStatsStore.load(this@MainActivity)
-                probeFailed = false
-            } else {
-                probeFailed = true
             }
             probingRegions = probingRegions - region.code
             render()
@@ -829,10 +810,6 @@ class MainActivity : AppCompatActivity() {
                 val best = alive.minByOrNull { it.latencyMs }
                 regionBestNode = regionBestNode + (region.code to (best?.addr ?: ""))
                 regionLatency = regionLatency + (region.code to best?.latencyMs)
-                best?.latencyMs?.let { ms ->
-                    // 质量曲线：只留最近 20 个采样点
-                    regionHistory = regionHistory + (region.code to ((regionHistory[region.code] ?: emptyList()) + ms).takeLast(20))
-                }
                 saveProbeCache()
                 probingRegions = probingRegions - region.code
                 render()
@@ -853,9 +830,6 @@ class MainActivity : AppCompatActivity() {
                 // 全失败：作废时间戳，让下次进入/下次启动立刻重试（否则 TTL 会挡 10 分钟）
                 probedAt = 0L
                 prefs().edit().remove(PREF_PROBE_TS).apply()
-                probeFailed = true
-            } else {
-                probeFailed = false
             }
             render()
         }
@@ -893,6 +867,13 @@ class MainActivity : AppCompatActivity() {
             }
             siteProbing = false
             render()
+            if (probeAfterCurrent) {
+                probeAfterCurrent = false
+                if ((exitIp.isBlank() || localIp.isBlank()) && isOn() && probeRetriesLeft > 0) {
+                    probeRetriesLeft--
+                    probeConnectivity()
+                }
+            }
         }
     }
 
@@ -911,8 +892,14 @@ class MainActivity : AppCompatActivity() {
 
     /** 国内 IP 服务返回「当前 IP：1.2.3.4 …」，取出地址。 */
     private fun fetchDomesticIp(): String? {
-        val text = fetchHttpText(DOMESTIC_IP_URL) ?: return null
-        return IPV4.find(text)?.value
+        val text = fetchHttpText(DOMESTIC_IP_URL)
+        if (text == null) {
+            android.util.Log.w("ourplay-vpn", "probe: 站内 IP 直连请求失败（$DOMESTIC_IP_URL）")
+            return null
+        }
+        val ip = IPV4.find(text)?.value
+        if (ip == null) android.util.Log.w("ourplay-vpn", "probe: 站内 IP 解析失败 ${text.take(80)}")
+        return ip
     }
 
     private fun fetchExitIp(proxy: Proxy): String? {
@@ -1217,7 +1204,6 @@ class MainActivity : AppCompatActivity() {
         probeJob?.cancel()
         probeJob = null
         probedAt = 0L
-        probeFailed = false
         regionLatency = emptyMap()
         regionBestNode = emptyMap()
         prefs().edit()
@@ -1929,6 +1915,8 @@ class MainActivity : AppCompatActivity() {
         /** 地区探测结果缓存（延迟/最优节点/时间戳），Activity 重建后恢复。 */
         private const val PREF_REDUCE_MOTION = "reduce_motion"
         private const val PREF_PROBE_TS = "probe_ts"
+        /** 首次安装的免责声明接受标记：写入后不再弹。 */
+        private const val PREF_TERMS_ACCEPTED = "terms_accepted"
         private const val PREF_PROBE_LAT = "probe_lat"
         private const val PREF_PROBE_NODE = "probe_node"
         /** 电池白名单 / 通知权限「已问过一次」的标记（避免重复弹系统对话框）。 */

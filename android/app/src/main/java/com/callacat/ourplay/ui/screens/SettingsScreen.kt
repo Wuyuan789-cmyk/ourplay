@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -30,8 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.BuildConfig
 import com.callacat.ourplay.DiagnosticLogsActivity
+import com.callacat.ourplay.OpenSourceActivity
 import com.callacat.ourplay.R
 import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.SettingsUiState
@@ -191,17 +191,28 @@ fun SettingsScreen(
                 ListItem(
                     headlineContent = { Text("版本", style = MaterialTheme.typography.bodyLarge) },
                     trailingContent = {
-                        Text(
-                            text = if (BuildConfig.DEBUG_SIGNED) {
-                                "v${BuildConfig.VERSION_NAME}（调试签名）"
-                            } else {
-                                "v${BuildConfig.VERSION_NAME}"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (BuildConfig.DEBUG_SIGNED) {
+                                    "v${BuildConfig.VERSION_NAME}（调试签名）"
+                                } else {
+                                    "v${BuildConfig.VERSION_NAME}"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "›",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { ctx.startActivity(Intent(ctx, OpenSourceActivity::class.java)) },
                 )
             }
         }

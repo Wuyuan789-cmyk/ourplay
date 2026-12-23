@@ -906,6 +906,21 @@ class OurplayVpnService : VpnService() {
                     bypass++
                 }
             }
+            // 与 mihomo 路径一致：国内段不进 TUN。本 ROM 上 protect() 不生效，内核的
+            // DIRECT 拨号会被自己的 TUN 捕获成超时（连接卡的「站内 IP」就是一次国内直连）。
+            if (RouteConfig.mode(this) == RouteMode.Rule) {
+                val cnCidrs = RouteConfig.cnCidrs(this)
+                var cn = 0
+                for (cidr in cnCidrs) {
+                    runCatching {
+                        val host = cidr.substringBefore('/')
+                        val len = cidr.substringAfter('/').toInt()
+                        builder.excludeRoute(IpPrefix(InetAddress.getByName(host), len))
+                        cn++
+                    }
+                }
+                vpnLog("tun: 国内段排除 $cn/${cnCidrs.size} 条")
+            }
         } else {
             Log.i(TAG, "API ${Build.VERSION.SDK_INT} 无 excludeRoute（API 33+ 才有），依赖 protect() 绕过 TUN")
         }
@@ -938,6 +953,11 @@ class OurplayVpnService : VpnService() {
             .onFailure { Log.e(TAG, "hev start failed: $it", it) }
             .getOrDefault(false)
         vpnLog("tun: hev start=$ok")
+        if (ok) {
+            // 官方路径同样要通知「已连接」：UI 的自动探测挂在 ACTION_VPN_STATE on=true 上，
+            // 此前只有 mihomo 路径发过这条广播，用官方节点时 IP / 站点延迟从不被探测。
+            broadcastVpnState(true)
+        }
         if (ok && !egressChecked) {
             egressChecked = true
             Thread({
@@ -1299,8 +1319,6 @@ class OurplayVpnService : VpnService() {
         }
 
 
-        /** egress 探测目标：纯 IP，不依赖 DNS */
-        private val EGRESS_PROBES = listOf("1.1.1.1" to 443, "8.8.8.8" to 443)
         /** 内核就绪等待上限（先内核后 TUN：取节点首轮失败是 5/10/15s 退避，长尾要留够）。 */
         private const val CORE_READY_TIMEOUT_MS = 45_000L
         private const val PROBE_INTERVAL_MS = 15_000L

@@ -62,6 +62,10 @@
             android:name=".DiagnosticLogsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".OpenSourceActivity"
+            android:exported="false" />
+
         <service
             android:name=".OurplayVpnService"
             android:exported="false"
