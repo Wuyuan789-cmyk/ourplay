@@ -43,8 +43,6 @@ class DownstreamControl(private val context: Context) {
         get() = context.getSystemService("tethering")
             ?: error("tethering service unavailable")
 
-    val opPackageName: String get() = context.opPackageName
-
     private val managerClass: Class<*> get() = Class.forName("android.net.TetheringManager")
 
     private val wifiTetheringType = 0

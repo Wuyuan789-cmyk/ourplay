@@ -30,7 +30,6 @@ ICONS = [
     ("ic_perm_admin", "verified_user.svg"),
     ("ic_log", "description.svg"),
     ("ic_update", "update.svg"),
-    ("ic_back", "back.svg"),
     ("ic_check", "check.svg"),
     ("ic_refresh", "refresh.svg"),
     ("ic_power", "power.svg"),

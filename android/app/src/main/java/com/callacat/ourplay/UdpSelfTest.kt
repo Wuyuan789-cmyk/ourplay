@@ -1,13 +1,11 @@
 package com.callacat.ourplay
 
 import java.io.DataInputStream
-import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
-import kotlin.math.roundToInt
 
 /**
  * UDP 端到端自检：完全走「内核的 SOCKS5 UDP 中继」这条真实链路。
@@ -55,7 +53,6 @@ object UdpSelfTest {
             if (rep[1].toInt() != 0) {
                 return Result(false, 0, "UDP ASSOCIATE 被拒 REP=${rep[1].toInt()}")
             }
-            val relayIp = InetAddress.getByAddress(byteArrayOf(rep[4], rep[5], rep[6], rep[7]))
             val relayPort = ((rep[8].toInt() and 0xFF) shl 8) or (rep[9].toInt() and 0xFF)
 
             // 3) 通过中继发一个 DNS 查询

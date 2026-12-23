@@ -230,8 +230,6 @@ class SessionService : Service() {
 
         private val commandSeq = AtomicLong(0)
 
-        val commandCount: Long get() = commandSeq.get()
-
         private val sessionState = MutableStateFlow(SessionUiState())
 
         val liveState: StateFlow<SessionUiState> = sessionState.asStateFlow()
@@ -239,10 +237,6 @@ class SessionService : Service() {
         private var liveService: SessionService? = null
 
         val isRunning: Boolean get() = liveService != null
-
-        val isSessionUp: Boolean get() = liveState.value.status == UiStatus.CONNECTED
-
-        val isSessionBusy: Boolean get() = liveState.value.status == UiStatus.LOADING
 
         fun start(context: Context) {
             // 无线共享只走自定义节点：官方节点的隧道是 App 内部专用，

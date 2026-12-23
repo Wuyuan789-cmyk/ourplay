@@ -11,9 +11,6 @@ import java.io.Closeable
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.Collections
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 @Suppress("DEPRECATION")
@@ -97,16 +94,6 @@ class AdbDiscovery(context: Context, private val type: String, private val onPor
                     Collections.list(network.inetAddresses).any { it.address.contentEquals(address.address) }
                 }
             }.getOrDefault(false)
-        }
-
-        fun findPort(context: Context, type: String, timeoutMillis: Long, excludedPorts: Set<Int> = emptySet()): Int {
-            val latch = CountDownLatch(1)
-            val result = AtomicInteger(0)
-            AdbDiscovery(context, type) { port -> if (port in 1..65535 && port !in excludedPorts) { result.set(port); latch.countDown() } }.use {
-                it.start()
-                check(latch.await(timeoutMillis, TimeUnit.MILLISECONDS)) { "未发现无线调试端口；请开启无线调试" }
-            }
-            return result.get()
         }
 
         suspend fun awaitPort(context: Context, type: String, timeoutMillis: Long, excludedPorts: Set<Int> = emptySet()): Int {

@@ -24,10 +24,6 @@ object ShellProtocol {
         return ByteArray(size).also(data::readFully).toString(Charsets.UTF_8)
     }
 
-    fun authorize(actualUid: Int, ownerUid: Int, actualToken: String, expectedToken: String): Boolean =
-        ownerUid >= 10000 && actualUid == ownerUid && expectedToken.matches(Regex("[0-9a-f]{64}")) &&
-            MessageDigest.isEqual(actualToken.toByteArray(Charsets.US_ASCII), expectedToken.toByteArray(Charsets.US_ASCII))
-
     fun socketName(packageName: String, token: String): String {
         require(packageName.matches(Regex("[A-Za-z0-9_.]+")))
         require(token.matches(Regex("[0-9a-f]{64}")))

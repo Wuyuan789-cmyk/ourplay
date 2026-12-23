@@ -166,11 +166,6 @@ def _refresh():
     return [arc(6.6, -60, 200), "M12,3.0L15.0,6.0L12,9.0", arc(6.6, 120, 380) if False else "M12,20.8L9.0,17.8L12,14.8"]
 
 
-@icon("ic_back")
-def _back():
-    return ["M14.6,5.4L8.0,12.0L14.6,18.6"]
-
-
 @icon("ic_check")
 def _check():
     return ["M4.8,12.6L9.8,17.6L19.2,6.8"]

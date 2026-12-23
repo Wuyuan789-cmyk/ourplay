@@ -2,7 +2,6 @@ package com.callacat.ourplay.ui.theme
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -54,9 +53,6 @@ object Motion {
 
     /** 小元素弹出 spring：极轻微回弹，用于图标切换等。 */
     val POP_SPRING = spring<Float>(dampingRatio = 0.68f, stiffness = 620f)
-
-    /** 呼吸曲线：贝塞尔缓入缓出逼近正弦，用于呼吸光晕等持续动画。 */
-    val BREATHE_EASE: Easing = CubicBezierEasing(0.45f, 0.05f, 0.55f, 0.95f)
 }
 
 /**
@@ -125,11 +121,12 @@ fun AnimatedValueText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
     fontWeight: FontWeight? = null,
+    transition: ContentTransform? = null,
 ) {
-    val transition = swapTransition()
+    val effective = transition ?: swapTransition()
     AnimatedContent(
         targetState = text,
-        transitionSpec = { transition },
+        transitionSpec = { effective },
         contentAlignment = Alignment.CenterStart,
         label = "value-text",
         modifier = modifier,

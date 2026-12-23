@@ -8,7 +8,6 @@ import org.json.JSONObject
 enum class UiStatus { READY, LOADING, CONNECTED, ERROR }
 
 data class SessionUiState(
-    val shizukuState: ShizukuState = ShizukuState.NotRunning,
     val status: UiStatus = UiStatus.READY,
     val isBusy: Boolean = false,
     val detail: String = "",
@@ -22,23 +21,6 @@ data class SessionUiState(
     val traffic: Traffic = Traffic(),
     val speed: Traffic = Traffic(),
     val isStopping: Boolean = false,
-) {
-
-    val canStart: Boolean get() = shizukuState is ShizukuState.Ready && !isBusy
-}
-
-fun SessionUiState.asStopped(): SessionUiState = copy(
-    isBusy = false,
-    isStopping = false,
-    status = UiStatus.READY,
-    lastError = "",
-    detail = "Stopped",
-    interfaceName = "",
-    isVpnBound = false,
-    isVpnBypassed = false,
-    clientCount = 0,
-    traffic = Traffic(),
-    speed = Traffic(),
 )
 
 fun SessionUiState.applyOutcome(outcome: Result<String>): SessionUiState {
@@ -105,7 +87,6 @@ class TetherClient {
             throw failure
         }
     }
-    suspend fun checkCompatibility() = parseCapabilities(call("compatibility"))
     suspend fun start(logging: Boolean = true) = call("start", JSONObject().put("logging", logging))
     suspend fun stop() = call("stop")
     suspend fun releaseOrphanedDownstream(): String? = runCatching { call("stop") }.exceptionOrNull()?.message

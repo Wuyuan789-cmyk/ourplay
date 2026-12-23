@@ -3,15 +3,11 @@ package dev.shizzi.adb
 import android.os.Build
 import dev.shizzi.App
 import com.callacat.ourplay.BuildConfig
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 
 /** Last attempt metadata only. No code, keys, payloads, token, SSID, or raw exception messages. */
 object PairingDiagnostics {
     private val file get() = File(App.instance.noBackupFilesDir, "adb-pairing-diagnostic.txt")
-    private val value = MutableStateFlow(runCatching { file.readText() }.getOrDefault(""))
-    val report = value.asStateFlow()
     private var startedAt = 0L
     private var header = ""
 
@@ -30,7 +26,6 @@ object PairingDiagnostics {
     }
     private fun save(result: String) {
         val text = "$header\nelapsed_ms=${(System.nanoTime() - startedAt) / 1_000_000}\n$result"
-        value.value = text
         runCatching { file.writeText(text) }
     }
 }

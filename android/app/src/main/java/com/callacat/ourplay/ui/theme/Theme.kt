@@ -27,7 +27,6 @@ data class MuchaPalette(
     val bgCardSelected: Color,
     val strokeCard: Color,
     val gold: Color,
-    val goldSoft: Color,
     val goldDeep: Color,
     val textPrimary: Color,
     val textSecondary: Color,
@@ -38,12 +37,6 @@ data class MuchaPalette(
     val stateConnecting: Color,
     val stateConnected: Color,
     val stateError: Color,
-    val btnGradStart: Color,
-    val btnGradEnd: Color,
-    val btnConnectedBg: Color,
-    val btnConnectedStart: Color,
-    val btnConnectedEnd: Color,
-    val dotInactive: Color,
 )
 
 /**
@@ -62,7 +55,6 @@ val FlClashDay = MuchaPalette(
     bgCardSelected = Color(0xFFD6E3FF),  // primaryContainer
     strokeCard = Color(0xFFB4B8C2),      // outlineVariant：分隔线/描边可见
     gold = Color(0xFF0061A4),            // 强调色（文本/图标用深蓝，6.5:1）
-    goldSoft = Color(0xFF9FCAFF),
     goldDeep = Color(0xFF0061A4),
     textPrimary = Color(0xFF14161A),     // onSurface
     textSecondary = Color(0xFF3A3E46),   // onSurfaceVariant（10:1）
@@ -73,12 +65,6 @@ val FlClashDay = MuchaPalette(
     stateConnecting = Color(0xFFB45309), // warning 5.0:1
     stateConnected = Color(0xFF0F7A36),  // success 5.4:1（页面底 4.8）
     stateError = Color(0xFFC62828),      // error 5.6:1
-    btnGradStart = Color(0xFF007AFF),
-    btnGradEnd = Color(0xFF4FA9FF),
-    btnConnectedBg = Color(0xFFE4F5E9),
-    btnConnectedStart = Color(0xFF0F7A36),
-    btnConnectedEnd = Color(0xFF2E9E55),
-    dotInactive = Color(0xFFB4B8C2),
 )
 
 val FlClashNight = MuchaPalette(
@@ -89,7 +75,6 @@ val FlClashNight = MuchaPalette(
     bgCardSelected = Color(0xFF00497D),  // primaryContainer(dark)
     strokeCard = Color(0xFF5A5D67),
     gold = Color(0xFF9FCAFF),
-    goldSoft = Color(0xFF00497D),
     goldDeep = Color(0xFFD6E3FF),
     textPrimary = Color(0xFFE6E6EA),
     textSecondary = Color(0xFFC9CBD3),
@@ -100,12 +85,6 @@ val FlClashNight = MuchaPalette(
     stateConnecting = Color(0xFFFF9F0A), // iOS 暗色橙
     stateConnected = Color(0xFF30D158),  // iOS 暗色绿
     stateError = Color(0xFFFF453A),      // iOS 暗色红
-    btnGradStart = Color(0xFF0A84FF),
-    btnGradEnd = Color(0xFF5E5CE6),
-    btnConnectedBg = Color(0xFF1A2E20),
-    btnConnectedStart = Color(0xFF1E8E3E),
-    btnConnectedEnd = Color(0xFF34C759),
-    dotInactive = Color(0xFF5A5D67),
 )
 
 // 两个界面风格共用 FlClash 配色（装饰已全部移除，风格仅剩命名差异）。
@@ -144,16 +123,8 @@ val LocalReduceMotion = staticCompositionLocalOf { false }
 val AppReduceMotion: Boolean
     @Composable @ReadOnlyComposable get() = LocalReduceMotion.current
 
-/** 当前风格（组件内部据此决定要不要画装饰）。 */
-val AppStyle: UiStyle
-    @Composable @ReadOnlyComposable get() = LocalUiStyle.current
-
 /** 当前色板：穆夏风格用穆夏色，默认风格用 Material 中性色。 */
 val AppTheme: MuchaPalette
-    @Composable @ReadOnlyComposable get() = LocalMucha.current
-
-/** 取当前色板：`MuchaTheme.gold` 这样用。 */
-val MuchaTheme: MuchaPalette
     @Composable @ReadOnlyComposable get() = LocalMucha.current
 
 /** Material 3 形状令牌（原生基线 4 / 8 / 12 / 16 / 28dp）。 */
@@ -167,7 +138,7 @@ val OurplayShapes = Shapes(
 
 /** 把项目色板映射到完整的 Material 3 colorScheme 角色（浅色）。 */
 private fun ourplayLightScheme(p: MuchaPalette): ColorScheme = lightColorScheme(
-    // 浅色下 primary 用于小号文字/图标，用深蓝保证 4.5:1；品牌蓝留在渐变（btnGradStart）
+    // 浅色下 primary 用于小号文字/图标，用深蓝保证 4.5:1
     primary = p.gold,
     onPrimary = Color.White,
     primaryContainer = p.bgCardSelected,

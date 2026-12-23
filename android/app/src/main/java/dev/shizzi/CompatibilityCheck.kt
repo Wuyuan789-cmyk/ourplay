@@ -55,18 +55,3 @@ fun List<CapabilityResult>.toJson(): String = JSONObject().apply {
         )
     }
 }.toString()
-
-fun parseCapabilities(report: String): List<CapabilityResult> {
-    val parsed = runCatching { JSONObject(report) }.getOrNull()
-
-    return Capability.entries.map { capability ->
-        val entry = parsed?.optJSONObject(capability.name)
-
-        CapabilityResult(
-            capability = capability,
-            isPresent = entry?.optBoolean("present") == true,
-            detail = entry?.optString("detail").orEmpty()
-                .ifEmpty { "not reported by the privileged process" },
-        )
-    }
-}

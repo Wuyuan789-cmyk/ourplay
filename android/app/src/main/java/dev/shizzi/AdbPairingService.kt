@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.IBinder
 import android.os.Build
-import android.provider.Settings
 import dev.shizzi.adb.AdbAccess
 import dev.shizzi.adb.AdbDiscovery
 import dev.shizzi.adb.ShellProtocol
@@ -206,18 +205,6 @@ class AdbPairingService : Service() {
                     setShowBadge(false); setAllowBubbles(false)
                 },
             ))
-        }
-        fun needsNotificationSettings(context: Context): Boolean {
-            prepareNotifications(context)
-            val manager = context.getSystemService(NotificationManager::class.java)
-            return !manager.areNotificationsEnabled() || manager.getNotificationChannel(INPUT_CHANNEL).importance < NotificationManager.IMPORTANCE_HIGH
-        }
-        fun notificationSettings(context: Context): Intent {
-            prepareNotifications(context)
-            val action = if (context.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
-                Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS
-            return Intent(action)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, INPUT_CHANNEL)
         }
     }
 }
