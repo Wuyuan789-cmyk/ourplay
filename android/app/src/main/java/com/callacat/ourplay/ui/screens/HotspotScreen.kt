@@ -124,8 +124,8 @@ fun HotspotScreen(
     // 进共享页自动重连：进程被杀重开/无线调试刚就绪时，免手动点「连接 ADB 服务」。
     // 启动时 initialize() 只重连 3 次，赶不上 mDNS/端口恢复就会停在「已配对，未连接」。
     // 节流 15s：reconnect 失败→busy 翻转会重触发本 effect，不节流会无限循环。
-    LaunchedEffect(adb.paired, adb.connected, adb.busy) {
-        if (portMode || !adb.paired || adb.connected || adb.busy) return@LaunchedEffect
+    LaunchedEffect(adb.paired, adb.connected, adb.busy, adb.wirelessDebuggingEnabled) {
+        if (portMode || !adb.paired || adb.connected || adb.busy || !adb.wirelessDebuggingEnabled) return@LaunchedEffect
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastAutoReconnectAt < 15_000L) return@LaunchedEffect
         lastAutoReconnectAt = now
@@ -182,23 +182,31 @@ fun HotspotScreen(
         SectionCard(title = "ADB 调试通道") {
             StatusRow(
                 label = "状态",
-                value = adbStatusText(adb.paired, adb.connected, adb.busy, pairing.active),
-                valueColor = when (adbStage) {
-                    "ready" -> AppTheme.stateConnected
-                    "pairing", "offline" -> AppTheme.stateConnecting
+                value = adbStatusText(adb.paired, adb.connected, adb.busy, pairing.active, !adb.wirelessDebuggingEnabled),
+                valueColor = when {
+                    adbStage == "ready" -> AppTheme.stateConnected
+                    !adb.wirelessDebuggingEnabled -> scheme.error
+                    adbStage == "pairing" || adbStage == "offline" -> AppTheme.stateConnecting
                     else -> scheme.onSurface
                 },
             )
             AnimatedVisibility(
-                visible = adb.error.isNotBlank(),
+                visible = !adb.wirelessDebuggingEnabled,
+                enter = rowEnter + expandVertically(tween(Motion.MICRO)),
+                exit = rowExit + shrinkVertically(tween(90)),
+            ) {
+                WirelessOffNotice { AdbSettings.open(ctx) }
+            }
+            AnimatedVisibility(
+                visible = adb.error.isNotBlank() && adb.wirelessDebuggingEnabled,
                 enter = rowEnter + expandVertically(tween(Motion.MICRO)),
                 exit = rowExit + shrinkVertically(tween(90)),
             ) {
                 Text(
                     text = adb.error,
                     color = scheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
 
@@ -256,7 +264,7 @@ fun HotspotScreen(
                             if (adb.busy) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                             }
-                            ActionButton("连接 ADB 服务", enabled = !adb.busy) {
+                            ActionButton("连接 ADB 服务", enabled = !adb.busy && adb.wirelessDebuggingEnabled) {
                                 AdbAccess.reconnect(force = true)
                             }
                             Hint("若一直失败：确认系统「无线调试」开关已打开，或点下面的「重新配对」")
@@ -314,7 +322,7 @@ fun HotspotScreen(
                 }
             }
             AnimatedVisibility(
-                visible = session.detail.isNotBlank() && !shareUp,
+                visible = session.detail.isNotBlank() && !shareUp && session.lastError.isBlank(),
                 enter = rowEnter,
                 exit = rowExit,
             ) {
@@ -494,12 +502,49 @@ private fun StepChip(index: Int, label: String, done: Boolean, current: Boolean)
     }
 }
 
-private fun adbStatusText(paired: Boolean, connected: Boolean, busy: Boolean, pairing: Boolean): String = when {
-    pairing -> "配对中"
+private fun adbStatusText(
+    paired: Boolean,
+    connected: Boolean,
+    busy: Boolean,
+    pairing: Boolean,
+    wirelessOff: Boolean,
+): String = when {
     connected -> "已连接"
+    wirelessOff -> "无线调试已关闭"
+    pairing -> "配对中"
     busy -> "连接中…"
     paired -> "已配对，未连接"
     else -> "未配对"
+}
+
+/**
+ * 无线调试关闭时的醒目提示：共享完全依赖这条 ADB 通道，不能只给一行小字。
+ */
+@Composable
+private fun WirelessOffNotice(onOpenSettings: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .background(scheme.errorContainer, MaterialTheme.shapes.small)
+            .padding(D.cardPad),
+    ) {
+        Text(
+            text = "无线调试已关闭",
+            color = scheme.onErrorContainer,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = "重启手机后系统会关掉无线调试，共享靠它建 ADB 通道。打开后回到这里点「连接 ADB 服务」。",
+            color = scheme.onErrorContainer,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+            Text("打开无线调试设置")
+        }
+    }
 }
 
 private fun sessionStatusText(up: Boolean, busy: Boolean, clients: Int): String = when {

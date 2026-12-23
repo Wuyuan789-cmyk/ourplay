@@ -1,8 +1,12 @@
 package dev.shizzi.adb
 
-import android.content.Context
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
+import android.provider.Settings
+import android.widget.Toast
 import dev.shizzi.App
 import com.callacat.ourplay.BuildConfig
 import dev.shizzi.TetherService
@@ -13,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -22,6 +25,7 @@ data class AdbAccessState(
     val busy: Boolean = false,
     val connected: Boolean = false,
     val error: String = "",
+    val wirelessDebuggingEnabled: Boolean = true,
 )
 
 object AdbAccess {
@@ -31,11 +35,13 @@ object AdbAccess {
     private var reconnectJob: Job? = null
     private val localState = MutableStateFlow(AdbAccessState())
     val state = localState.asStateFlow()
+    private var wirelessDebuggingObserver: ContentObserver? = null
     private val timer = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "adb-deadline").apply { isDaemon = true } }
     private val preferences get() = App.instance.getSharedPreferences("adb_access", 0)
     val paired: Boolean get() = preferences.getBoolean("paired_v1", false)
 
     fun initialize() {
+        val wireless = currentWirelessDebugging()
         val restored = shouldRestoreConnected(
             paired = paired,
             savedBootCount = preferences.getInt(KEY_CONNECTED_BOOT, -1),
@@ -43,12 +49,53 @@ object AdbAccess {
             savedContract = preferences.getInt(KEY_CONNECTED_CONTRACT, 0),
             currentContract = TetherService.CONTRACT_VERSION,
         )
+        // 重启后无线调试默认是关的：没开关就别起重连，否则界面会停在「连接中」等 3 轮超时。
         localState.value = AdbAccessState(
             paired = paired,
             connected = restored,
-            busy = paired && !restored,
+            busy = paired && !restored && wireless,
+            error = if (wireless) "" else WIRELESS_OFF,
+            wirelessDebuggingEnabled = wireless,
         )
-        if (paired) reconnect()
+        if (paired && wireless) reconnect()
+        startWirelessDebuggingWatch()
+    }
+
+    /** 监听系统「无线调试」开关（adb_wifi_enabled）：变化时提示并重连/断开。 */
+    private fun startWirelessDebuggingWatch() {
+        val app = App.instance
+        wirelessDebuggingObserver?.let { runCatching { app.contentResolver.unregisterContentObserver(it) } }
+        localState.update { it.copy(wirelessDebuggingEnabled = currentWirelessDebugging()) }
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                onWirelessDebuggingChanged()
+            }
+        }
+        wirelessDebuggingObserver = observer
+        runCatching {
+            app.contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(KEY_WIFI_DEBUGGING),
+                false,
+                observer,
+            )
+        }
+    }
+
+    private fun currentWirelessDebugging(): Boolean = runCatching {
+        Settings.Global.getInt(App.instance.contentResolver, KEY_WIFI_DEBUGGING, 1) != 0
+    }.getOrDefault(true)
+
+    private fun onWirelessDebuggingChanged() {
+        val enabled = currentWirelessDebugging()
+        if (enabled == localState.value.wirelessDebuggingEnabled) return
+        localState.update { it.copy(wirelessDebuggingEnabled = enabled) }
+        if (enabled) {
+            Toast.makeText(App.instance, "无线调试已开启，正在重连 ADB…", Toast.LENGTH_SHORT).show()
+            if (paired) reconnect()
+        } else {
+            markDisconnected()
+            Toast.makeText(App.instance, "无线调试已关闭，共享将中断", Toast.LENGTH_LONG).show()
+        }
     }
 
     internal fun shouldRestoreConnected(
@@ -92,6 +139,14 @@ object AdbAccess {
 
     fun reconnect(port: Int? = null, force: Boolean = port != null) {
         if (!paired) return
+        // 无线调试关着时重连必定失败：直接给出失败态，不要空跑 3 轮超时。
+        if (!currentWirelessDebugging()) {
+            localState.update {
+                it.copy(paired = true, connected = false, busy = false,
+                    wirelessDebuggingEnabled = false, error = WIRELESS_OFF)
+            }
+            return
+        }
         synchronized(reconnectLock) {
             if (!force && reconnectJob?.isActive == true) return
             reconnectJob?.cancel()
@@ -104,8 +159,12 @@ object AdbAccess {
                             return@launch
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: Exception) {
-                            if (attempt == maxAttempts - 1) return@launch
+                        } catch (ignored: Exception) {
+                            // 最后一轮失败也要把 busy 落下来，否则界面永远停在「连接中」
+                            if (attempt == maxAttempts - 1) {
+                                localState.update { it.copy(busy = false) }
+                                return@launch
+                            }
                             localState.update { it.copy(busy = true) }
                             delay(if (attempt == 0) 1000 else 2500)
                         }
@@ -120,6 +179,11 @@ object AdbAccess {
     }
 
     suspend fun probe(): Boolean = withContext(Dispatchers.IO) {
+        // 无线调试关着时链路上不可能有服务，别花 5s 重试。
+        if (!currentWirelessDebugging()) {
+            markDisconnected()
+            return@withContext false
+        }
         repeat(2) { attempt ->
             val alive = runCatching {
                 ShellRpc.callCancellable("ping", timeout = 2500).getString("result").toInt() == TetherService.CONTRACT_VERSION
@@ -152,14 +216,14 @@ object AdbAccess {
         val checkedCode = ShellProtocol.pairingCode(code)
         cancelReconnect()
         activation.withLock {
-            localState.value = AdbAccessState(paired = paired, busy = true)
+            localState.update { it.copy(paired = paired, busy = true, connected = false, error = "") }
             PairingDiagnostics.begin(checkedPort)
             var manager: AbsAdbConnectionManager? = null
             try {
                 manager = manager()
                 check(manager.pair("127.0.0.1", checkedPort, checkedCode)) { "配对失败" }
                 check(preferences.edit().putBoolean("paired_v1", true).commit())
-                localState.value = AdbAccessState(paired = true, busy = true)
+                localState.update { it.copy(paired = true, busy = true, connected = false, error = "") }
                 PairingDiagnostics.paired()
                 onPaired()
             } catch (cancelled: CancellationException) {
@@ -168,7 +232,9 @@ object AdbAccess {
             } catch (failure: Throwable) {
                 android.util.Log.e("VPNShareAdb", "Pairing failed", failure)
                 PairingDiagnostics.failed(failure)
-                localState.value = AdbAccessState(paired = paired, error = PairingFailure.describe(failure))
+                localState.update {
+                    it.copy(paired = paired, connected = false, busy = false, error = PairingFailure.describe(failure))
+                }
                 throw failure
             } finally { runCatching { manager?.disconnect() } }
         }
@@ -182,10 +248,18 @@ object AdbAccess {
 
     suspend fun ensureService(manualPort: Int? = null, preferredPort: Int? = null) = withContext(Dispatchers.IO) {
         activation.withLock {
+            // 无线调试关着时端口永远发现不了：直接失败，别让调用方白等两轮 12s 发现超时。
+            if (!currentWirelessDebugging()) {
+                localState.update {
+                    it.copy(paired = paired, connected = false, busy = false,
+                        wirelessDebuggingEnabled = false, error = WIRELESS_OFF)
+                }
+                error(WIRELESS_OFF)
+            }
             val existing = runCatching { ShellRpc.callCancellable("ping", timeout = 3000).getString("result").toInt() }.getOrNull()
             if (existing == TetherService.CONTRACT_VERSION) {
                 persistConnected(true)
-                localState.value = AdbAccessState(paired = paired, connected = true)
+                localState.update { it.copy(paired = paired, connected = true, busy = false, error = "") }
                 return@withLock
             }
             if (existing != null) {
@@ -193,7 +267,7 @@ object AdbAccess {
                 delay(500)
             }
             check(paired) { "ADB 未配对" }
-            localState.value = AdbAccessState(paired = true, busy = true)
+            localState.update { it.copy(paired = true, busy = true, error = "") }
             var manager: AbsAdbConnectionManager? = null
             try {
                 val connection = manager()
@@ -252,14 +326,16 @@ object AdbAccess {
                 }
                 check(ready) { "本地服务启动失败" }
                 persistConnected(true)
-                localState.value = AdbAccessState(paired = true, connected = true)
+                localState.update { it.copy(paired = true, connected = true, busy = false, error = "") }
             } catch (cancelled: CancellationException) {
                 localState.update { it.copy(paired = paired, busy = false) }
                 throw cancelled
             } catch (failure: Throwable) {
                 android.util.Log.e("VPNShareAdb", "Activation failed", failure)
                 persistConnected(false)
-                localState.value = AdbAccessState(paired = true, error = connectionError(failure))
+                localState.update {
+                    it.copy(paired = true, connected = false, busy = false, error = connectionError(failure))
+                }
                 throw failure
             } finally { runCatching { manager?.disconnect() } }
         }
@@ -283,7 +359,15 @@ object AdbAccess {
 
     fun markDisconnected() {
         persistConnected(false)
-        localState.value = localState.value.copy(connected = false)
+        val wireless = currentWirelessDebugging()
+        localState.update {
+            it.copy(
+                connected = false,
+                busy = false,
+                wirelessDebuggingEnabled = wireless,
+                error = if (wireless) it.error else WIRELESS_OFF,
+            )
+        }
     }
 
     /**
@@ -294,11 +378,12 @@ object AdbAccess {
         cancelReconnect()
         persistConnected(false)
         preferences.edit().putBoolean("paired_v1", false).commit()
-        localState.value = AdbAccessState(paired = false, connected = false)
+        localState.update { it.copy(paired = false, connected = false, busy = false, error = "") }
     }
 
     private fun connectionError(failure: Throwable): String = when {
         failure.message?.contains("密钥不可用") == true -> failure.message!!
+        failure.message?.contains("无线调试已关闭") == true -> WIRELESS_OFF
         failure.message?.contains("未发现") == true -> "未发现无线调试端口"
         failure.message?.contains("TLS") == true -> "需要无线调试 TLS 端口"
         failure.message?.contains("本地服务") == true -> "本地服务启动失败"
@@ -308,4 +393,6 @@ object AdbAccess {
 
     private const val KEY_CONNECTED_BOOT = "connected_boot_count"
     private const val KEY_CONNECTED_CONTRACT = "connected_contract"
+    private const val KEY_WIFI_DEBUGGING = "adb_wifi_enabled"
+    private const val WIRELESS_OFF = "系统「无线调试」已关闭，请在开发者选项里打开无线调试"
 }
