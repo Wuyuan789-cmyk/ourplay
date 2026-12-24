@@ -218,7 +218,8 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                         ) {
                             Text(
                                 text = title,
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
@@ -257,7 +258,11 @@ private fun OssRow(entry: OssEntry) {
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(entry.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                entry.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
             Text(
                 text = entry.note,
                 style = MaterialTheme.typography.bodySmall,

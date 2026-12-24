@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.PerAppConfig
 import com.callacat.ourplay.ui.AppItemUi
@@ -343,7 +344,8 @@ private fun AppItemRow(app: AppItemUi, onToggle: (Boolean) -> Unit, modifier: Mo
         headlineContent = {
             Text(
                 text = app.label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.BuildConfig
 import com.callacat.ourplay.DiagnosticLogsActivity
@@ -179,7 +180,7 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 ListItem(
-                    headlineContent = { Text("版本", style = MaterialTheme.typography.bodyLarge) },
+                    headlineContent = { Text("版本", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -248,7 +249,8 @@ private fun SettingRow(
         headlineContent = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
