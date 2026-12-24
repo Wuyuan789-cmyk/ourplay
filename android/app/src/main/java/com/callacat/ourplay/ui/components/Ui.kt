@@ -26,7 +26,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
-import android.content.res.Configuration
 import com.callacat.ourplay.ui.theme.AnimatedValueText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,16 +73,17 @@ object D {
  * 否则操作按钮会被卡片裁掉、标题被挤没。
  */
 /**
- * 横屏两栏 / 竖屏单列：主页面共用。两栏各 weight(1f)，竖屏按顺序堆叠。
- * 判定用 orientation 而非宽度阈值：手机横屏高度紧张才需要并排，
- * 平板竖持保持单列。
+ * 平板两栏 / 手机单列：宽 ≥840dp（expanded）且高 ≥480dp（非 compact）才两栏。
+ * 手机横屏是「宽 medium + 高 compact」，官方窗口尺寸类指引明确此时两栏不实用；
+ * FlClash 也只在平板上切双列。手机横竖屏都用单列，只有平板横屏才并排。
  */
 @Composable
 fun AdaptiveTwoPane(
     left: @Composable ColumnScope.() -> Unit,
     right: @Composable ColumnScope.() -> Unit,
 ) {
-    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+    val cfg = LocalConfiguration.current
+    if (cfg.screenWidthDp >= 840 && cfg.screenHeightDp >= 480) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(D.gap),

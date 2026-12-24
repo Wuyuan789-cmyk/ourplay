@@ -111,6 +111,7 @@ fun swapTransition(): ContentTransform {
 /**
  * 数值/状态文本切换：内容变化时淡入淡出（「数据增加/消失」的统一表现）。
  * 用法与 Text 一致；布局尺寸取新旧文本的较大者，避免切换瞬间跳动。
+ * 数字固定为等宽字形（tnum）：延迟/时长/IP 等值频繁变化，比例数字会宽度抖动。
  */
 @Composable
 fun AnimatedValueText(
@@ -133,7 +134,7 @@ fun AnimatedValueText(
     ) { value ->
         Text(
             text = value,
-            style = style,
+            style = style.copy(fontFeatureSettings = "tnum"),
             color = color,
             maxLines = maxLines,
             overflow = overflow,
