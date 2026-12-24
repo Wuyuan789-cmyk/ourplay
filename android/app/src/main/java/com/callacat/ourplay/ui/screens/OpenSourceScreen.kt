@@ -201,7 +201,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                 start = D.screenH,
                 end = D.screenH,
                 top = D.gap,
-                bottom = 32.dp,
+                bottom = D.s32,
             ),
             verticalArrangement = Arrangement.spacedBy(D.gap),
         ) {
@@ -231,7 +231,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { openedLicense = title to asset }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = D.s12),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -253,7 +253,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                     text = "整理自仓库 NOTICE.md、android/adb/NOTICE.md 与 androidcore/go.mod。",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = D.s4),
                 )
             }
         }
@@ -271,7 +271,7 @@ private fun OssRow(entry: OssEntry) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .padding(vertical = D.s8),
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f)) {
@@ -280,7 +280,7 @@ private fun OssRow(entry: OssEntry) {
                 text = entry.note,
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = D.s4),
             )
             entry.url?.let { url ->
                 Text(
@@ -290,12 +290,12 @@ private fun OssRow(entry: OssEntry) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(top = 4.dp)
+                        .padding(top = D.s4)
                         .clickable { openInBrowser(ctx, url) },
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(D.s8))
         LicenseBadge(entry.license)
     }
 }
@@ -312,7 +312,7 @@ private fun LicenseBadge(text: String) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = D.s8, vertical = D.s4),
         )
     }
 }
@@ -332,7 +332,7 @@ private fun LicenseTextDialog(title: String, asset: String, onClose: () -> Unit)
         Card(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = D.screenH, vertical = 24.dp),
+                .padding(horizontal = D.screenH, vertical = D.s24),
             shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
             border = BorderStroke(1.dp, scheme.outlineVariant),
@@ -341,7 +341,7 @@ private fun LicenseTextDialog(title: String, asset: String, onClose: () -> Unit)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = D.cardPad, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        .padding(start = D.cardPad, end = D.s8, top = D.s8, bottom = D.s8),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(

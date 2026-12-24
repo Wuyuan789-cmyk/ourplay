@@ -7,7 +7,6 @@ import androidx.appcompat.app.AppCompatActivity
 import com.callacat.ourplay.ui.screens.DiagnosticLogsScreen
 import com.callacat.ourplay.ui.theme.OurplayTheme
 import com.callacat.ourplay.ui.theme.applySystemBars
-import com.callacat.ourplay.ui.theme.loadUiStyle
 
 /** 诊断日志页：独立 Activity（与 PerAppProxyActivity 同款接入方式）。 */
 class DiagnosticLogsActivity : AppCompatActivity() {
@@ -15,10 +14,10 @@ class DiagnosticLogsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            OurplayTheme(style = loadUiStyle(this)) {
+            OurplayTheme {
                 DiagnosticLogsScreen(onBack = { finish() })
             }
         }
-        applySystemBars(this, loadUiStyle(this))
+        applySystemBars(this)
     }
 }

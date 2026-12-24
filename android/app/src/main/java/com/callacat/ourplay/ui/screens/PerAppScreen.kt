@@ -215,7 +215,7 @@ private fun AppListCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = D.cardPad, end = 6.dp, top = 6.dp),
+                    .padding(start = D.cardPad, end = D.s4, top = D.s4),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -227,12 +227,12 @@ private fun AppListCard(
                 TextButton(
                     onClick = { onSetAll(filtered.map { it.pkg }, true) },
                     enabled = !loading,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    contentPadding = PaddingValues(horizontal = D.s8),
                 ) { Text("全选") }
                 TextButton(
                     onClick = { onSetAll(filtered.map { it.pkg }, false) },
                     enabled = !loading,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    contentPadding = PaddingValues(horizontal = D.s8),
                 ) { Text("清空") }
             }
             Text(
@@ -260,7 +260,7 @@ private fun AppListCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = D.cardPad)
-                    .padding(top = 10.dp),
+                    .padding(top = D.s8),
             )
 
             Row(
@@ -268,7 +268,7 @@ private fun AppListCard(
                     .fillMaxWidth()
                     .padding(horizontal = D.cardPad)
                     .padding(top = D.titleGap, bottom = D.gap),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(D.s8),
             ) {
                 listOf("全部", "第三方", "系统").forEachIndexed { idx, label ->
                     FilterChip(
@@ -304,7 +304,7 @@ private fun AppListCard(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 4.dp),
+                    contentPadding = PaddingValues(vertical = D.s4),
                 ) {
                     val sections: List<Pair<String?, List<AppItemUi>>> = if (group == 0) {
                         listOf(
@@ -322,8 +322,8 @@ private fun AppListCard(
                                     modifier = Modifier.padding(
                                         start = D.cardPad,
                                         end = D.cardPad,
-                                        top = if (idx == 0) 6.dp else D.gap,
-                                        bottom = 2.dp,
+                                        top = if (idx == 0) D.s4 else D.gap,
+                                        bottom = D.s4,
                                     ),
                                 )
                             }

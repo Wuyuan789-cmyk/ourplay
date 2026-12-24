@@ -63,7 +63,7 @@ fun FirstRunTermsDialog(onAccept: () -> Unit, onExit: () -> Unit) {
                     text = "首次使用前请阅读并同意以下条款",
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = D.s4),
                 )
                 Spacer(Modifier.height(D.gap))
                 Card(
@@ -80,7 +80,7 @@ fun FirstRunTermsDialog(onAccept: () -> Unit, onExit: () -> Unit) {
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier
                             .verticalScroll(rememberScrollState())
-                            .padding(12.dp),
+                            .padding(D.s12),
                     )
                 }
                 Spacer(Modifier.height(D.gap))

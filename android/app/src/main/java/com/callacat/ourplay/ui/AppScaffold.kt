@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.CustomNode
 import com.callacat.ourplay.R
+import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.screens.ConnectScreen
 import com.callacat.ourplay.ui.screens.CustomNodesScreen
 import com.callacat.ourplay.ui.screens.HotspotScreen
@@ -206,7 +207,7 @@ private fun AppTopBar(connect: ConnectUiState) {
                 textColor = connect.statusTextColor,
                 emphasized = connect.buttonMode == ButtonMode.Connected,
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(D.s12))
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
@@ -250,7 +251,7 @@ private fun StatusPill(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = D.s12, vertical = D.s4),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -264,7 +265,7 @@ private fun StatusPill(
                 color = animatedText,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = D.s4),
             )
         }
     }

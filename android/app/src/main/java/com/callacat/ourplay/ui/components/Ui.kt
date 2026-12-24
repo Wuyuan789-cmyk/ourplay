@@ -24,21 +24,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 全应用统一间距令牌（Material 3 基线：16dp 页边距 / 12dp 区块间距 / 56dp 双行列表项）。
+ * 全应用统一间距令牌（Material 3 基线：16dp 页边距 / 12dp 区块间距）。
  * 间距不是 M3 的 colorScheme/typography/shapes 角色，保留为项目命名令牌供各屏幕引用。
  */
 object D {
+    /** 间距刻度：4 / 8 / 12 / 16 / 24 / 32dp，页面里只用这几档。 */
+    val s4: Dp = 4.dp
+    val s8: Dp = 8.dp
+    val s12: Dp = 12.dp
+    val s16: Dp = 16.dp
+    val s24: Dp = 24.dp
+    val s32: Dp = 32.dp
+
     /** 页面左右内边距。 */
-    val screenH: Dp = 16.dp
+    val screenH: Dp = s16
 
     /** 卡片之间、区块之间的间距。 */
-    val gap: Dp = 12.dp
+    val gap: Dp = s12
 
     /** 卡片内边距。 */
-    val cardPad: Dp = 16.dp
+    val cardPad: Dp = s16
 
     /** 卡片标题到内容的间距。 */
-    val titleGap: Dp = 8.dp
+    val titleGap: Dp = s8
 
     /** 列表项前置图标尺寸（M3 24dp）。 */
     val icon: Dp = 24.dp
@@ -104,7 +112,7 @@ fun DelayBadge(text: String, color: Color, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = D.s4, vertical = D.s4),
         )
     }
 }

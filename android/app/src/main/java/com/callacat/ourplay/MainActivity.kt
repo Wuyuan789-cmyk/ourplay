@@ -38,10 +38,9 @@ import com.callacat.ourplay.ui.RegionUi
 import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.SettingsUiState
 import com.callacat.ourplay.ui.components.FirstRunTermsDialog
-import com.callacat.ourplay.ui.theme.MuchaDay
-import com.callacat.ourplay.ui.theme.MuchaNight
+import com.callacat.ourplay.ui.theme.FlClashDay
+import com.callacat.ourplay.ui.theme.FlClashNight
 import com.callacat.ourplay.ui.theme.OurplayTheme
-import com.callacat.ourplay.ui.theme.UiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -97,9 +96,6 @@ class MainActivity : AppCompatActivity() {
 
     private var tab by mutableStateOf(AppTab.Connect)
 
-    /** 界面风格：穆夏装饰 / 默认 Material，持久化在 prefs。 */
-    private var uiStyle by mutableStateOf(UiStyle.Mucha)
-
     /** 屏幕只喊动作，业务仍在本类里跑。 */
     private val actions = AppActions(
         onConnectClick = { if (wantVpn || OurplayRuntime.running || MihomoEngine.isRunning) onStopClicked() else onStartClicked() },
@@ -107,7 +103,6 @@ class MainActivity : AppCompatActivity() {
         onPerAppClick = { startActivity(Intent(this, PerAppProxyActivity::class.java)) },
         onAppearanceClick = { showAppearanceDialog() },
         onModeClick = { showModeDialog() },
-        onStyleClick = { showStyleDialog() },
         onUdpTest = { runUdpSelfTest() },
         onRouteClick = { showRouteDialog() },
         onCustomSelect = { node ->
@@ -296,7 +291,6 @@ class MainActivity : AppCompatActivity() {
         selectedRegion = Regions.byCode(prefs().getString(OurplayVpnService.PREF_REGION, null))
         selectedNode = prefs().getString(OurplayVpnService.PREF_NODE, "").orEmpty()
         mode = ConnMode.mode(this)
-        uiStyle = UiStyle.of(prefs().getString(PREF_UI_STYLE, null))
         // 后台被回收后重建：先把上次的地区延迟读回来，避免宫格瞬间变回「全部地区、无延迟」
         restoreProbeCache()
         reduceMotion = prefs().getBoolean(PREF_REDUCE_MOTION, false)
@@ -326,7 +320,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState?.getBoolean(STATE_PAGE_SETTINGS) == true) tab = AppTab.Settings
 
         setContent {
-            OurplayTheme(style = uiStyle, reduceMotion = reduceMotion) {
+            OurplayTheme(reduceMotion = reduceMotion) {
                 AppScaffold(
                     connect = connectState,
                     settings = settingsState,
@@ -454,7 +448,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 状态栏/导航栏配色：抽到 ui/theme/SystemBars.kt，方便其它页面共用。 */
-    private fun applySystemBars() = com.callacat.ourplay.ui.theme.applySystemBars(this, uiStyle)
+    private fun applySystemBars() = com.callacat.ourplay.ui.theme.applySystemBars(this)
 
     private val isNight: Boolean
         get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -497,7 +491,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 把运行时状态折算成一份 UI 状态（连接页 + 设置页）。所有判断都留在这一个函数里。 */
     private fun render() {
-        val palette = if (isNight) MuchaNight else MuchaDay
+        val palette = if (isNight) FlClashNight else FlClashDay
         val core = OurplayRuntime.coreFlow.value
         val running = OurplayRuntime.running
         val healthy = OurplayRuntime.healthy
@@ -645,7 +639,6 @@ class MainActivity : AppCompatActivity() {
         )
 
         settingsState = settingsState.copy(
-            styleText = uiStyle.label,
             reduceMotion = reduceMotion,
             routeText = RouteConfig.mode(this).label,
             permissions = buildPermissions(),
@@ -670,7 +663,7 @@ class MainActivity : AppCompatActivity() {
      * 已连接且健康时，选中地区改用隧道端到端 RTT（更真实）；其余地区用探测值。
      */
     private fun buildRegionItems(selectedReady: Boolean): List<RegionUi> {
-        val palette = if (isNight) MuchaNight else MuchaDay
+        val palette = if (isNight) FlClashNight else FlClashDay
         return Regions.ALL.map { region ->
             val selected = region.code == selectedRegion.code
             val probing = region.code in probingRegions
@@ -1175,27 +1168,7 @@ class MainActivity : AppCompatActivity() {
 
 
 
-    // ---------------------------------------------------------------- 界面风格
-
-    /** 风格切换：只换绘制方式，不改布局结构。 */
-    private fun showStyleDialog() {
-        val styles = UiStyle.entries
-        val labels = styles.map { it.label }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("界面风格")
-            .setSingleChoiceItems(labels, styles.indexOf(uiStyle)) { dialog, which ->
-                dialog.dismiss()
-                val picked = styles[which]
-                uiStyle = picked
-                prefs().edit().putString(PREF_UI_STYLE, picked.key).apply()
-                applySystemBars()
-                render()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    /** 主界面「重新测速」：清掉缓存，逐区重新探活并自动选最优节点。 */
+    // ---------------------------------------------------------------- 重新测速
     private fun rescanBestNode() {
         if (isOn()) {
             Toast.makeText(this, "连接中不测速，请先断开", Toast.LENGTH_SHORT).show()
@@ -1910,8 +1883,6 @@ class MainActivity : AppCompatActivity() {
         private const val PERM_VPN = "vpn"
         private const val PERM_ALARM = "alarm"
         private const val PERM_INFO = "info"
-        /** 界面风格键与其它 Activity 共用（见 theme/Theme.kt 的 UI_STYLE_KEY）。 */
-        private const val PREF_UI_STYLE = com.callacat.ourplay.ui.theme.UI_STYLE_KEY
         /** 地区探测结果缓存（延迟/最优节点/时间戳），Activity 重建后恢复。 */
         private const val PREF_REDUCE_MOTION = "reduce_motion"
         private const val PREF_PROBE_TS = "probe_ts"

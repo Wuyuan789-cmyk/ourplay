@@ -19,12 +19,11 @@ import com.callacat.ourplay.ui.AppItemUi
 import com.callacat.ourplay.ui.screens.PerAppScreen
 import com.callacat.ourplay.ui.theme.OurplayTheme
 import com.callacat.ourplay.ui.theme.applySystemBars
-import com.callacat.ourplay.ui.theme.loadUiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 分应用代理页：Compose 版（原实现是 ListView + 系统 CheckBox，与其余页面的穆夏风格不搭）。
+ * 分应用代理页：Compose 版（原实现是 ListView + 系统 CheckBox，与其余页面的配色与交互不搭）。
  *
  * 行为：
  * - 模式二选一（全量 / 仅选中），选中集持久化在 [PerAppConfig]；
@@ -51,7 +50,7 @@ class PerAppProxyActivity : AppCompatActivity() {
         summary = PerAppConfig.summary(this)
 
         setContent {
-            OurplayTheme(style = loadUiStyle(this)) {
+            OurplayTheme {
                 PerAppScreen(
                     apps = apps,
                     mode = mode,
@@ -64,7 +63,7 @@ class PerAppProxyActivity : AppCompatActivity() {
                 )
             }
         }
-        com.callacat.ourplay.ui.theme.applySystemBars(this, loadUiStyle(this))
+        com.callacat.ourplay.ui.theme.applySystemBars(this)
         loadApps()
     }
 

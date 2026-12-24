@@ -166,13 +166,6 @@ fun SettingsScreen(
                     value = if (state.reduceMotion) "已开启" else "关闭",
                     onClick = actions.onReduceMotionToggle,
                 )
-                RowDivider()
-                SettingRow(
-                    iconRes = R.drawable.ic_style,
-                    title = "界面风格",
-                    value = state.styleText,
-                    onClick = actions.onStyleClick,
-                )
             }
         }
 
@@ -205,7 +198,7 @@ fun SettingsScreen(
                                 text = "›",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 6.dp),
+                                modifier = Modifier.padding(start = D.s4),
                             )
                         }
                     },

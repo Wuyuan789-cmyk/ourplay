@@ -17,11 +17,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * 应用色板（Compose 版）：值与 res/values{,-night}/colors.xml 一一对应，
- * 改色时两边一起改（XML 还在给 NodesActivity 等 View 页面用）。
+ * 应用色板（Compose 版）：与 res/values{,-night}/colors.xml 一一对应，
+ * 改色时两边一起改（XML 仍给系统主题的窗口背景/状态栏用）。
  */
 @Immutable
-data class MuchaPalette(
+data class OurplayPalette(
     val bgRoot: Color,
     val bgCard: Color,
     val bgCardSelected: Color,
@@ -48,7 +48,7 @@ data class MuchaPalette(
  * 其中延迟语义色直接沿用该调色板：success=34C759、warning=FF8D28、error=FF383C。
  * 表面色按 Material 3 从该 seed 生成的蓝调中性色。
  */
-val FlClashDay = MuchaPalette(
+val FlClashDay = OurplayPalette(
     // 对比度按 WCAG AA 校准：正文/语义色在页面底(#E9EDF4)上均 ≥4.5:1。
     bgRoot = Color(0xFFE9EDF4),          // 页面底：比卡片明显暗一档，拉开层次
     bgCard = Color(0xFFFFFFFF),
@@ -67,7 +67,7 @@ val FlClashDay = MuchaPalette(
     stateError = Color(0xFFC62828),      // error 5.6:1
 )
 
-val FlClashNight = MuchaPalette(
+val FlClashNight = OurplayPalette(
     // 纯黑背景保留（AMOLED），卡片抬到 #202226（对纯黑 1.35:1）并加亮描边，
     // 避免卡片「糊」在背景里；语义色沿用 iOS 暗色（对卡片均 ≥5:1）。
     bgRoot = Color(0xFF000000),
@@ -87,34 +87,7 @@ val FlClashNight = MuchaPalette(
     stateError = Color(0xFFFF453A),      // iOS 暗色红
 )
 
-// 两个界面风格共用 FlClash 配色（装饰已全部移除，风格仅剩命名差异）。
-val MuchaDay = FlClashDay
-val MuchaNight = FlClashNight
-val MaterialDay = FlClashDay
-val MaterialNight = FlClashNight
-
-/** 从 SharedPreferences 读界面风格（各 Activity 启动时用它初始化主题）。 */
-fun loadUiStyle(ctx: android.content.Context): UiStyle {
-    val prefs = ctx.getSharedPreferences("ourplay", android.content.Context.MODE_PRIVATE)
-    return UiStyle.of(prefs.getString(UI_STYLE_KEY, null))
-}
-
-/** 界面风格在 prefs 里的键（MainActivity 写入，其它 Activity 读取）。 */
-const val UI_STYLE_KEY = "ui_style"
-
-val LocalMucha = staticCompositionLocalOf { MuchaDay }
-
-/** 界面风格：仅配色差异（穆夏暖色 / Material 中性色），装饰已全部移除。 */
-enum class UiStyle(val key: String, val label: String) {
-    Mucha("mucha", "穆夏配色"),
-    Material("material", "默认（Material）");
-
-    companion object {
-        fun of(key: String?): UiStyle = entries.firstOrNull { it.key == key } ?: Mucha
-    }
-}
-
-val LocalUiStyle = staticCompositionLocalOf { UiStyle.Mucha }
+val LocalPalette = staticCompositionLocalOf { FlClashDay }
 
 /** 减少动效：true 时组件不再起呼吸/旋转等持续动画。 */
 val LocalReduceMotion = staticCompositionLocalOf { false }
@@ -123,9 +96,9 @@ val LocalReduceMotion = staticCompositionLocalOf { false }
 val AppReduceMotion: Boolean
     @Composable @ReadOnlyComposable get() = LocalReduceMotion.current
 
-/** 当前色板：穆夏风格用穆夏色，默认风格用 Material 中性色。 */
-val AppTheme: MuchaPalette
-    @Composable @ReadOnlyComposable get() = LocalMucha.current
+/** 当前色板（随系统日夜切换）。 */
+val AppTheme: OurplayPalette
+    @Composable @ReadOnlyComposable get() = LocalPalette.current
 
 /** Material 3 形状令牌（原生基线 4 / 8 / 12 / 16 / 28dp）。 */
 val OurplayShapes = Shapes(
@@ -137,7 +110,7 @@ val OurplayShapes = Shapes(
 )
 
 /** 把项目色板映射到完整的 Material 3 colorScheme 角色（浅色）。 */
-private fun ourplayLightScheme(p: MuchaPalette): ColorScheme = lightColorScheme(
+private fun ourplayLightScheme(p: OurplayPalette): ColorScheme = lightColorScheme(
     // 浅色下 primary 用于小号文字/图标，用深蓝保证 4.5:1
     primary = p.gold,
     onPrimary = Color.White,
@@ -177,7 +150,7 @@ private fun ourplayLightScheme(p: MuchaPalette): ColorScheme = lightColorScheme(
 )
 
 /** 把项目色板映射到完整的 Material 3 colorScheme 角色（深色）。 */
-private fun ourplayDarkScheme(p: MuchaPalette): ColorScheme = darkColorScheme(
+private fun ourplayDarkScheme(p: OurplayPalette): ColorScheme = darkColorScheme(
     primary = p.brandStart,
     onPrimary = Color(0xFF00344F),
     primaryContainer = p.bgCardSelected,
@@ -218,17 +191,12 @@ private fun ourplayDarkScheme(p: MuchaPalette): ColorScheme = darkColorScheme(
 @Composable
 fun OurplayTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    style: UiStyle = UiStyle.Mucha,
     reduceMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val palette = when (style) {
-        UiStyle.Mucha -> if (darkTheme) MuchaNight else MuchaDay
-        UiStyle.Material -> if (darkTheme) MaterialNight else MaterialDay
-    }
+    val palette = if (darkTheme) FlClashNight else FlClashDay
     CompositionLocalProvider(
-        LocalMucha provides palette,
-        LocalUiStyle provides style,
+        LocalPalette provides palette,
         LocalReduceMotion provides reduceMotion,
     ) {
         MaterialTheme(

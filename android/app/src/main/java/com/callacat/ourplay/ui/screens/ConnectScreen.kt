@@ -81,7 +81,7 @@ import com.callacat.ourplay.ui.theme.swapTransition
 
 /** 地区宫格：每行 4 格。 */
 private const val GridColumns = 4
-private val GridGap = 8.dp
+private val GridGap = D.s8
 private val CellHeight = 72.dp
 
 /**
@@ -257,7 +257,7 @@ private fun ConnectScreenBody(
                             }
                         },
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(D.s4)) {
                             DetailRow("状态", state.statusText, valueColor = state.statusTextColor)
                             DetailRow("当前节点", state.nodeText.ifBlank { "自动选择" })
                             DetailRow(
@@ -291,7 +291,7 @@ private fun ConnectScreenBody(
                                     color = scheme.error,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
+                                    modifier = Modifier.padding(top = D.s4),
                                 )
                             }
                         }
@@ -422,7 +422,7 @@ private fun ConnectCard(
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(D.s8))
             // 按钮文案随状态切换（连接/连接中/断开）：与图标同批淡入淡出，不生硬跳变
             val labelTransition = if (reduce) {
                 fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.MICRO))
@@ -453,8 +453,8 @@ private fun ConnectCard(
                 shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
         ) {
             Column(
-                modifier = Modifier.padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = D.s12),
+                verticalArrangement = Arrangement.spacedBy(D.s4),
             ) {
                 // IP 结果比连接状态晚到：数值滑动淡入，避免「—」直接跳成 IP
                 val reveal = if (reduce) {
@@ -479,7 +479,7 @@ private fun ConnectCard(
                         ServiceProbeGrid(
                             probes = state.serviceProbes,
                             probing = state.siteProbing,
-                            modifier = Modifier.padding(top = 4.dp),
+                            modifier = Modifier.padding(top = D.s4),
                         )
                     }
                 }
@@ -520,7 +520,7 @@ private fun ServiceProbeGrid(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 10.dp),
+                                .padding(horizontal = D.s8),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -663,7 +663,7 @@ private fun NodeChip(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = D.s8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -673,7 +673,7 @@ private fun NodeChip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(D.s4))
             if (latency != null) {
                 DelayBadge(
                     text = "${latency}ms",
@@ -717,13 +717,13 @@ private fun ActiveRegionCard(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = D.s16),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Text(text = region.flag, style = MaterialTheme.typography.titleLarge)
             Column(
-                modifier = Modifier.padding(start = 12.dp),
+                modifier = Modifier.padding(start = D.s12),
                 horizontalAlignment = Alignment.Start,
             ) {
                 Text(
@@ -776,7 +776,7 @@ private fun ActiveCustomNodeCard(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = D.s16),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -787,7 +787,7 @@ private fun ActiveCustomNodeCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(D.s4))
                 val status = when (mode) {
                     ButtonMode.Connected -> buildString {
                         append("已连接")
@@ -807,7 +807,7 @@ private fun ActiveCustomNodeCard(
                 )
             }
             if (protocol.isNotBlank()) {
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(D.s8))
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = scheme.surfaceContainerHighest,
@@ -816,7 +816,7 @@ private fun ActiveCustomNodeCard(
                     Text(
                         text = protocol,
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = D.s4, vertical = D.s4),
                     )
                 }
             }
@@ -899,7 +899,7 @@ private fun RegionCell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .padding(horizontal = D.s4, vertical = D.s4),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -911,10 +911,10 @@ private fun RegionCell(
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 4.dp),
+                    modifier = Modifier.padding(start = D.s4),
                 )
             }
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(D.s4))
             val label = if (region.probing) "…" else region.latency.trim()
             val bottomColor = if (region.probing) scheme.onSurfaceVariant else region.latencyColor
             AnimatedContent(

@@ -206,7 +206,7 @@ fun HotspotScreen(
                     text = adb.error,
                     color = scheme.error,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = D.s4),
                 )
             }
 
@@ -221,7 +221,7 @@ fun HotspotScreen(
                             text = "端口模式下没有 VPN 接口，共享不可用。请先在「设置 → 连接模式」切换为 VPN 模式。",
                             color = AppTheme.stateConnecting,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = D.s8),
                         )
                         "unpaired" -> {
                             ActionButton("开始配对") {
@@ -235,7 +235,7 @@ fun HotspotScreen(
                                 text = pairing.status,
                                 color = scheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 6.dp),
+                                modifier = Modifier.padding(top = D.s4),
                             )
                             if (pairing.port > 0) {
                                 Hint("配对端口 ${pairing.port} · 输入系统弹窗里的 6 位码，满 6 位自动提交")
@@ -249,10 +249,10 @@ fun HotspotScreen(
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 8.dp),
+                                    .padding(top = D.s8),
                             )
                             if (pairing.busy) {
-                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s8))
                             }
                             ActionButton("重新打开配对窗口") {
                                 code = ""
@@ -262,7 +262,7 @@ fun HotspotScreen(
                         }
                         "offline" -> {
                             if (adb.busy) {
-                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s8))
                             }
                             ActionButton("连接 ADB 服务", enabled = !adb.busy && adb.wirelessDebuggingEnabled) {
                                 AdbAccess.reconnect(force = true)
@@ -302,7 +302,7 @@ fun HotspotScreen(
                 },
             )
             if (shareBusy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s8))
             }
             AnimatedVisibility(
                 visible = shareUp,
@@ -332,7 +332,7 @@ fun HotspotScreen(
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = D.s4),
                 )
             }
             AnimatedVisibility(
@@ -344,7 +344,7 @@ fun HotspotScreen(
                     text = session.lastError,
                     color = scheme.error,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = D.s4),
                 )
             }
 
@@ -441,7 +441,7 @@ private fun ShareSteps(paired: Boolean, connected: Boolean, sharing: Boolean, po
             if (i < labels.lastIndex) {
                 Box(
                     Modifier
-                        .padding(horizontal = 6.dp)
+                        .padding(horizontal = D.s4)
                         .height(2.dp)
                         .weight(1f)
                         .background(
@@ -456,7 +456,7 @@ private fun ShareSteps(paired: Boolean, connected: Boolean, sharing: Boolean, po
             text = "端口模式下无法共享（没有 VPN 接口）",
             color = AppTheme.stateConnecting,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = D.s8),
         )
     }
 }
@@ -497,7 +497,7 @@ private fun StepChip(index: Int, label: String, done: Boolean, current: Boolean)
             style = MaterialTheme.typography.labelSmall,
             color = textColor,
             maxLines = 1,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = D.s4),
         )
     }
 }
@@ -526,7 +526,7 @@ private fun WirelessOffNotice(onOpenSettings: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp)
+            .padding(top = D.s8)
             .background(scheme.errorContainer, MaterialTheme.shapes.small)
             .padding(D.cardPad),
     ) {
@@ -539,7 +539,7 @@ private fun WirelessOffNotice(onOpenSettings: () -> Unit) {
             text = "重启手机后系统会关掉无线调试，共享靠它建 ADB 通道。打开后回到这里点「连接 ADB 服务」。",
             color = scheme.onErrorContainer,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = D.s4),
         )
         TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
             Text("打开无线调试设置")
@@ -566,7 +566,7 @@ private fun StatusRow(label: String, value: String, valueColor: Color = Color.Un
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = D.s4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -599,7 +599,7 @@ private fun Hint(text: String) {
         text = text,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = 4.dp),
+        modifier = Modifier.padding(top = D.s4),
     )
 }
 
@@ -613,7 +613,7 @@ private fun ActionButton(text: String, enabled: Boolean = true, onClick: () -> U
         interactionSource = source,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp)
+            .padding(top = D.s8)
             .then(press),
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge)

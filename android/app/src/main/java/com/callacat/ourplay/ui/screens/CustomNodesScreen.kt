@@ -217,14 +217,14 @@ fun CustomNodesScreen(
                                 text = "测速中",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 6.dp),
+                                modifier = Modifier.padding(start = D.s4),
                             )
                         }
                     } else {
                         TextButton(
                             onClick = onTestAll,
                             enabled = nodes.isNotEmpty(),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = D.s8, vertical = D.s4),
                         ) {
                             Text("测速", style = MaterialTheme.typography.labelLarge)
                         }
@@ -287,7 +287,7 @@ private fun EmptyHint(text: String) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = D.s12, vertical = D.s12),
         )
     }
 }
@@ -329,7 +329,7 @@ private fun SubscriptionCard(
         ),
         border = BorderStroke(1.dp, scheme.outlineVariant),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = D.s16, vertical = D.s12)) {
             // 第一行：身份信息（头像 + 名称 + 更新时间）
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 订阅名首字头像：比纯色块更快建立识别
@@ -350,7 +350,7 @@ private fun SubscriptionCard(
                 Column(
                     Modifier
                         .weight(1f)
-                        .padding(start = 12.dp),
+                        .padding(start = D.s12),
                 ) {
                     Text(
                         text = profile.name,
@@ -370,13 +370,13 @@ private fun SubscriptionCard(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(D.s12))
 
             // 第二行：控制区（自动更新 + 说明 在左，刷新 + 删除 在右）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(D.s8),
             ) {
                 Box(
                     modifier = Modifier.height(40.dp),
@@ -425,7 +425,7 @@ private fun SubscriptionCard(
             val used = profile.used
             if (profile.total > 0L) {
                 val ratio = (used.toDouble() / profile.total).coerceIn(0.0, 1.0)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(D.s8))
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -439,7 +439,7 @@ private fun SubscriptionCard(
                             .background(scheme.primary, RoundedCornerShape(percent = 50)),
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(D.s4))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "已用 ${formatBytes(used)} / ${formatBytes(profile.total)}",
@@ -456,7 +456,7 @@ private fun SubscriptionCard(
                 }
             }
             if (profile.expireAt > 0L) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(D.s4))
                 Text(
                     text = "到期 ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(profile.expireAt * 1000))}",
                     style = MaterialTheme.typography.labelSmall,
@@ -523,7 +523,7 @@ private fun AddSubscriptionDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(D.s8))
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
@@ -531,7 +531,7 @@ private fun AddSubscriptionDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(D.s8))
                 OutlinedTextField(
                     value = hours,
                     onValueChange = { hours = it.filter(Char::isDigit).take(3) },
@@ -683,7 +683,7 @@ private fun NodeCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = D.s12, vertical = D.s8),
         ) {
             Text(
                 text = node.name,
@@ -692,7 +692,7 @@ private fun NodeCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(D.s4))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = RoundedCornerShape(4.dp),
@@ -703,10 +703,10 @@ private fun NodeCard(
                     Text(
                         text = node.protoLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        modifier = Modifier.padding(horizontal = D.s4, vertical = D.s4),
                     )
                 }
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(D.s4))
                 AnimatedContent(
                     targetState = latencyText,
                     transitionSpec = { latencyTransition },
@@ -772,7 +772,7 @@ private fun OfficialNodeCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = D.s12, vertical = D.s8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -781,7 +781,7 @@ private fun OfficialNodeCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(D.s4))
                 Text(
                     text = "内置地区线路 · 无需订阅",
                     style = MaterialTheme.typography.labelSmall,

@@ -93,8 +93,6 @@ data class SettingsUiState(
     val portMode: Boolean = false,
     /** 当前节点：自动选择 / 用户固定的 ip:port。 */
     val nodeText: String = "自动选择",
-    /** 当前界面风格名（穆夏装饰 / 默认 Material）。 */
-    val styleText: String = "穆夏装饰",
     /** 减少动效（无障碍/省电）：关闭呼吸、旋转等持续动画。 */
     val reduceMotion: Boolean = false,
     /** UDP 自检结果文案（空 = 还没测过）。 */
@@ -131,8 +129,6 @@ class AppActions(
     val onPerAppClick: () -> Unit,
     val onAppearanceClick: () -> Unit,
     val onModeClick: () -> Unit,
-    /** 切换界面风格。 */
-    val onStyleClick: () -> Unit,
     /** 切换「减少动效」。 */
     val onReduceMotionToggle: () -> Unit,
     /** 运行 UDP 端到端自检。 */

@@ -222,12 +222,12 @@ fun DiagnosticLogsScreen(onBack: () -> Unit) {
                     contentColor = scheme.inverseOnSurface,
                 ),
                 shape = MaterialTheme.shapes.small,
-                modifier = Modifier.padding(bottom = 32.dp),
+                modifier = Modifier.padding(bottom = D.s32),
             ) {
                 Text(
                     text = "已复制到剪贴板",
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = D.s12, vertical = D.s8),
                 )
             }
         }
@@ -255,7 +255,7 @@ private fun LogSectionCard(title: String, body: String) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = D.cardPad, vertical = 10.dp),
+                    .padding(horizontal = D.cardPad, vertical = D.s8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -265,7 +265,7 @@ private fun LogSectionCard(title: String, body: String) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(D.s8))
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = if (lineCount == 0) "空" else "$lineCount 行 · $sizeText",
@@ -292,7 +292,7 @@ private fun LogSectionCard(title: String, body: String) {
                             text = "日志产生后会显示在这里",
                             style = MaterialTheme.typography.labelSmall,
                             color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.padding(top = 4.dp),
+                            modifier = Modifier.padding(top = D.s4),
                         )
                     }
                 }
@@ -311,7 +311,7 @@ private fun LogSectionCard(title: String, body: String) {
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = D.cardPad, vertical = 10.dp),
+                            .padding(horizontal = D.cardPad, vertical = D.s8),
                     )
                 }
             }
