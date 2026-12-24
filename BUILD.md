@@ -151,17 +151,16 @@ App 的 Android 壳套了一层新艺术运动（穆夏）皮肤。**只改配�
 | 代码 | `MainActivity.kt` 一处：地区 chip 背景改指 `bg_region_card(_selected)` |
 | 主题 | `values{,-night}/themes.xml` 的 `windowBackground` → `@drawable/bg_root_mucha` |
 
-### 重新生成资源
+### 重新生成图标
 
-drawable 和纹理都由脚本生成（改参数重跑即可，别手改生成物）：
+图标由脚本生成（改参数重跑即可，别手改生成物）：
 
 ```bash
 cd /root/workspace/ourplay-cli
-python3 tools/mucha/gen_mucha_assets.py      # 纸纹 PNG + 路径数据
-python3 tools/mucha/gen_mucha_drawables.py   # 光环/角花/分隔纹/卡片/底纹 XML
+python3 tools/mucha/gen_app_icon.py    # 自适应图标：背景 / 前景 / 单色层 + mipmap-anydpi-v26
 ```
 
-设计口径与色板见 `tools/mucha/mucha-spec.md`。改完重新编译 APK 即可（步骤见第 2 节）。
+改完重新编译 APK 即可（步骤见第 2 节）。
 
 ### 几何约定（踩过的坑）
 

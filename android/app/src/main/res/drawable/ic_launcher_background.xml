@@ -1,31 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- App 图标背景（蓝紫渐变 + 柔光）：由 tools/mucha/gen_app_icon.py 生成，改参数请改脚本并重跑 -->
+<!-- App 图标背景（实色）：由 tools/mucha/gen_app_icon.py 生成，改参数请改脚本并重跑 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="4"
-                android:startY="4"
-                android:endX="104"
-                android:endY="104"
-                android:startColor="#4C7DFF"
-                android:endColor="#6B3BF0" />
-        </aapt:attr>
-    </path>
-    <path android:pathData="M54,54m-46,0a46,46 0 1,0 92,0a46,46 0 1,0 -92,0">
-        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="38"
-                android:centerY="34"
-                android:gradientRadius="62"
-                android:startColor="#3DFFFFFF"
-                android:endColor="#00FFFFFF" />
-        </aapt:attr>
-    </path>
+    <path android:fillColor="#4C7DFF" android:pathData="M0,0h108v108h-108z" />
 </vector>

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """生成 App 图标（Android 自适应图标，108dp 画布，安全区半径 33dp）。
 
-母题：实心盾牌 + 负空间闪电（安全 + 加速），配蓝紫渐变背景与左上柔光。
+Material 图标语言：纯色背景（无渐变、无柔光）、前景只用一种实色、形状靠负空间表达。
+母题：实心盾牌 + 负空间闪电（安全 + 加速），两臂等粗，全部落在 66dp 安全圆内。
 前景与单色层共用同一几何，单色层交给系统按主题着色。
 跑法：python3 tools/mucha/gen_app_icon.py   （幂等，重跑覆盖）
 """
@@ -13,15 +14,15 @@ RES = os.path.join(HERE, "..", "..", "android", "app", "src", "main", "res")
 W = 108.0          # 自适应图标画布
 SAFE = 33.0        # 安全区半径（66dp 直径，系统遮罩不会裁掉）
 
-BLUE = "#4C7DFF"        # 渐变起点（左上）
-VIOLET = "#6B3BF0"      # 渐变终点（右下）
+BLUE = "#4C7DFF"          # 背景实色（Material 单色底）
 WHITE = "#FFFFFF"
 
-# 盾牌：上沿平直，两侧收腰后向下汇成尖角，所有点都在安全区内
+# 盾牌：平顶 + 3.5dp 圆角，两侧收腰后向下汇成圆底尖；所有点在安全区内
+# 闪电用 evenOdd 挖孔透出背景，上下两臂等粗（≈5.5dp），肩宽一档水平错位
 SHIELD = (
-    "M54,24 L32,33 L32,50 Q32,70 54,85 Q76,70 76,50 L76,33 Z "
-    # 负空间闪电（evenOdd 挖孔）：上下两段错位，形成加速符号
-    "M57,37 L43,58 L52,58 L49,74 L65,52 L56,52 Z"
+    "M39.5,32 L68.5,32 Q72,32 72,35.5 L72,48 Q72,65.5 54,77 "
+    "Q36,65.5 36,48 L36,35.5 Q36,32 39.5,32 Z "
+    "M56.5,40 L46,58.5 L50.6,58.5 L50.5,69 L62,51 L56.5,51 Z"
 )
 
 
@@ -38,37 +39,15 @@ def vector(body, comment):
 
 
 def gen_background():
-    """背景：蓝紫线性渐变 + 左上径向柔光，给扁平色面一点纵深。"""
+    """背景：单色铺满画布。Material 图标不用渐变/柔光，靠前景对比拉开层次。"""
     return vector(
-        f'''    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="4"
-                android:startY="4"
-                android:endX="104"
-                android:endY="104"
-                android:startColor="{BLUE}"
-                android:endColor="{VIOLET}" />
-        </aapt:attr>
-    </path>
-    <path android:pathData="M54,54m-46,0a46,46 0 1,0 92,0a46,46 0 1,0 -92,0">
-        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="38"
-                android:centerY="34"
-                android:gradientRadius="62"
-                android:startColor="#3DFFFFFF"
-                android:endColor="#00FFFFFF" />
-        </aapt:attr>
-    </path>''',
-        "App 图标背景（蓝紫渐变 + 柔光）",
+        f'''    <path android:fillColor="{BLUE}" android:pathData="M0,0h108v108h-108z" />''',
+        "App 图标背景（实色）",
     )
 
 
 def gen_foreground():
-    """前景：白色实心盾牌，闪电以负空间挖空，透出背景渐变。"""
+    """前景：白色实心盾牌，闪电以负空间挖空，透出下面的实色背景。"""
     return vector(
         f'''    <path
         android:fillColor="{WHITE}"
@@ -102,7 +81,7 @@ def main():
     write(os.path.join(RES, "drawable", "ic_launcher_monochrome.xml"), gen_monochrome())
     adaptive = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<!-- 自适应图标：盾牌 + 负空间闪电（背景渐变 / 前景 / 主题单色层） -->\n"
+        "<!-- 自适应图标：实色背景 + 盾牌/负空间闪电 + 主题单色层 -->\n"
         '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
         '    <background android:drawable="@drawable/ic_launcher_background" />\n'
         '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
