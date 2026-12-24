@@ -2,7 +2,7 @@
 
 这份文件是**本机可复现的编译步骤**，不是上游文档；上游说明见 `README.md`。
 
-- 源码：`callacat/ourplay-cli` 上游 `main`（当前版本见 `VERSION`：1.4.0）
+- 源码：`callacat/ourplay-cli` 上游 `main`（当前版本见 `VERSION`：1.5.0）
 - 位置：`/root/workspace/ourplay-cli`（手机存储备份：`/sdcard/Download/DSH-Go/ourplay-cli`）
 - 本机已实测：`go vet` 通过、`go test` 通过、6 平台交叉编译通过
 
@@ -14,8 +14,8 @@
 cd /root/workspace/ourplay-cli
 CGO_ENABLED=0 go vet ./...
 CGO_ENABLED=0 go test ./...          # 含抓包实测向量断言
-CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=1.4.0" -o ourplay-cli .
-./ourplay-cli -version               # → ourplay-cli 1.4.0
+CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=1.5.0" -o ourplay-cli .
+./ourplay-cli -version               # → ourplay-cli 1.5.0
 ```
 
 产物 `./ourplay-cli` 已被 `.gitignore` 忽略，重建不会污染仓库。
@@ -25,7 +25,7 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version
 一键六平台（与 CI 同参数，产物进 `dist/`）：
 
 ```bash
-cd /root/workspace/ourplay-cli && V=1.4.0 && mkdir -p dist
+cd /root/workspace/ourplay-cli && V=1.5.0 && mkdir -p dist
 for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
   os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
   CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$V" \
@@ -40,7 +40,7 @@ Go 核心在 Android 上是**当 .so 用**的（`jniLibs` + `nativeLibraryDir` e
 所以 APK 构建前必须先把 `libourplay.so` 交叉编译进 `jniLibs`：
 
 ```bash
-cd /root/workspace/ourplay-cli && V=1.4.0
+cd /root/workspace/ourplay-cli && V=1.5.0
 mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/x86_64
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" \
   -o android/app/src/main/jniLibs/arm64-v8a/libourplay.so .
@@ -90,16 +90,16 @@ echo "sdk.dir=/root/workspace/android-sdk" > local.properties   # 已被 gitigno
 ```bash
 cd /root/workspace/ourplay-cli/android
 gradle assembleDebug --no-daemon \
-  -PversionName=1.4.0-local -PversionCode=140 -PupdateFeedUrl=
+  -PversionName=1.5.0-local -PversionCode=150 -PupdateFeedUrl=
 ```
 
-产物：`android/app/build/outputs/apk/debug/ourplay-1.4.0-local-debug.apk`（约 47 MiB）。
+产物：`android/app/build/outputs/apk/debug/ourplay-1.5.0-local-debug.apk`（约 47 MiB）。
 文件名来自 `app/build.gradle` 的 `outputFileName = "ourplay-${versionName}-${buildType}.apk"`，
 所以**不叫** `app-debug.apk`。首次要拉 AGP/Kotlin 依赖约 1–2 分钟，之后 clean 重建 38–47 秒。
 
 **本机已实测通过**：`BUILD SUCCESSFUL`，APK 内含
 `lib/{arm64-v8a,x86_64}/libourplay.so` 与 `libhev-socks5-tunnel.so`，
-包名 `com.callacat.ourplay`，versionName `1.4.0-local`/versionCode `140`，应用名「OurPlay 加速」，
+包名 `com.callacat.ourplay`，versionName `1.5.0-local`/versionCode `150`，应用名「OurPlay 加速」，
 debug 签名（`C=US, O=Android, CN=Android Debug`，来自 `~/.android/debug.keystore`）。
 
 > 想和 CI 的滚动包签名一致，往 `android/keystore/ourplay-debug.jks` 放一份 keystore
@@ -274,8 +274,8 @@ MainActivity（业务 + 状态）
 ```bash
 cd /root/workspace/ourplay-cli/android
 gradle assembleRelease --no-daemon --console=plain \
-  -PversionName=1.4.0 -PversionCode=140 -PupdateFeedUrl=
-# 产物：app/build/outputs/apk/release/ourplay-1.4.0-release.apk
+  -PversionName=1.5.0 -PversionCode=150 -PupdateFeedUrl=
+# 产物：app/build/outputs/apk/release/ourplay-1.5.0-release.apk
 # 混淆映射：app/build/outputs/mapping/release/mapping.txt（排查线上崩溃必须留着，按版本归档）
 ```
 
@@ -287,7 +287,7 @@ gradle assembleRelease --no-daemon --console=plain \
 - **签名**：`android/keystore/ourplay-release.jks`（alias `ourplay`，口令在 `android/keystore/keystore.properties`）。
   该目录被 `android/.gitignore` 忽略，**密钥与口令都不入库**。缺失密钥时 release 回退 debug 签名（构建不中断）。
   自签证书指纹 SHA-256：`EC:CF:29:DC:09:38:C4:C6:CF:18:45:65:07:6A:5A:18:C2:B4:5E:92:CD:7F:24:15:07:3C:01:DA:0F:48:59:1F`
-- 校验：`apksigner verify --print-certs` 通过（v2 方案），包名 `com.callacat.ourplay`、1.4.0(140)。
+- 校验：`apksigner verify --print-certs` 通过（v2 方案），包名 `com.callacat.ourplay`、1.5.0(150)。
 
 
 ## 最低 Android 版本与 API 约束
