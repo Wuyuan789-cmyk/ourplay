@@ -691,8 +691,8 @@ private fun NodeCard(
         ) {
             Text(
                 text = node.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -782,8 +782,8 @@ private fun OfficialNodeCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "官方节点",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
                 )
                 Spacer(Modifier.height(D.s4))
                 Text(
