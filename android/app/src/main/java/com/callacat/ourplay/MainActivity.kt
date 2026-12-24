@@ -320,8 +320,10 @@ class MainActivity : AppCompatActivity() {
         }
         coldStartProbePending = true
         termsAccepted = prefs().getBoolean(PREF_TERMS_ACCEPTED, false)
-        // 切外观会重建 Activity：恢复重建前所在的页
-        if (savedInstanceState?.getBoolean(STATE_PAGE_SETTINGS) == true) tab = AppTab.Settings
+        // 旋转/深色切换重建：恢复重建前所在的页
+        savedInstanceState?.getString(STATE_PAGE)?.let { saved ->
+            runCatching { AppTab.valueOf(saved) }.getOrNull()?.let { tab = it }
+        }
 
         setContent {
             OurplayTheme(reduceMotion = reduceMotion) {
@@ -440,7 +442,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(STATE_PAGE_SETTINGS, tab == AppTab.Settings)
+        outState.putString(STATE_PAGE, tab.name)
     }
 
     override fun onDestroy() {
@@ -1919,8 +1921,8 @@ class MainActivity : AppCompatActivity() {
         /** 电池白名单 / 通知权限「已问过一次」的标记（避免重复弹系统对话框）。 */
         private const val PREF_BATTERY_ASKED = "battery_asked"
         private const val PREF_NOTIF_ASKED = "notif_asked"
-        /** 重建前停在「设置」页的标记（onSaveInstanceState 写入）。 */
-        private const val STATE_PAGE_SETTINGS = "page_settings"
+        /** 重建前所在页（onSaveInstanceState 写入，旋转/深色切换后恢复）。 */
+        private const val STATE_PAGE = "page"
         /** 全区测速结果的最短复用时间（服务端对高频拉目录有风控）。 */
         private const val PROBE_TTL_MS = 10 * 60 * 1000L
         /** 单次连接最长等待（内核 ready 超时即判失败，避免永远「连接中」）。 */

@@ -8,15 +8,14 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +43,7 @@ import com.callacat.ourplay.OpenSourceActivity
 import com.callacat.ourplay.R
 import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.SettingsUiState
+import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.GroupLabel
 import com.callacat.ourplay.ui.theme.AnimatedValueText
@@ -64,16 +64,17 @@ fun SettingsScreen(
     var permExpanded by rememberSaveable { mutableStateOf(false) }
     val missing = state.permissions.count { !it.granted }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = D.screenH, vertical = D.gap),
-        verticalArrangement = Arrangement.spacedBy(D.gap),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = D.screenH, vertical = D.gap),
     ) {
-        item(key = "network-label") {
-            GroupLabel(stringResource(R.string.group_network))
-        }
-        item(key = "network-card") {
-            SettingsCard {
+        // 横屏两栏：网络 + 权限 → 左栏，外观 + 关于 → 右栏；竖屏按顺序堆叠
+        AdaptiveTwoPane(
+            left = {
+        GroupLabel(stringResource(R.string.group_network))
+        SettingsCard {
                 SettingRow(
                     iconRes = R.drawable.ic_shield,
                     title = "分应用代理",
@@ -108,14 +109,10 @@ fun SettingsScreen(
                     value = state.modeText,
                     onClick = actions.onModeClick,
                 )
-            }
         }
 
-        item(key = "perm-label") {
-            GroupLabel("权限")
-        }
-        item(key = "perm-card") {
-            SettingsCard {
+        GroupLabel("权限")
+        SettingsCard {
                 SettingRow(
                     iconRes = R.drawable.ic_perm_admin,
                     title = "权限检测",
@@ -152,14 +149,11 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
         }
-
-        item(key = "appearance-label") {
-            GroupLabel(stringResource(R.string.group_appearance))
-        }
-        item(key = "appearance-card") {
-            SettingsCard {
+            },
+            right = {
+        GroupLabel(stringResource(R.string.group_appearance))
+        SettingsCard {
                 SettingRow(
                     iconRes = R.drawable.ic_theme,
                     title = "外观",
@@ -173,14 +167,10 @@ fun SettingsScreen(
                     value = if (state.reduceMotion) "已开启" else "关闭",
                     onClick = actions.onReduceMotionToggle,
                 )
-            }
         }
 
-        item(key = "about-label") {
-            GroupLabel(stringResource(R.string.group_about))
-        }
-        item(key = "about-card") {
-            SettingsCard {
+        GroupLabel(stringResource(R.string.group_about))
+        SettingsCard {
                 SettingRow(
                     iconRes = R.drawable.ic_log,
                     title = "诊断日志",
@@ -214,8 +204,9 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .clickable { ctx.startActivity(Intent(ctx, OpenSourceActivity::class.java)) },
                 )
-            }
         }
+            },
+        )
     }
 
 }

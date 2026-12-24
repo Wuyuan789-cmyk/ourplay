@@ -25,6 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import com.callacat.ourplay.ui.theme.AnimatedValueText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,43 @@ object D {
  * 系统字号放大到 1.3 倍以上时标题与操作改上下两行、操作本身用 [FlowRow] 自动换行，
  * 否则操作按钮会被卡片裁掉、标题被挤没。
  */
+/**
+ * 横屏两栏 / 竖屏单列：主页面共用。两栏各 weight(1f)，竖屏按顺序堆叠。
+ * 判定用 orientation 而非宽度阈值：手机横屏高度紧张才需要并排，
+ * 平板竖持保持单列。
+ */
+@Composable
+fun AdaptiveTwoPane(
+    left: @Composable ColumnScope.() -> Unit,
+    right: @Composable ColumnScope.() -> Unit,
+) {
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(D.gap),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(D.gap),
+                content = left,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(D.gap),
+                content = right,
+            )
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(D.gap),
+        ) {
+            left()
+            right()
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SectionCard(

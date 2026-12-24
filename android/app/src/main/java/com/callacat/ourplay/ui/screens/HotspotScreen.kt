@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.theme.AnimatedValueText
@@ -169,6 +170,9 @@ fun HotspotScreen(
     ) {
         Spacer(Modifier.height(D.gap))
 
+        // 横屏两栏：步骤 + ADB 通道 → 左栏，会话 + 说明 → 右栏；竖屏按顺序堆叠
+        AdaptiveTwoPane(
+            left = {
         SectionCard(title = "连接步骤") {
             ShareSteps(
                 paired = adb.paired,
@@ -289,9 +293,8 @@ fun HotspotScreen(
                 }
             }
         }
-
-        Spacer(Modifier.height(D.gap))
-
+            },
+            right = {
         SectionCard(title = "共享会话") {
             StatusRow(
                 label = "状态",
@@ -417,7 +420,8 @@ fun HotspotScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-
+            },
+        )
         Spacer(Modifier.height(D.gap))
     }
 }

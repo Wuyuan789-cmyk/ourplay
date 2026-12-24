@@ -72,6 +72,7 @@ import com.callacat.ourplay.ui.RegionUi
 import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.DelayBadge
+import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppReduceMotion
@@ -122,10 +123,9 @@ private fun ConnectScreenBody(
                 .padding(horizontal = D.screenH),
         ) {
             Spacer(Modifier.height(D.gap))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(D.gap),
-            ) {
+            // 连接卡 → 左栏；节点/详情/端口 → 右栏；竖屏按顺序堆叠
+            AdaptiveTwoPane(
+                left = {
                 // 连接卡：大按钮 + 连接后独有的数据（站内/站外 IP、站点连通性）
                 ConnectCard(
                     state = state,
@@ -195,6 +195,9 @@ private fun ConnectScreenBody(
                         }
                     }
                 }
+                },
+                right = {
+                // 节点卡：仅空闲态显示（连接后隐藏，让位给连接详情）；自定义节点下不显示官方内联节点
 
                 // 节点卡：仅空闲态显示（连接后隐藏，让位给连接详情）；自定义节点下不显示官方内联节点
                 AnimatedVisibility(
@@ -337,7 +340,8 @@ private fun ConnectScreenBody(
                         }
                     }
                 }
-            }
+                },
+            )
             // 底部留白
             Spacer(Modifier.height(D.gap))
         }

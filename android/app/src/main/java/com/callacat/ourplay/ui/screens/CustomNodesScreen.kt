@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.CustomNode
 import com.callacat.ourplay.R
 import com.callacat.ourplay.SubscriptionProfile
+import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.theme.AppReduceMotion
@@ -167,8 +168,10 @@ fun CustomNodesScreen(
                 .heightIn(min = minH)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = D.screenH, vertical = D.gap),
-            verticalArrangement = Arrangement.spacedBy(D.gap),
         ) {
+            // 横屏两栏：订阅 → 左栏，节点 → 右栏；竖屏按顺序堆叠
+            AdaptiveTwoPane(
+                left = {
             // ---- 订阅（配置档）：FlClash 式的订阅列表，可手动/自动更新 ----
             SectionCard(
                 title = if (subscriptions.isEmpty()) "订阅" else "订阅 · ${subscriptions.size}",
@@ -199,7 +202,8 @@ fun CustomNodesScreen(
                     }
                 }
             }
-
+                },
+                right = {
             SectionCard(
                 title = if (nodes.isEmpty()) "已保存的自定义节点" else "已保存的自定义节点 · ${nodes.size}",
                 actions = {
@@ -269,6 +273,8 @@ fun CustomNodesScreen(
                     }
                 }
             }
+                },
+            )
         }
     }
 }
