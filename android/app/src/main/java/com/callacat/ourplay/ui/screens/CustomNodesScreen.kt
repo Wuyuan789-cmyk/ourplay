@@ -173,17 +173,15 @@ fun CustomNodesScreen(
             SectionCard(
                 title = if (subscriptions.isEmpty()) "订阅" else "订阅 · ${subscriptions.size}",
                 actions = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(D.gap)) {
-                        AssistChip(
-                            onClick = { showProfile = true },
-                            label = { Text("＋订阅") },
-                        )
-                        AssistChip(
-                            onClick = onSubscriptionUpdateAll,
-                            enabled = subscriptions.any { it.due() },
-                            label = { Text("更新到期订阅") },
-                        )
-                    }
+                    AssistChip(
+                        onClick = { showProfile = true },
+                        label = { Text("＋订阅") },
+                    )
+                    AssistChip(
+                        onClick = onSubscriptionUpdateAll,
+                        enabled = subscriptions.any { it.due() },
+                        label = { Text("更新到期订阅") },
+                    )
                 },
             ) {
                 if (subscriptions.isEmpty()) {

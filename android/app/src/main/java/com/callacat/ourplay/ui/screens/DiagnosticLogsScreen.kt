@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -39,8 +38,6 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.DiagnosticLogs
+import com.callacat.ourplay.ui.components.PageHeader
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
@@ -130,23 +128,10 @@ fun DiagnosticLogsScreen(onBack: () -> Unit) {
     Scaffold(
         containerColor = scheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("诊断日志", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = if (refreshing) "正在刷新…" else "排障用 · 可复制/分享",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            PageHeader(
+                title = "诊断日志",
+                subtitle = if (refreshing) "正在刷新…" else "排障用 · 可复制/分享",
+                onBack = onBack,
                 actions = {
                     IconButton(onClick = { refresh++ }) {
                         Icon(
@@ -174,7 +159,6 @@ fun DiagnosticLogsScreen(onBack: () -> Unit) {
                         Icon(Icons.Filled.Delete, contentDescription = "清除日志")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.background),
             )
         },
     ) { inner ->

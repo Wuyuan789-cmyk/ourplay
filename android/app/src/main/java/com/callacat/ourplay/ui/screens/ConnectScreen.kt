@@ -835,27 +835,31 @@ private fun RegionGrid(
     modifier: Modifier = Modifier,
 ) {
     val reduce = AppReduceMotion
+    // 系统字号放大时改两列并让格子跟着长高：四列下名字只剩省略号、72dp 装不下两行字
+    val fontScale = LocalDensity.current.fontScale
+    val columns = if (fontScale >= 1.4f) 2 else GridColumns
+    val cellH = CellHeight * fontScale.coerceAtLeast(1f)
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val cellW = (maxWidth - GridGap * (GridColumns - 1)) / GridColumns
-        val rows = (regions.size + GridColumns - 1) / GridColumns
+        val cellW = (maxWidth - GridGap * (columns - 1)) / columns
+        val rows = (regions.size + columns - 1) / columns
         val pitchX = with(LocalDensity.current) { (cellW + GridGap).toPx() }
-        val pitchY = with(LocalDensity.current) { (CellHeight + GridGap).toPx() }
+        val pitchY = with(LocalDensity.current) { (cellH + GridGap).toPx() }
         val spec: AnimationSpec<Float> = if (reduce) snap() else tween(Motion.ENTER, easing = Motion.EASE)
         val rankOf = regions.withIndex().associate { (i, r) -> r.code to i }
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(CellHeight * rows + GridGap * (rows - 1)),
+                .height(cellH * rows + GridGap * (rows - 1)),
         ) {
             regions.sortedBy { it.code }.forEach { region ->
                 val rank = rankOf[region.code] ?: 0
                 val cellX = animateFloatAsState(
-                    targetValue = (rank % GridColumns) * pitchX,
+                    targetValue = (rank % columns) * pitchX,
                     animationSpec = spec,
                     label = "cell-x",
                 ).value
                 val cellY = animateFloatAsState(
-                    targetValue = (rank / GridColumns) * pitchY,
+                    targetValue = (rank / columns) * pitchY,
                     animationSpec = spec,
                     label = "cell-y",
                 ).value
@@ -863,7 +867,7 @@ private fun RegionGrid(
                     region = region,
                     onClick = { onSelect(region.code) },
                     modifier = Modifier
-                        .size(width = cellW, height = CellHeight)
+                        .size(width = cellW, height = cellH)
                         .graphicsLayer {
                             translationX = cellX
                             translationY = cellY
@@ -888,7 +892,7 @@ private fun RegionCell(
     Card(
         onClick = onClick,
         interactionSource = cellSource,
-        modifier = modifier.height(CellHeight),
+        modifier = modifier,
         shape = MaterialTheme.shapes.small,
         colors = CardDefaults.cardColors(
             containerColor = if (region.selected) scheme.secondaryContainer else scheme.surfaceContainerLow,

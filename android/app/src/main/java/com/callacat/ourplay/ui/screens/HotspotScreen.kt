@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -478,10 +479,12 @@ private fun StepChip(index: Int, label: String, done: Boolean, current: Boolean)
         current -> scheme.primary
         else -> scheme.onSurfaceVariant
     }
+    // 圆点里的序号会随系统字号变大，直径也跟着放大，否则数字被圆裁掉
+    val dot = 24.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .size(24.dp)
+                .size(dot)
                 .background(circleColor, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -573,7 +576,7 @@ private fun StatusRow(label: String, value: String, valueColor: Color = Color.Un
             text = label,
             color = scheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.width(56.dp),
+            modifier = Modifier.widthIn(min = 56.dp),
         )
         AnimatedValueText(
             text = value,
@@ -581,6 +584,9 @@ private fun StatusRow(label: String, value: String, valueColor: Color = Color.Un
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .padding(start = D.s8)
+                .weight(1f),
         )
     }
 }

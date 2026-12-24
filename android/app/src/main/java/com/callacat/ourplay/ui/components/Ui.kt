@@ -1,16 +1,26 @@
 package com.callacat.ourplay.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,7 +29,9 @@ import com.callacat.ourplay.ui.theme.AnimatedValueText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -53,7 +65,13 @@ object D {
 
 }
 
-/** 分区卡片：标题（titleSmall）+ 右侧操作 + 内容。 */
+/**
+ * 分区卡片：标题（titleSmall）+ 右侧操作 + 内容。
+ *
+ * 系统字号放大到 1.3 倍以上时标题与操作改上下两行、操作本身用 [FlowRow] 自动换行，
+ * 否则操作按钮会被卡片裁掉、标题被挤没。
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SectionCard(
     title: String,
@@ -61,6 +79,7 @@ fun SectionCard(
     actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val stacked = actions != null && LocalDensity.current.fontScale > 1.3f
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -72,14 +91,37 @@ fun SectionCard(
                 .fillMaxWidth()
                 .padding(D.cardPad),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (stacked) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.weight(1f))
-                actions?.invoke()
+                Spacer(Modifier.height(D.titleGap))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(D.s8),
+                    verticalArrangement = Arrangement.spacedBy(D.s8),
+                ) {
+                    actions?.invoke()
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(D.s8),
+                    ) {
+                        actions?.invoke()
+                    }
+                }
             }
             Spacer(Modifier.height(D.titleGap))
             content()
@@ -96,6 +138,52 @@ fun GroupLabel(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier,
     )
+}
+
+/**
+ * 页面顶栏：返回 + 标题（可带副标题）+ 操作。
+ *
+ * 不用 M3 TopAppBar：它高度固定 64dp，系统字号放大后标题会被上下裁掉。
+ */
+@Composable
+fun PageHeader(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    actions: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .heightIn(min = 56.dp)
+            .padding(start = D.s4, end = D.s8, top = D.s4, bottom = D.s4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        actions?.invoke()
+    }
 }
 
 /** 延迟徽章：M3 Surface + labelSmall。 */
