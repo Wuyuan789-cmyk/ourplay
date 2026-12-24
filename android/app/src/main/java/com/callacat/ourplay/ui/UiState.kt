@@ -1,6 +1,7 @@
 package com.callacat.ourplay.ui
 
 import androidx.compose.ui.graphics.Color
+import com.callacat.ourplay.SubscriptionExpiryNotifier
 
 /** 地区宫格的展示数据（延迟文本与颜色已算好，屏幕层不做业务判断）。 */
 data class RegionUi(
@@ -25,6 +26,48 @@ data class ServiceProbeUi(
     val name: String,
     val latencyMs: Int? = null,
 )
+
+/** 当前节点所属订阅的用量摘要（连接页「当前节点」卡里的一行）。 */
+data class SubscriptionQuotaUi(
+    val name: String,
+    /** 已用百分比（订阅未返回 total 时为 null = 未知）。 */
+    val usedPercent: Int? = null,
+    /** 剩余天数（未返回 expire 时为 null）。 */
+    val remainingDays: Long? = null,
+    val expired: Boolean = false,
+    /** 已到期 / 剩余不足 3 天 / 已用 ≥ 80%：标警示色。 */
+    val warn: Boolean = false,
+) {
+    /** 一行摘要「剩 12 天 · 已用 60%」；两边都无数据返回 null（不显示这一行）。 */
+    fun summary(): String? {
+        val parts = mutableListOf<String>()
+        if (expired) parts += "已到期"
+        else remainingDays?.let { parts += "剩 $it 天" }
+        usedPercent?.let { parts += "已用 $it%" }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    companion object {
+        /** 无配额又无到期时间 → null。纯函数，便于单测。 */
+        fun from(profile: com.callacat.ourplay.SubscriptionProfile, nowMs: Long): SubscriptionQuotaUi? {
+            if (profile.total <= 0L && profile.expireAt <= 0L) return null
+            val remaining = SubscriptionExpiryNotifier.remainingDays(profile.expireAt, nowMs)
+            val expired = profile.expireAt > 0L && remaining == 0L
+            val usedPercent = if (profile.total > 0L) {
+                (profile.used * 100L / profile.total).toInt().coerceIn(0, 100)
+            } else null
+            return SubscriptionQuotaUi(
+                name = profile.name,
+                usedPercent = usedPercent,
+                remainingDays = remaining,
+                expired = expired,
+                warn = expired ||
+                    (remaining != null && remaining <= SubscriptionExpiryNotifier.WARN_DAYS) ||
+                    (usedPercent != null && usedPercent >= 80),
+            )
+        }
+    }
+}
 
 /** 连接页状态。 */
 data class ConnectUiState(
@@ -73,6 +116,8 @@ data class ConnectUiState(
     val serviceProbes: List<ServiceProbeUi> = emptyList(),
     /** 连通性测试进行中。 */
     val siteProbing: Boolean = false,
+    /** 当前节点所属订阅的用量摘要（官方节点无订阅 = null）。 */
+    val quota: SubscriptionQuotaUi? = null,
 )
 
 /** 设置页「权限」分组的一条：名称 / 用途 / 当前是否已授权。 */
@@ -97,6 +142,8 @@ data class SettingsUiState(
     val reduceMotion: Boolean = false,
     /** UDP 自检结果文案（空 = 还没测过）。 */
     val udpTestText: String = "未测试",
+    /** DNS 泄漏自查结果文案。 */
+    val dnsTestText: String = "未检测",
     /** 当前分流模式名（全局代理 / 规则分流 / 全部直连）。 */
     val routeText: String = "全局代理",
     /** 权限检测：每项带上当前授权状态，进入设置页/回前台时刷新。 */
@@ -133,6 +180,8 @@ class AppActions(
     val onReduceMotionToggle: () -> Unit,
     /** 运行 UDP 端到端自检。 */
     val onUdpTest: () -> Unit,
+    /** 运行 DNS 泄漏自查。 */
+    val onDnsTest: () -> Unit,
     /** 打开分流模式选择弹窗。 */
     val onRouteClick: () -> Unit,
     /** 节点页动作：选中 / 删除 / 全部测速。 */

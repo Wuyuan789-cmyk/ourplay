@@ -96,6 +96,13 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 SettingRow(
+                    iconRes = R.drawable.ic_dns,
+                    title = "DNS 泄漏自查",
+                    value = state.dnsTestText,
+                    onClick = actions.onDnsTest,
+                )
+                RowDivider()
+                SettingRow(
                     iconRes = R.drawable.ic_vpn_key,
                     title = "连接模式",
                     value = state.modeText,

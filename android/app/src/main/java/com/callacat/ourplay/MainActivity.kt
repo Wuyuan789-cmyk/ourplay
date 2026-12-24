@@ -37,6 +37,7 @@ import com.callacat.ourplay.ui.PermissionUi
 import com.callacat.ourplay.ui.RegionUi
 import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.SettingsUiState
+import com.callacat.ourplay.ui.SubscriptionQuotaUi
 import com.callacat.ourplay.ui.components.FirstRunTermsDialog
 import com.callacat.ourplay.ui.theme.FlClashDay
 import com.callacat.ourplay.ui.theme.FlClashNight
@@ -104,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         onAppearanceClick = { showAppearanceDialog() },
         onModeClick = { showModeDialog() },
         onUdpTest = { runUdpSelfTest() },
+        onDnsTest = { runDnsLeakCheck() },
         onRouteClick = { showRouteDialog() },
         onCustomSelect = { node ->
             CustomNodeStore.select(this, node)
@@ -297,6 +299,8 @@ class MainActivity : AppCompatActivity() {
         reloadCustomNodes()
         subscriptions = SubscriptionStore.load(this)
         nodeStats = NodeStatsStore.load(this)
+        // 启动时先把已知的到期情况提醒一次（后台更新回来后会在 updateSubscription 里再查）
+        SubscriptionExpiryNotifier.check(this, subscriptions)
         // 到期的订阅在启动时后台更新一次（不阻塞界面）
         subscriptions.filter { it.due() }.forEach { updateSubscription(it.id) }
         runCatching {
@@ -629,6 +633,12 @@ class MainActivity : AppCompatActivity() {
             customActive = customSel != null,
             customNodeName = customSel?.name.orEmpty(),
             customNodeProtocol = customSel?.protoLabel.orEmpty(),
+            // 当前节点所属订阅的用量（官方节点 / 订阅不回配额时为 null，行不显示）
+            quota = run {
+                val node = customSel ?: return@run null
+                subscriptions.firstOrNull { node.name.startsWith("${it.name}·") }
+                    ?.let { SubscriptionQuotaUi.from(it, System.currentTimeMillis()) }
+            },
             regions = buildRegionItems(selectedReady = core.ready && healthy),
             portInfo = if (mode == ConnMode.MODE_PORT && connected) buildPortInfo() else null,
             portAuth = if (mode == ConnMode.MODE_PORT && connected) ConnMode.auth(this) else null,
@@ -1045,6 +1055,8 @@ class MainActivity : AppCompatActivity() {
                 "subscription ${DiagnosticLogs.redactUrl(profile.url)}: ${result.message}",
             )
             Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+            // 更新后 expire 可能变了（续费/新档），立刻按新值查一次提醒
+            SubscriptionExpiryNotifier.check(this@MainActivity, subscriptions)
         }
     }
 
@@ -1161,6 +1173,20 @@ class MainActivity : AppCompatActivity() {
             }
             OurplayVpnService.appendLog("udp-selftest: ok=${res.ok} rtt=${res.rttMs}ms ${res.detail}")
             settingsState = settingsState.copy(udpTestText = text)
+            render()
+            Toast.makeText(this@MainActivity, res.detail, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ---------------------------------------------------------------- DNS 泄漏自查
+
+    private fun runDnsLeakCheck() {
+        settingsState = settingsState.copy(dnsTestText = "检测中…")
+        render()
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) { DnsLeakCheck.run(this@MainActivity) }
+            OurplayVpnService.appendLog("dns-leak-check: ok=${res.ok} ${res.detail.replace("\n", " | ")}")
+            settingsState = settingsState.copy(dnsTestText = res.summary)
             render()
             Toast.makeText(this@MainActivity, res.detail, Toast.LENGTH_LONG).show()
         }

@@ -154,6 +154,16 @@ private fun ConnectScreenBody(
                             latency = state.nodeLatency,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        state.quota?.let { q ->
+                            q.summary()?.let { text ->
+                                Spacer(Modifier.height(D.titleGap))
+                                DetailRow(
+                                    label = "订阅额度",
+                                    value = text,
+                                    valueColor = if (q.warn) MaterialTheme.colorScheme.error else null,
+                                )
+                            }
+                        }
                     } else {
                         val regionTransition = if (reduce) {
                             fadeIn(tween(90)) togetherWith fadeOut(tween(60))
