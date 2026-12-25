@@ -7,6 +7,11 @@
 
 ### Added
 
+- **第二个官方源（CC 内置节点）**：把 callacat/ccspeed 的公共节点池并入内核（`ccspeed.go`，
+  内核参数 `-cc-nodes`），无需登录/取票即可用。连接页地区卡上方新增「OurPlay / CC」源切换：
+  CC 源为自研 XOR 混淆隧道（明文 connect 帧 + 0x41 XOR 中继，UDP 为 14B XOR 帧），地区为香港/日本/
+  美国/韩国/东南亚/欧洲，节点列表与延迟探活照常走 `-list-nodes`。限制：CC 链路会拦截
+  Google/YouTube 等域名的 SNI（上游行为，ccspeed `fallback.go` 已记录），这些站点请切回 OurPlay 源
 - **DNS 泄漏自查（设置 → 网络）**：验证 VPN 对系统 DNS 的接管状态，不依赖第三方测漏服务——
   检查 TUN 接口存在、系统里存在登记了 DNS 的 VPN 网络（其它应用的明文 53 全部进隧道
   被内核 any:53 劫持）、提示系统「私人 DNS」（DoT）模式；未连接 / 端口模式 / 隧道异常

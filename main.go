@@ -859,6 +859,32 @@ func (p *pool) probeNodes(ctx context.Context, nodes []node) []nodeInfo {
 // 并发实测全部节点一轮延迟，结果存入 p.probed，供 selectNode 选点与
 // -list-nodes -json 输出使用。其余任何代码不得再发起延迟测试。
 func (p *pool) probeAllNodes(ctx context.Context) error {
+	// 内置 CC 源：节点是纯 TCP 公共口，探活 = TCP 握手 RTT，不需要登录/目录/取票
+	if ccEnabled {
+		infos := make([]nodeInfo, len(ccNodes))
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, listProbeConcurrency)
+		for i := range ccNodes {
+			n := ccNodes[i]
+			infos[i] = nodeInfo{Server: n.Host, Port: n.Port, ISP: n.ISP, Region: n.Region, Probed: true}
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				start := time.Now()
+				if _, err := ccProbe(n.addr()); err == nil {
+					infos[i].Alive = true
+					infos[i].LatencyMS = time.Since(start).Milliseconds()
+				}
+			}(i)
+		}
+		wg.Wait()
+		p.mu.Lock()
+		p.probed = infos
+		p.mu.Unlock()
+		return nil
+	}
 	if err := p.pkgNode(ctx); err != nil {
 		return err
 	}
@@ -1205,6 +1231,10 @@ func (p *pool) dialTunnel(ctx context.Context, target string) (net.Conn, error) 
 		}
 	case actionReject:
 		return nil, fmt.Errorf("被分流规则拒绝：%s", target)
+	}
+	// 内置 CC 源：XOR 混淆隧道（无凭据、无 preamble）
+	if ccEnabled {
+		return p.ccDial(ctx, target)
 	}
 	p.mu.RLock()
 	custom := p.custom
@@ -1777,6 +1807,7 @@ func main() {
 		customFile            = flag.String("custom-node-file", "", "自定义节点 URI 所在文件（避免凭据出现在进程参数里）")
 		pkg                   = flag.String("pkg", "com.proxima.dfm", "取节点目录用的包名")
 		refresh               = flag.Duration("refresh", 15*time.Minute, "节点刷新间隔，0=不刷新")
+		ccnodes               = flag.Bool("cc-nodes", false, "用内置 CC 公共节点源（无需登录/取票，协议见 ccspeed.go）")
 		verbose               = flag.Bool("v", true, "详细日志")
 		list                  = flag.Bool("list-nodes", false, "打印节点后退出")
 		asJSON                = flag.Bool("json", false, "配合 -list-nodes：输出 JSON（alive/latency_ms 为启动延迟测试实测值）")
@@ -1784,6 +1815,7 @@ func main() {
 		ver                   = flag.Bool("version", false, "打印版本")
 	)
 	flag.Parse()
+	setCcNodes(*ccnodes)
 	// 保护通道必须最先建立：之后任何出站 socket 都要先 protect，否则会被自己的 TUN 捕获
 	openProtectChannel(*protectSocket)
 	upstreamSocksAddr = *upstreamSocks
@@ -1832,10 +1864,37 @@ func main() {
 	// 统一延迟测试：全程序唯一的延迟测试入口，每次启动执行一次。
 	// 结果用于选点与 -list-nodes -json 输出；自定义节点、-list-regions、
 	// 纯 -list-nodes 不参与。
-	if *custom == "" && !*regions && !(*list && !*asJSON) {
+	if *custom == "" && !ccEnabled && !*regions && !(*list && !*asJSON) {
 		if err := p.probeAllNodes(ctx); err != nil {
 			log.Printf("[probe] 启动延迟测试失败: %v", err)
 		}
+	}
+
+	if ccEnabled && *regions {
+		// 内置 CC 源的地区即节点表里的地区码
+		seen := map[string]bool{}
+		for _, n := range ccNodes {
+			if !seen[n.Region] {
+				seen[n.Region] = true
+				fmt.Println(n.Region)
+			}
+		}
+		return
+	}
+	if ccEnabled && *list {
+		// 统一延迟测试已在上面跑过（ccEnabled 分支）；这里直接按地区过滤输出
+		_ = p.probeAllNodes(ctx)
+		chosen := ccRegionCandidates(*region)
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(p.probeInfosFor(chosen))
+			return
+		}
+		for _, n := range chosen {
+			fmt.Printf("%-21s %-6s %-8s %s\n", n.addr(), n.Region, n.ISP, n.Name)
+		}
+		return
 	}
 
 	if *list || *regions {
@@ -1885,12 +1944,9 @@ func main() {
 		}
 		p.setCustom(cn)
 		log.Printf("[node] 自定义节点 %s（标准 SS，无 preamble）", cn.addr())
-	}
-	if *nodePin != "" && !useCustom {
-		log.Printf("[node] 固定节点 %s（-node），跳过自动选择", *nodePin)
-	}
-	if useCustom {
-		// 自定义节点不需要登录/目录/取票
+	} else if ccEnabled {
+		// 内置 CC 源：不登录、不取目录、不取票、不周期刷新
+		log.Printf("[node] 内置 CC 源（%d 节点，地区 %s）", len(ccNodes), *region)
 	} else if err := p.startup(ctx); err != nil {
 		// 不退出：SOCKS5 照常监听，refreshLoop 周期重试换节点。
 		log.Printf("[startup] 初始取节点失败（由 refresh 周期重试）: %v", err)
@@ -1921,7 +1977,7 @@ func main() {
 	log.Printf("SOCKS5 监听 %s（region=%s auth=%v pkg=%s refresh=%s）",
 		*listen, *region, *auth != "", *pkg, *refresh)
 
-	if !useCustom {
+	if !useCustom && !ccEnabled {
 		go p.refreshLoop(context.Background(), *refresh)
 	}
 	log.Fatal(srv.serve(ln))

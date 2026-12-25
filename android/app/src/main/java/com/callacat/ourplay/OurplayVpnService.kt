@@ -120,6 +120,7 @@ class OurplayVpnService : VpnService() {
                 protectSocket = PROTECT_SOCKET,
                 rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
                 directAll = RouteConfig.mode(this) == RouteMode.Direct,
+                cc = ccSource(),
             )
             vpnLog("vpn: core start=$started state=${OurplayRuntime.processState()}")
             var ready = started && waitCoreReady(CORE_READY_TIMEOUT_MS)
@@ -133,6 +134,7 @@ class OurplayVpnService : VpnService() {
                 started = OurplayRuntime.start(
                     this, region, node,
                     protectSocket = PROTECT_SOCKET,
+                    cc = ccSource(),
                 )
                 ready = started && waitCoreReady(CORE_READY_TIMEOUT_MS)
                 vpnLog("vpn: retry core start=$started ready=$ready")
@@ -181,6 +183,7 @@ class OurplayVpnService : VpnService() {
             node,
             listen = ConnMode.listenAddr(this),
             auth = ConnMode.auth(this),
+            cc = ccSource(),
         )
         if (!started) {
             Log.e(TAG, "core start failed (port mode)")
@@ -1098,6 +1101,10 @@ class OurplayVpnService : VpnService() {
 
     private fun prefs() = getSharedPreferences("ourplay", MODE_PRIVATE)
 
+    /** 当前官方源是否为 CC 内置源（ccspeed 节点池）。 */
+    private fun ccSource(): Boolean =
+        prefs().getString(PREF_SOURCE, OfficialSource.OURPLAY.id) == OfficialSource.CC.id
+
     /** VPN 模式下内核 SOCKS5 端口；端口模式读用户设定端口。 */
     private fun vpnPortOrDefault(): Int =
         if (OurplayRuntime.running) {
@@ -1351,6 +1358,8 @@ class OurplayVpnService : VpnService() {
         private const val EXTRA_NODE = "node"
         const val PREF_REGION = "region"
         const val PREF_NODE = "node"
+        /** 官方源：ourplay（默认）/ cc（ccspeed 内置公共节点，内核 -cc-nodes）。 */
+        const val PREF_SOURCE = "official_source"
         /** 固定节点失效回退自动后留痕：节点列表页据此把该节点标红一次。 */
         const val PREF_NODE_FAILED = "node_failed"
 

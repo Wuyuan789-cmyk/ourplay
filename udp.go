@@ -10,6 +10,7 @@ package main
 // payload = [ATYP][ADDR][PORT][DATA]；回包 payload 只有 DATA（无地址头）。
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -221,6 +222,49 @@ func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]
 	// 自定义节点走 Xray 外部内核时，UDP 也经它的 SOCKS5 UDP ASSOCIATE 转发
 	if upstreamSocksAddr != "" {
 		return udpSocksRoundTrip(upstreamSocksAddr, target, data)
+	}
+	// 内置 CC 源：UDP 数据报直接发到最快节点（14B XOR 帧）；回包在 relayUDPDatagram 处理不了
+	// 每包新建 socket 的结构，这里沿用「一发一收」的往返模式，与 ccspeed 的常驻中继等价
+	if ccEnabled {
+		host, portStr, err := net.SplitHostPort(target)
+		if err != nil {
+			return nil, fmt.Errorf("目标地址非法 %q: %w", target, err)
+		}
+		port, err := strconv.Atoi(portStr)
+		if err != nil {
+			return nil, err
+		}
+		ips, err := net.DefaultResolver.LookupIP(context.Background(), "ip4", host)
+		if err != nil {
+			return nil, fmt.Errorf("解析 %s: %w", host, err)
+		}
+		_, n, err := ccDialNode(context.Background(), ccNodes, 4*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		raddr, err := net.ResolveUDPAddr("udp", n.addr())
+		if err != nil {
+			return nil, err
+		}
+		conn, err := net.DialUDP("udp", nil, raddr)
+		if err != nil {
+			return nil, err
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+		if _, err := conn.Write(ccUDPFrame(ccUDPAssoc(), ips[0], port, data)); err != nil {
+			return nil, err
+		}
+		rbuf := make([]byte, 64*1024)
+		rn, err := conn.Read(rbuf)
+		if err != nil || rn <= 0 {
+			return nil, fmt.Errorf("无回包: %v", err)
+		}
+		_, _, dec, ok := ccUDPFrameParse(rbuf[:rn])
+		if !ok {
+			return nil, errors.New("回包过短")
+		}
+		return dec, nil
 	}
 	n, _ := s.pool.snapshot()
 	if n.Password == "" {

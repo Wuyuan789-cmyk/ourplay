@@ -151,6 +151,7 @@ object OurplayRuntime {
         protectSocket: String = "",
         rulesPath: String? = null,
         directAll: Boolean = false,
+        cc: Boolean = false,
     ): Boolean {
         if (process?.alive() == true) return true
         appContext = ctx.applicationContext
@@ -159,6 +160,7 @@ object OurplayRuntime {
         if (!verifyBinary(bin)) return false
 
         val args = mutableListOf(bin.absolutePath, "-listen", listen, "-region", region)
+        if (cc) args += listOf("-cc-nodes")
         if (directAll) args += listOf("-direct-all")
         // Android：内核出自己的 socket 必须交给 App 调 VpnService.protect，否则会被本 App 的 TUN 捕获
         if (protectSocket.isNotBlank()) args += listOf("-protect-socket", protectSocket)
@@ -330,10 +332,12 @@ object OurplayRuntime {
      * 阻塞调用，必须在 IO 线程。CLI 同时把节点快照写到 `$HOME/.ourplay/nodes.json`
      * （HOME=filesDir，与应用私有目录同源），随后 `-node` 起进程时靠快照解析租约凭据。
      */
-    fun listNodes(ctx: Context, region: String, timeoutSec: Long = 150): List<NodeInfo> {
+    fun listNodes(ctx: Context, region: String, timeoutSec: Long = 150, cc: Boolean = false): List<NodeInfo> {
         val bin = nativeBinary(ctx)
         if (!verifyBinary(bin)) throw IllegalStateException("native binary 不可用")
-        val pb = ProcessBuilder(bin.absolutePath, "-list-nodes", "-json", "-region", region).apply {
+        val cmd = mutableListOf(bin.absolutePath, "-list-nodes", "-json", "-region", region)
+        if (cc) cmd += "-cc-nodes"
+        val pb = ProcessBuilder(cmd).apply {
             directory(ctx.filesDir)
             environment()["HOME"] = ctx.filesDir.absolutePath
             // Go 只认 TZ 环境变量；不注入时 core.log 会打 UTC，和 vpn.log 看起来差 8 小时

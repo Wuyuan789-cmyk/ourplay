@@ -1,0 +1,256 @@
+package main
+
+// ccspeed 官方源：内置公共节点池 + XOR 混淆隧道（协议自 callacat/ccspeed）。
+//
+// 与 zs 隧道（SS AEAD + preamble）完全不同：节点是「公共的」纯 TCP 端口，
+// 连上后整个流按字节 XOR(0x41) 混淆；TCP 先发一帧带随机字节的 connect 头
+// （内嵌 9 位隧道 ID 与目标 IPv4），此后双向 XOR 中继；UDP 是 14 字节头
+// （assoc + 目标 IPv4 + 双端口字段）+ 载荷的 XOR 数据报，DNS 需走 TCP 隧道。
+// 这些节点不需要凭据与取票，作为第二个「官方源」随包内置。
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"log"
+	mrand "math/rand/v2"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const ccXorKey = 0x41
+
+// ccFallbackNodes 内置公共节点（ccspeed 实测名单）：地区与出口见名字。
+var ccFallbackNodes = []node{
+	{Host: "106.75.13.238", Port: 8012, Region: "jp", ISP: "CC", Name: "日本东京-CC", Protocol: "cc"},
+	{Host: "116.63.208.114", Port: 8012, Region: "jp", ISP: "CC", Name: "日本东京-CC2", Protocol: "cc"},
+	{Host: "106.75.225.124", Port: 9007, Region: "kr", ISP: "CC", Name: "韩国首尔-CC", Protocol: "cc"},
+	{Host: "106.75.225.124", Port: 9017, Region: "kr", ISP: "CC", Name: "韩国首尔-CC2", Protocol: "cc"},
+	{Host: "116.63.208.114", Port: 8081, Region: "us", ISP: "CC", Name: "美国洛杉矶-CC", Protocol: "cc"},
+	{Host: "116.63.208.114", Port: 8084, Region: "us", ISP: "CC", Name: "美国洛杉矶-CC2", Protocol: "cc"},
+	{Host: "106.75.13.238", Port: 12120, Region: "eu", ISP: "CC", Name: "德国法兰克福-CC", Protocol: "cc"},
+	{Host: "122.13.18.70", Port: 8001, Region: "hk", ISP: "CC", Name: "香港-CC", Protocol: "cc"},
+	{Host: "125.94.47.254", Port: 9015, Region: "hk", ISP: "CC", Name: "香港-CC2", Protocol: "cc"},
+	{Host: "125.94.47.254", Port: 9013, Region: "sea", ISP: "CC", Name: "新加坡-CC", Protocol: "cc"},
+	{Host: "106.75.178.18", Port: 13130, Region: "hk", ISP: "CC", Name: "香港旺角-CC", Protocol: "cc"},
+	{Host: "36.134.176.4", Port: 7038, Region: "cn", ISP: "CC", Name: "国内直连-CC", Protocol: "cc"},
+}
+
+// ccNodes 内置源启用与否与候选（由 -ccnodes 开关写入）。
+var ccNodes []node
+
+// ccEnabled 内置源是否为当前源：置位后内核不再登录/取目录/取票。
+var ccEnabled bool
+
+func setCcNodes(enable bool) {
+	ccEnabled = enable
+	if enable {
+		ccNodes = ccFallbackNodes
+	}
+}
+
+// ccRegionCandidates 按 -region 过滤内置节点；auto/空 = 全部。
+func ccRegionCandidates(region string) []node {
+	if region == "" || region == "auto" {
+		return ccNodes
+	}
+	var out []node
+	for _, w := range strings.Split(strings.ToLower(region), ",") {
+		w = strings.TrimSpace(w)
+		for _, n := range ccNodes {
+			if w == n.Region {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// ccDialNode 并发测速选最快节点（TCP 握手 RTT，死节点自然跳过）。
+func ccDialNode(ctx context.Context, nodes []node, timeout time.Duration) (net.Conn, node, error) {
+	if len(nodes) == 0 {
+		return nil, node{}, errors.New("内置节点池为空")
+	}
+	type result struct {
+		c   net.Conn
+		n   node
+		err error
+	}
+	ch := make(chan result, len(nodes))
+	for _, n := range nodes {
+		go func(n node) {
+			d := net.Dialer{Timeout: timeout}
+			c, err := d.DialContext(ctx, "tcp", n.addr())
+			ch <- result{c: c, n: n, err: err}
+		}(n)
+	}
+	var firstErr error
+	for range nodes {
+		r := <-ch
+		if r.err == nil {
+			return r.c, r.n, nil
+		}
+		if firstErr == nil {
+			firstErr = r.err
+		}
+	}
+	return nil, node{}, firstErr
+}
+
+// ccConnectFrame 构造 connect 帧（协议见 ccspeed sendConnect）：
+// 高 4 位随机 n 混在首字节，w9 由 n、端口与目标 IP 首字节推导，节点据此校验。
+func ccConnectFrame(id string, ip net.IP, port int) []byte {
+	i4 := ip.To4()
+	if len(i4) != 4 {
+		return nil
+	}
+	var rb [1]byte
+	_, _ = rand.Read(rb[:])
+	n := rb[0] & 0x0f
+	x := (byte(port>>8) + i4[0]) & 0xff
+	w9 := uint16(n)*0x1110 + uint16(n^x)
+	frame := []byte{0x0a | n<<4, 0x01, 0x00, 0x01, byte(len(id))}
+	frame = append(frame, id...)
+	frame = append(frame, 0x80, 0x5a, 0x5d, 0x00)
+	frame = append(frame, byte(w9), byte(w9>>8), 0x00, 0x00, 0x0b, 0x00, 0x00, 0x04)
+	frame = append(frame, i4...)
+	frame = append(frame, byte(port>>8), byte(port))
+	return frame
+}
+
+// ccXor 就地 XOR 混淆（发与收同一个 key）。
+func ccXor(b []byte) {
+	for i := range b {
+		b[i] ^= ccXorKey
+	}
+}
+
+var ccIDOnce sync.Once
+var ccTunnelID string
+
+// ccID 9 位随机隧道 ID，会话内固定（ccspeed 每进程一个）。
+func ccID() string {
+	ccIDOnce.Do(func() {
+		const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+		b := make([]byte, 9)
+		_, _ = rand.Read(b)
+		for i := range b {
+			b[i] = chars[int(b[i])%len(chars)]
+		}
+		ccTunnelID = string(b)
+	})
+	return ccTunnelID
+}
+
+// ccCandidates 当前源的候选节点：按 -region 过滤；-node 固定节点在池内时只用它。
+func (p *pool) ccCandidates() []node {
+	list := ccRegionCandidates(p.region)
+	if p.pin != "" {
+		for _, n := range ccNodes {
+			if n.addr() == p.pin {
+				return []node{n}
+			}
+		}
+	}
+	return list
+}
+
+// ccDial 建 XOR 隧道到 target（host:port）：选最快节点 → connect 帧 → 双向 XOR 中继。
+// 返回的 Conn 已完成混淆包装，调用方按普通流使用。
+func (p *pool) ccDial(ctx context.Context, target string) (net.Conn, error) {
+	host, portStr, err := net.SplitHostPort(target)
+	if err != nil {
+		return nil, fmt.Errorf("目标地址非法 %q: %w", target, err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port <= 0 || port > 65535 {
+		return nil, fmt.Errorf("目标端口非法 %q", portStr)
+	}
+	// 帧只装 IPv4：先本地解析，取首个 A 记录
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
+	if err != nil {
+		return nil, fmt.Errorf("解析 %s: %w", host, err)
+	}
+	ip := ips[0]
+	cands := p.ccCandidates()
+	if len(cands) == 0 {
+		cands = ccNodes
+	}
+	raw, n, err := ccDialNode(ctx, cands, 6*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("内置节点不可达: %w", err)
+	}
+	frame := ccConnectFrame(ccID(), ip, port)
+	if frame == nil {
+		raw.Close()
+		return nil, errors.New("目标不是 IPv4")
+	}
+	if _, err := raw.Write(frame); err != nil {
+		raw.Close()
+		return nil, fmt.Errorf("connect 帧发送失败: %w", err)
+	}
+	log.Printf("[cc] %s:%d via %s", host, port, n.Name)
+	return ccConn{Conn: raw}, nil
+}
+
+// ccConn XOR 混淆流：Read/Write 各自异或后透传。
+type ccConn struct{ net.Conn }
+
+func (c ccConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	ccXor(p[:n])
+	return n, err
+}
+
+func (c ccConn) Write(q []byte) (int, error) {
+	buf := make([]byte, len(q))
+	copy(buf, q)
+	ccXor(buf)
+	return c.Conn.Write(buf)
+}
+
+// ccProbe 单节点 TCP 握手 RTT（供统一延迟测试）。
+func ccProbe(addr string) (time.Duration, error) {
+	start := time.Now()
+	c, err := net.DialTimeout("tcp", addr, 4*time.Second)
+	if err != nil {
+		return 0, err
+	}
+	_ = c.Close()
+	return time.Since(start), nil
+}
+
+// ccUDPFrame 构造 UDP 数据报（协议见 ccspeed handleUDP）：
+// 14 字节头 [1B 保留 | 2B assoc | 4B 目标 IPv4 | 2B 目标端口 | 2B 同端口回填 | 3B 固定] + 载荷。
+func ccUDPFrame(assoc int, ip net.IP, port int, payload []byte) []byte {
+	frame := make([]byte, 14)
+	binary.BigEndian.PutUint16(frame[1:3], uint16(assoc))
+	copy(frame[4:8], ip.To4())
+	binary.BigEndian.PutUint16(frame[8:10], uint16(port))
+	binary.BigEndian.PutUint16(frame[10:12], uint16(port))
+	frame = append(frame, payload...)
+	ccXor(frame)
+	return frame
+}
+
+// ccUDPFrame 解析节点回包（XOR 解混淆后）。
+func ccUDPFrameParse(pkt []byte) (ip net.IP, port int, payload []byte, ok bool) {
+	if len(pkt) < 14 {
+		return nil, 0, nil, false
+	}
+	ccXor(pkt)
+	ip = net.IP(append([]byte(nil), pkt[4:8]...))
+	port = int(binary.BigEndian.Uint16(pkt[8:10]))
+	return ip, port, append([]byte(nil), pkt[14:]...), true
+}
+
+// ccUDPAssoc 给 UDP 会话一个本地端口号当 assoc（与上游一致的简化来源）。
+func ccUDPAssoc() int {
+	// math/rand 已用 mrand 别名引入；避免与 crypto/rand 冲突
+	return mrand.IntN(60000) + 1024
+}

@@ -39,8 +39,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.R
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
+import com.callacat.ourplay.OfficialSource
 import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.ButtonMode
 import com.callacat.ourplay.ui.ConnectUiState
@@ -177,11 +182,18 @@ private fun ConnectScreenBody(
                             label = "region-body",
                         ) { isIdle ->
                             if (isIdle) {
-                                RegionGrid(
-                                    regions = state.regions,
-                                    onSelect = actions.onRegionSelect,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                Column {
+                                    SourceSwitch(
+                                        source = state.source,
+                                        onSelect = actions.onSourceSelect,
+                                    )
+                                    Spacer(Modifier.height(D.titleGap))
+                                    RegionGrid(
+                                        regions = state.regions,
+                                        onSelect = actions.onRegionSelect,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             } else {
                                 ActiveRegionCard(
                                     region = state.regions.firstOrNull { it.selected }
@@ -833,6 +845,28 @@ private fun ActiveCustomNodeCard(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 官方源切换（OurPlay / CC）：放在地区宫格上方。切源由 MainActivity 重置地区与探测缓存。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SourceSwitch(
+    source: OfficialSource,
+    onSelect: (OfficialSource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        val options = OfficialSource.entries
+        options.forEachIndexed { i, src ->
+            SegmentedButton(
+                selected = source == src,
+                onClick = { onSelect(src) },
+                shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
+            ) { Text(src.label, maxLines = 1) }
         }
     }
 }

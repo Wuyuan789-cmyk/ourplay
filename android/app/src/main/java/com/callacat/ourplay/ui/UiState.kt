@@ -1,6 +1,7 @@
 package com.callacat.ourplay.ui
 
 import androidx.compose.ui.graphics.Color
+import com.callacat.ourplay.OfficialSource
 import com.callacat.ourplay.SubscriptionExpiryNotifier
 
 /** 地区宫格的展示数据（延迟文本与颜色已算好，屏幕层不做业务判断）。 */
@@ -81,6 +82,8 @@ data class ConnectUiState(
     /** 端口模式的 SOCKS5 认证口令（默认打码，点「显示」才明文）。 */
     val portAuth: String? = null,
     val regions: List<RegionUi> = emptyList(),
+    /** 当前官方源（地区宫格上方的 OurPlay / CC 切换）。 */
+    val source: OfficialSource = OfficialSource.OURPLAY,
     /** 会话行；空闲时为空串（不再显示「选择地区后点击连接」这类冗余提示）。 */
     val sessionText: String,
     /** 主界面节点行：自动测速选出的最优节点 / 用户固定的节点。 */
@@ -173,6 +176,8 @@ data class AppItemUi(
 class AppActions(
     val onConnectClick: () -> Unit,
     val onRegionSelect: (String) -> Unit,
+    /** 切换官方源（OurPlay / CC）；换源会重置地区与探测缓存。 */
+    val onSourceSelect: (OfficialSource) -> Unit,
     val onPerAppClick: () -> Unit,
     val onAppearanceClick: () -> Unit,
     val onModeClick: () -> Unit,

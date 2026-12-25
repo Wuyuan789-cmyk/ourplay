@@ -100,7 +100,8 @@ class MainActivity : AppCompatActivity() {
     /** 屏幕只喊动作，业务仍在本类里跑。 */
     private val actions = AppActions(
         onConnectClick = { if (wantVpn || OurplayRuntime.running || MihomoEngine.isRunning) onStopClicked() else onStartClicked() },
-        onRegionSelect = { code -> onRegionClicked(Regions.byCode(code)) },
+        onRegionSelect = { code -> onRegionClicked(Regions.byCode(code, selectedSource)) },
+        onSourceSelect = { src -> onSourceClicked(src) },
         onPerAppClick = { startActivity(Intent(this, PerAppProxyActivity::class.java)) },
         onAppearanceClick = { showAppearanceDialog() },
         onModeClick = { showModeDialog() },
@@ -146,6 +147,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- 业务状态
 
+    private var selectedSource: OfficialSource = OfficialSource.OURPLAY
     private var selectedRegion: Region = Regions.ALL.first()
     /** 固定的节点 ip:port；空 = 自动选择（默认）。 */
     private var selectedNode: String = ""
@@ -290,7 +292,12 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        selectedRegion = Regions.byCode(prefs().getString(OurplayVpnService.PREF_REGION, null))
+        selectedSource = if (prefs().getString(OurplayVpnService.PREF_SOURCE, OfficialSource.OURPLAY.id) == OfficialSource.CC.id) {
+            OfficialSource.CC
+        } else {
+            OfficialSource.OURPLAY
+        }
+        selectedRegion = Regions.byCode(prefs().getString(OurplayVpnService.PREF_REGION, null), selectedSource)
         selectedNode = prefs().getString(OurplayVpnService.PREF_NODE, "").orEmpty()
         mode = ConnMode.mode(this)
         // 后台被回收后重建：先把上次的地区延迟读回来，避免宫格瞬间变回「全部地区、无延迟」
@@ -583,7 +590,7 @@ class MainActivity : AppCompatActivity() {
                     getString(R.string.session_connected, customSel.protoLabel)
                 } else {
                     val region = if (core.region.isNotBlank()) {
-                        Regions.byCode(core.region).name
+                        Regions.byCode(core.region, selectedSource).name
                     } else {
                         selectedRegion.name
                     }
@@ -656,6 +663,7 @@ class MainActivity : AppCompatActivity() {
                     ?.let { SubscriptionQuotaUi.from(it, System.currentTimeMillis()) }
             },
             regions = buildRegionItems(selectedReady = core.ready && healthy),
+            source = selectedSource,
             portInfo = if (mode == ConnMode.MODE_PORT && connected) buildPortInfo() else null,
             portAuth = if (mode == ConnMode.MODE_PORT && connected) ConnMode.auth(this) else null,
             localIp = localIp,
@@ -690,7 +698,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun buildRegionItems(selectedReady: Boolean): List<RegionUi> {
         val palette = if (isNight) FlClashNight else FlClashDay
-        return Regions.ALL.map { region ->
+        return Regions.all(selectedSource).map { region ->
             val selected = region.code == selectedRegion.code
             val probing = region.code in probingRegions
             val probed = regionLatency[region.code]
@@ -772,7 +780,7 @@ class MainActivity : AppCompatActivity() {
             render()
             val nodes = withContext(Dispatchers.IO) {
                 runCatching {
-                    OurplayRuntime.listNodes(this@MainActivity, region.code, timeoutSec = 20)
+                    OurplayRuntime.listNodes(this@MainActivity, region.code, timeoutSec = 20, cc = selectedSource == OfficialSource.CC)
                 }.getOrNull()
             }
             val alive = nodes?.filter { it.alive && it.latencyMs > 0 }.orEmpty()
@@ -810,9 +818,9 @@ class MainActivity : AppCompatActivity() {
             // 并发上限 3：每个地区都要起一次 libourplay.so 拉目录，串行 7 个区冷启动要 5~10s。
             // 选中地区放在最后单独测：listNodes 会覆盖 .ourplay/nodes.json 快照，
             // 最后测的那个快照最鲜，连接时用 -node 指定它才解析得到租约。
-            val others = Regions.ALL.filter { it.code != selectedRegion.code }
+            val others = Regions.all(selectedSource).filter { it.code != selectedRegion.code }
                 .filter { refreshExisting || regionLatency[it.code] == null }
-            val last = Regions.ALL.first { it.code == selectedRegion.code }
+            val last = Regions.all(selectedSource).first { it.code == selectedRegion.code }
                 .takeIf { refreshExisting || regionLatency[selectedRegion.code] == null }
 
             suspend fun probeOne(region: Region) {
@@ -820,7 +828,7 @@ class MainActivity : AppCompatActivity() {
                 render()
                 val nodes = withContext(Dispatchers.IO) {
                     runCatching {
-                        OurplayRuntime.listNodes(this@MainActivity, region.code, timeoutSec = 20)
+                        OurplayRuntime.listNodes(this@MainActivity, region.code, timeoutSec = 20, cc = selectedSource == OfficialSource.CC)
                     }.getOrNull()
                 }
                 val alive = nodes?.filter { it.alive && it.latencyMs > 0 }.orEmpty()
@@ -1400,6 +1408,37 @@ class MainActivity : AppCompatActivity() {
 
 
     // ---------------------------------------------------------------- 地区 / 节点
+
+    /** 切换官方源（OurPlay / CC）：两个源地区代码重名但节点池不同，换源重选地区、清固定节点与探测缓存。 */
+    private fun onSourceClicked(src: OfficialSource) {
+        if (src == selectedSource) return
+        selectedSource = src
+        CustomNodeStore.select(this, null)
+        selectedNode = ""
+        selectedRegion = Regions.all(src).first()
+        prefs().edit()
+            .putString(OurplayVpnService.PREF_SOURCE, src.id)
+            .putString(OurplayVpnService.PREF_REGION, selectedRegion.code)
+            .putString(OurplayVpnService.PREF_NODE, "")
+            .remove(PREF_PROBE_TS)
+            .remove(PREF_PROBE_LAT)
+            .remove(PREF_PROBE_NODE)
+            .apply()
+        probedAt = 0L
+        regionLatency = emptyMap()
+        regionBestNode = emptyMap()
+        regionNodeList = emptyMap()
+        latencyMs = null
+        reloadCustomNodes()
+        render()
+        if (wantVpn) {
+            restartTunnel()
+        } else {
+            probeJob?.cancel()
+            probeJob = null
+            probeRegions(force = true)
+        }
+    }
 
     private fun onRegionClicked(region: Region) {
         if (selectedRegion.code == region.code) return
