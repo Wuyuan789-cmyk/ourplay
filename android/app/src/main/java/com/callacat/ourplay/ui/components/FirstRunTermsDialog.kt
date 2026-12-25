@@ -6,16 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -27,31 +30,59 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.callacat.ourplay.R
+import kotlinx.coroutines.flow.collect
 
 /** 必须原样输入的确认词。 */
 const val TERMS_ACCEPT_WORD = "我同意"
 
 /**
- * 首次安装的免责声明：整屏条款页（头部图标 + 编号分节滚动），输入 [TERMS_ACCEPT_WORD]
- * 后「同意并继续」才可用。不响应返回键与点击外部，只能同意或退出——避免误触把声明关掉。
+ * 首次安装的免责声明：整屏条款页（头部图标 + 编号分节滚动），必须先滑动读完全部条款
+ * 才能输入 [TERMS_ACCEPT_WORD]，之后「同意并继续」才可用。不响应返回键与点击外部。
+ *
+ * 键盘适配：decorFitsSystemWindows = false，系统栏与输入法以 imePadding/systemBarsPadding
+ * 让位而不是压缩窗口——弹窗不会被键盘挤扁；键盘打开时头部收紧成一行，把空间让给
+ * 条款与输入区。
  */
 @Composable
 fun FirstRunTermsDialog(onAccept: () -> Unit, onExit: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     val agreed = input.trim() == TERMS_ACCEPT_WORD
     val scheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+
+    // 「读完」闩锁：条款滚到底（留 16dp 容差）即解锁输入；再滚上去不锁回
+    val termsScroll = rememberScrollState()
+    var readDone by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(termsScroll) {
+        val thresholdPx = with(density) { 16.dp.toPx() }
+        snapshotFlow { termsScroll.maxValue - termsScroll.value <= thresholdPx }
+            .collect { atEnd -> if (atEnd) readDone = true }
+    }
+    // 读完自动聚焦输入框，键盘随焦点弹出，省一次点击
+    val inputFocus = remember { FocusRequester() }
+    LaunchedEffect(readDone) {
+        if (readDone) runCatching { inputFocus.requestFocus() }
+    }
+
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
 
     Dialog(
         onDismissRequest = {},
@@ -59,91 +90,123 @@ fun FirstRunTermsDialog(onAccept: () -> Unit, onExit: () -> Unit) {
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
         ),
     ) {
-        Card(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .padding(horizontal = D.s24)
-                .widthIn(max = 640.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, scheme.outlineVariant),
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding(),
         ) {
-            Column(Modifier.fillMaxSize()) {
-                // ── 头部：图标 + 标题（居中，留足呼吸感）
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = D.s32, bottom = D.s24),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
+            Card(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.92f)
+                    .padding(horizontal = D.s24)
+                    .widthIn(max = 640.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+                border = BorderStroke(1.dp, scheme.outlineVariant),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    if (imeVisible) {
+                        // 键盘打开：头部收紧成一行，空间让给条款与输入区
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = D.s16),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "免责声明",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = scheme.onSurface,
+                            )
+                        }
+                    } else {
+                        // 键盘收起：大头部（图标 + 标题 + 副标题，居中留白）
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = D.s32, bottom = D.s24),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_shield),
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
+                            Text(
+                                text = "免责声明",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = scheme.onSurface,
+                                modifier = Modifier.padding(top = D.s16),
+                            )
+                            Text(
+                                text = "使用 OurPlay 前，请完整阅读以下条款",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = D.s4),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = scheme.outlineVariant)
+
+                    // ── 条款正文：占满剩余高度、可滚动
+                    Column(
                         modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(scheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
+                            .weight(1f)
+                            .verticalScroll(termsScroll)
+                            .padding(horizontal = D.s24),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_shield),
-                            contentDescription = null,
-                            tint = scheme.primary,
-                            modifier = Modifier.size(30.dp),
+                        TERMS.forEachIndexed { i, section ->
+                            TermsSection(index = i + 1, title = section.first, body = section.second)
+                        }
+                    }
+
+                    // ── 底部：确认输入 + 操作
+                    HorizontalDivider(color = scheme.outlineVariant)
+                    Column(Modifier.padding(D.s24)) {
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(inputFocus),
+                            enabled = readDone,
+                            singleLine = true,
+                            label = { Text("输入「$TERMS_ACCEPT_WORD」") },
+                            placeholder = { Text(TERMS_ACCEPT_WORD) },
+                            isError = readDone && input.isNotBlank() && !agreed,
+                            supportingText = when {
+                                !readDone -> {
+                                    { Text("先下滑读完条款，才能输入") }
+                                }
+                                input.isNotBlank() && !agreed -> {
+                                    { Text("请完整输入「$TERMS_ACCEPT_WORD」") }
+                                }
+                                else -> null
+                            },
                         )
-                    }
-                    Text(
-                        text = "免责声明",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = scheme.onSurface,
-                        modifier = Modifier.padding(top = D.s16),
-                    )
-                    Text(
-                        text = "使用 OurPlay 前，请完整阅读以下条款",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = D.s4),
-                    )
-                }
-                HorizontalDivider(color = scheme.outlineVariant)
-
-                // ── 条款正文：占满剩余高度、可滚动
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = D.s24),
-                ) {
-                    TERMS.forEachIndexed { i, section ->
-                        TermsSection(index = i + 1, title = section.first, body = section.second)
-                    }
-                }
-
-                // ── 底部：确认输入 + 操作
-                HorizontalDivider(color = scheme.outlineVariant)
-                Column(Modifier.padding(D.s24)) {
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("输入「$TERMS_ACCEPT_WORD」") },
-                        placeholder = { Text(TERMS_ACCEPT_WORD) },
-                        isError = input.isNotBlank() && !agreed,
-                        supportingText = if (input.isNotBlank() && !agreed) {
-                            { Text("请完整输入「$TERMS_ACCEPT_WORD」") }
-                        } else {
-                            null
-                        },
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = D.s8),
-                    ) {
-                        TextButton(onClick = onExit) { Text("不同意，退出") }
-                        Spacer(Modifier.weight(1f))
-                        Button(onClick = onAccept, enabled = agreed) { Text("同意并继续") }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = D.s8),
+                        ) {
+                            TextButton(onClick = onExit) { Text("不同意，退出") }
+                            Spacer(Modifier.weight(1f))
+                            Button(onClick = onAccept, enabled = agreed) { Text("同意并继续") }
+                        }
                     }
                 }
             }
