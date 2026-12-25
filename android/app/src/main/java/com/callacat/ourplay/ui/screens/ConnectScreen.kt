@@ -454,7 +454,6 @@ private fun ConnectCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
                 )
             }
         }
@@ -683,7 +682,7 @@ private fun NodeChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -926,7 +925,6 @@ private fun RegionCell(
                 Text(
                     text = region.name,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = D.s4),
@@ -991,7 +989,6 @@ private fun DetailRow(
         AnimatedValueText(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
             color = animatedColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

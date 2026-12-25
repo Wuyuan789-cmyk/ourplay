@@ -218,8 +218,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                         ) {
                             Text(
                                 text = title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
@@ -260,8 +259,7 @@ private fun OssRow(entry: OssEntry) {
         Column(Modifier.weight(1f)) {
             Text(
                 entry.name,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodyLarge,
             )
             Text(
                 text = entry.note,
@@ -297,7 +295,7 @@ private fun LicenseBadge(text: String) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = D.s8, vertical = D.s4),
         )

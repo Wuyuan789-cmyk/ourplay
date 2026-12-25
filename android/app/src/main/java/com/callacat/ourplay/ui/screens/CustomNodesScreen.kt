@@ -347,7 +347,7 @@ private fun SubscriptionCard(
                         Text(
                             text = profile.name.trim().take(1).ifBlank { "订" },
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -359,7 +359,6 @@ private fun SubscriptionCard(
                     Text(
                         text = profile.name,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
                         color = scheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -455,7 +454,7 @@ private fun SubscriptionCard(
                         text = "${(ratio * 100).toInt()}%",
                         style = MaterialTheme.typography.labelSmall,
                         color = scheme.primary,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -691,8 +690,7 @@ private fun NodeCard(
         ) {
             Text(
                 text = node.name,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -718,9 +716,9 @@ private fun NodeCard(
                 ) { t ->
                     Text(
                         text = t,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = colorFor(t),
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         modifier = Modifier
                             .alpha(latencyAlpha)
@@ -782,8 +780,7 @@ private fun OfficialNodeCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "官方节点",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(D.s4))
                 Text(

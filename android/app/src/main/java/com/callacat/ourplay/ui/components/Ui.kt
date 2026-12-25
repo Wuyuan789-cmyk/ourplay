@@ -237,7 +237,7 @@ fun DelayBadge(text: String, color: Color, modifier: Modifier = Modifier) {
         AnimatedValueText(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = D.s4, vertical = D.s4),
         )

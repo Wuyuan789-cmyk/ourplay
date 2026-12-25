@@ -10,6 +10,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -188,6 +191,26 @@ private fun ourplayDarkScheme(p: OurplayPalette): ColorScheme = darkColorScheme(
     onErrorContainer = p.stateError,
 )
 
+/**
+ * 字号阶梯对齐 FlClash（prism_ui 的 AppTextStyle，即 Apple Dynamic Type 默认档）：
+ * 层级靠字号不靠字重，字重只有 w400 / w600 两档；letterSpacing 归零、行高 = leading/size。
+ * 对应关系：titleLarge=pageTitle(24/600)、titleMedium=headline(17/600)、titleSmall=小节标题(15/600)、
+ * bodyLarge=body(17/400，列表行标题)、bodyMedium=subheadline(15/400，节点名/详情值)、
+ * bodySmall=footnote(13/400，副标题)、labelMedium=caption1(12/400，宫格小字)、
+ * labelSmall=caption2(11/400，徽章底字；强调处组件内加 w600)。
+ * 未覆盖的档位（labelLarge 等）保持 M3 默认，按钮/chip 等组件内部样式不受影响。
+ */
+private val OurplayTypography = Typography(
+    titleLarge = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+    titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+    titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+)
+
 @Composable
 fun OurplayTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -201,7 +224,7 @@ fun OurplayTheme(
     ) {
         MaterialTheme(
             colorScheme = if (darkTheme) ourplayDarkScheme(palette) else ourplayLightScheme(palette),
-            typography = Typography(),
+            typography = OurplayTypography,
             shapes = OurplayShapes,
             content = content,
         )

@@ -264,7 +264,7 @@ private fun StatusPill(
                 text = text,
                 color = animatedText,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.padding(start = D.s4),
             )
         }

@@ -25,6 +25,11 @@
 - **入口收敛到单一实例**：MainActivity 改 `singleTask`——通知、磁贴、桌面图标等任一入口
   都在同一任务里复用同一实例（此前 `standard` 模式下，App 已打开时从外部再次进入可能
   压出第二个实例，表现为「两种界面状态」、返回键露出旧界面）
+- **字号字重对齐 FlClash（prism_ui / Apple Dynamic Type 阶梯）**：Typography 覆盖为
+  FlClash 同款——页面标题 24/600、卡片标题 17/600、小节标题 15/600、列表行标题 17/400、
+  节点名与详情值 15/400、副标题 13/400、宫格小字 12/400、徽章底字 11/600；层级靠字号
+  不靠字重，全仓字重收敛到 400/600 两档（去掉所有 Medium，Bold 徽章降为 600），
+  letterSpacing 归零、行高 = leading/size
 - **数字等宽（tabular figures）**：AnimatedValueText 统一 tnum 字形，延迟/时长/IP
   等频繁变化的数字不再宽度抖动
 
