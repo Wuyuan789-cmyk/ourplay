@@ -33,15 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -55,7 +52,8 @@ const val TERMS_ACCEPT_WORD = "我同意"
 
 /**
  * 首次安装的免责声明：整屏条款页（头部图标 + 编号分节滚动），必须先滑动读完全部条款
- * 才能输入 [TERMS_ACCEPT_WORD]，之后「同意并继续」才可用。不响应返回键与点击外部。
+ * 才能输入 [TERMS_ACCEPT_WORD]，之后「同意并继续」才可用（读完只解锁，不自动弹
+ * 输入法）。不响应返回键与点击外部。
  *
  * 键盘适配：decorFitsSystemWindows = false，系统栏与输入法以 imePadding/systemBarsPadding
  * 让位而不是压缩窗口——弹窗不会被键盘挤扁；键盘打开时头部收紧成一行，把空间让给
@@ -75,11 +73,6 @@ fun FirstRunTermsDialog(onAccept: () -> Unit, onExit: () -> Unit) {
         val thresholdPx = with(density) { 16.dp.toPx() }
         snapshotFlow { termsScroll.maxValue - termsScroll.value <= thresholdPx }
             .collect { atEnd -> if (atEnd) readDone = true }
-    }
-    // 读完自动聚焦输入框，键盘随焦点弹出，省一次点击
-    val inputFocus = remember { FocusRequester() }
-    LaunchedEffect(readDone) {
-        if (readDone) runCatching { inputFocus.requestFocus() }
     }
 
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
@@ -181,9 +174,7 @@ fun FirstRunTermsDialog(onAccept: () -> Unit, onExit: () -> Unit) {
                         OutlinedTextField(
                             value = input,
                             onValueChange = { input = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(inputFocus),
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = readDone,
                             singleLine = true,
                             label = { Text("输入「$TERMS_ACCEPT_WORD」") },
