@@ -93,7 +93,8 @@ object Subscription {
 
 /**
  * 解析 subscription-userinfo 响应头：upload=1234; download=5678; total=100000; expire=1735689600。
- * expire 是秒级 epoch；键大小写不敏感，缺失或非法的项为 0。纯函数，便于单测。
+ * expire 统一归一为秒级 epoch（个别机场回毫秒，>1e11 秒已是公元 5138 年，必是毫秒，换算）；
+ * 键大小写不敏感，缺失或非法的项为 0。纯函数，便于单测。
  */
 internal fun parseUserInfo(header: String?): Map<String, Long> {
     if (header.isNullOrBlank()) return emptyMap()
@@ -102,8 +103,18 @@ internal fun parseUserInfo(header: String?): Map<String, Long> {
         val kv = part.trim().split('=', limit = 2)
         if (kv.size == 2) {
             val key = kv[0].trim().lowercase()
-            if (key.isNotEmpty()) out[key] = kv[1].trim().toLongOrNull() ?: 0L
+            if (key.isNotEmpty()) {
+                val v = kv[1].trim().toLongOrNull() ?: 0L
+                out[key] = if (key == "expire") normalizeExpireSeconds(v) else v
+            }
         }
     }
     return out
+}
+
+/** expire 归一为秒：负值/零归零，疑似毫秒（>1e11）换算成秒。 */
+internal fun normalizeExpireSeconds(v: Long): Long = when {
+    v <= 0L -> 0L
+    v > 100_000_000_000L -> v / 1000L
+    else -> v
 }

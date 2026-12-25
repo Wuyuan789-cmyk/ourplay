@@ -24,18 +24,17 @@ object UdpSelfTest {
     )
 
     private const val SOCKS_HOST = "127.0.0.1"
-    private const val SOCKS_PORT = 1080
     private const val DNS_SERVER = "8.8.8.8"
     private const val DNS_PORT = 53
     private const val QUERY_NAME = "example.com"
     private const val TIMEOUT_MS = 4500
 
-    fun run(): Result = runCatching { doRun() }
+    fun run(port: Int = 1080): Result = runCatching { doRun(port) }
         .getOrElse { e -> Result(false, 0, "异常：${e.javaClass.simpleName} ${e.message ?: ""}".trim()) }
 
-    private fun doRun(): Result {
+    private fun doRun(port: Int): Result {
         Socket().use { ctl ->
-            ctl.connect(InetSocketAddress(SOCKS_HOST, SOCKS_PORT), TIMEOUT_MS)
+            ctl.connect(InetSocketAddress(SOCKS_HOST, port), TIMEOUT_MS)
             ctl.soTimeout = TIMEOUT_MS
             val out = ctl.getOutputStream()
             val inp = DataInputStream(ctl.getInputStream())

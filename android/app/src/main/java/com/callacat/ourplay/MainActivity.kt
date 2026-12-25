@@ -638,7 +638,7 @@ class MainActivity : AppCompatActivity() {
             // 当前节点所属订阅的用量（官方节点 / 订阅不回配额时为 null，行不显示）
             quota = run {
                 val node = customSel ?: return@run null
-                subscriptions.firstOrNull { node.name.startsWith("${it.name}·") }
+                subscriptions.firstOrNull { CustomNodeStore.belongsTo(node, it) }
                     ?.let { SubscriptionQuotaUi.from(it, System.currentTimeMillis()) }
             },
             regions = buildRegionItems(selectedReady = core.ready && healthy),
@@ -1075,14 +1075,11 @@ class MainActivity : AppCompatActivity() {
     private fun deleteSubscription(id: String) {
         val profile = subscriptions.firstOrNull { it.id == id } ?: return
         SubscriptionStore.remove(this, id)
-        // 这个订阅导入的节点一起清掉（节点名带订阅名前缀），否则会变成没人认领的孤儿节点
-        val tag = profile.name
-        if (tag.isNotBlank()) {
-            val rest = CustomNodeStore.load(this).filterNot { it.name.startsWith("$tag·") }
-            CustomNodeStore.save(this, rest)
-            if (CustomNodeStore.selectedAddr(this) in rest.map { it.addr }) {
-                CustomNodeStore.select(this, null)
-            }
+        // 这个订阅导入的节点一起清掉（归属按 subId，旧数据回退前缀），否则会变成没人认领的孤儿节点
+        val rest = CustomNodeStore.load(this).filterNot { CustomNodeStore.belongsTo(it, profile) }
+        CustomNodeStore.save(this, rest)
+        if (CustomNodeStore.selectedAddr(this) !in rest.map { it.addr }) {
+            CustomNodeStore.select(this, null)
         }
         subscriptions = SubscriptionStore.load(this)
         reloadCustomNodes()
@@ -1165,7 +1162,9 @@ class MainActivity : AppCompatActivity() {
         settingsState = settingsState.copy(udpTestText = "测试中…")
         render()
         lifecycleScope.launch {
-            val res = withContext(Dispatchers.IO) { UdpSelfTest.run() }
+            val res = withContext(Dispatchers.IO) {
+                UdpSelfTest.run(TunnelFetch.localSocksPort(this@MainActivity) ?: OurplayRuntime.VPN_PORT)
+            }
             val text = if (res.ok) {
                 "通（${res.rttMs}ms）"
             } else if (res.detail.contains("超时") || res.detail.contains("timeout")) {
@@ -1560,7 +1559,8 @@ class MainActivity : AppCompatActivity() {
 
     /** 经本机 SOCKS5 CONNECT 一次 gstatic:443，测端到端建连 RTT（仅端口模式走用户名密码认证）。 */
     private fun measureLatency(): Int? {
-        val port = if (mode == ConnMode.MODE_PORT) ConnMode.port(this) else 1080
+        // 端口随连接模式：端口模式 = 用户配置的端口，VPN 模式 = 内核固定端口
+        val port = TunnelFetch.localSocksPort(this) ?: OurplayRuntime.VPN_PORT
         val auth = if (mode == ConnMode.MODE_PORT) ConnMode.auth(this) else ""
         val started = System.nanoTime()
         return try {

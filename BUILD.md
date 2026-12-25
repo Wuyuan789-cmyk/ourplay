@@ -90,7 +90,7 @@ echo "sdk.dir=/root/workspace/android-sdk" > local.properties   # 已被 gitigno
 ```bash
 cd /root/workspace/ourplay-cli/android
 gradle assembleDebug --no-daemon \
-  -PversionName=1.5.0-local -PversionCode=150 -PupdateFeedUrl=
+  -PversionName=1.5.0-local -PversionCode=10500 -PupdateFeedUrl=
 ```
 
 产物：`android/app/build/outputs/apk/debug/ourplay-1.5.0-local-debug.apk`（约 47 MiB）。
@@ -99,7 +99,7 @@ gradle assembleDebug --no-daemon \
 
 **本机已实测通过**：`BUILD SUCCESSFUL`，APK 内含
 `lib/{arm64-v8a,x86_64}/libourplay.so` 与 `libhev-socks5-tunnel.so`，
-包名 `com.callacat.ourplay`，versionName `1.5.0-local`/versionCode `150`，应用名「OurPlay 加速」，
+包名 `com.callacat.ourplay`，versionName `1.5.0-local`/versionCode `10500`，应用名「OurPlay 加速」，
 debug 签名（`C=US, O=Android, CN=Android Debug`，来自 `~/.android/debug.keystore`）。
 
 > 想和 CI 的滚动包签名一致，往 `android/keystore/ourplay-debug.jks` 放一份 keystore
@@ -274,7 +274,7 @@ MainActivity（业务 + 状态）
 ```bash
 cd /root/workspace/ourplay-cli/android
 gradle assembleRelease --no-daemon --console=plain \
-  -PversionName=1.5.0 -PversionCode=150 -PupdateFeedUrl=
+  -PversionName=1.5.0 -PversionCode=10500 -PupdateFeedUrl=
 # 产物：app/build/outputs/apk/release/ourplay-1.5.0-release.apk
 # 混淆映射：app/build/outputs/mapping/release/mapping.txt（排查线上崩溃必须留着，按版本归档）
 ```
@@ -287,7 +287,7 @@ gradle assembleRelease --no-daemon --console=plain \
 - **签名**：`android/keystore/ourplay-release.jks`（alias `ourplay`，口令在 `android/keystore/keystore.properties`）。
   该目录被 `android/.gitignore` 忽略，**密钥与口令都不入库**。缺失密钥时 release 回退 debug 签名（构建不中断）。
   自签证书指纹 SHA-256：`EC:CF:29:DC:09:38:C4:C6:CF:18:45:65:07:6A:5A:18:C2:B4:5E:92:CD:7F:24:15:07:3C:01:DA:0F:48:59:1F`
-- 校验：`apksigner verify --print-certs` 通过（v2 方案），包名 `com.callacat.ourplay`、1.5.0(150)。
+- 校验：`apksigner verify --print-certs` 通过（v2 方案），包名 `com.callacat.ourplay`、1.5.0(10500)。
 
 
 ## 最低 Android 版本与 API 约束

@@ -34,6 +34,8 @@ data class CustomNode(
     val tls: Boolean = false,
     /** VLESS 传输安全：tls / reality / none（空 = 按 tls 布尔）。 */
     val security: String = "",
+    /** 所属订阅 id（空 = 手动添加或旧数据；旧数据靠「订阅名·」前缀兑底识别）。 */
+    val subId: String = "",
     /** VLESS flow（如 xtls-rprx-vision）。 */
     val flow: String = "",
     /** gRPC serviceName。 */
@@ -59,6 +61,14 @@ object CustomNodeStore {
 
     private const val PREF_LIST = "custom_nodes"
     private const val PREF_SELECTED = "custom_selected"
+
+    /**
+     * 节点是否属于订阅：subId 优先（导入时写入，重命名订阅后仍准确）；
+     * 旧数据没有 subId，回退「订阅名·」前缀兑底。
+     */
+    fun belongsTo(node: CustomNode, sub: SubscriptionProfile): Boolean =
+        if (node.subId.isNotBlank()) node.subId == sub.id
+        else sub.name.isNotBlank() && node.name.startsWith("${sub.name}·")
 
     fun load(ctx: Context): List<CustomNode> {
         val raw = SecurePrefs.get(ctx, PREF_LIST) ?: "[]"
@@ -88,6 +98,7 @@ object CustomNodeStore {
                     fp = o.optString("fp"),
                     pbk = o.optString("pbk"),
                     sid = o.optString("sid"),
+                    subId = o.optString("subId"),
                     raw = o.optString("raw").ifBlank { null },
                 )
                 // 有 raw 的节点不要求填 password：协议细节由 mihomo 从 raw 里取
@@ -123,6 +134,7 @@ object CustomNodeStore {
                     .put("fp", n.fp)
                     .put("pbk", n.pbk)
                     .put("sid", n.sid)
+                    .put("subId", n.subId)
                     .put("raw", n.raw ?: ""),
             )
         }

@@ -110,9 +110,10 @@ jobs:
           set -e
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             NAME="${GITHUB_REF_NAME#v}"
-            # 1.4.0 → 140，与本地 -PversionCode 约定一致（保证能覆盖升级本机构建的包）
+            # 1.5.0 → 10500（MA*10000+MI*100+PA）。semver 单调不撞号：旧公式 MA*100+MI*10+PA
+            # 在 minor≥10 时会撞（1.10.0 与 2.0.0 都是 200）；新公式下任何后继版本号必然更大
             IFS=. read -r MA MI PA <<< "${NAME%%-*}"
-            CODE=$(( 10#${MA:-0} * 100 + 10#${MI:-0} * 10 + 10#${PA:-0} ))
+            CODE=$(( 10#${MA:-0} * 10000 + 10#${MI:-0} * 100 + 10#${PA:-0} ))
           else
             NAME="0.1.0-round${GITHUB_RUN_NUMBER}"
             CODE="${GITHUB_RUN_NUMBER}"

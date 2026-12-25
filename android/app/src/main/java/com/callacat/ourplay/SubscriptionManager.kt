@@ -63,10 +63,11 @@ object SubscriptionManager {
         }
         if (nodes.isEmpty()) return fail(ctx, profile, "没解析出可用节点（跳过 $skipped 个）")
 
-        // 同地址去重后覆盖该订阅的旧节点（节点名前缀带订阅名，便于整块替换）
+        // 同一订阅的旧节点先移除再补新批（归属按 subId，旧数据回退前缀），
+        // 手动添加且不属该订阅的节点不受影响
         val merged = CustomNodeStore.load(ctx)
-            .filterNot { it.name.startsWith("$tag·") }
-            .plus(nodes)
+            .filterNot { CustomNodeStore.belongsTo(it, profile) }
+            .plus(nodes.map { it.copy(subId = profile.id) })
             // 同一 host:port 上可能同时挂 ss 与 hysteria2，去重必须带上协议
             .distinctBy { "${it.protocol}|${it.addr}|${it.password}" }
         CustomNodeStore.save(ctx, merged)
