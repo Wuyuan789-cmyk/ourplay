@@ -238,11 +238,13 @@ func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]
 		if err != nil {
 			return nil, fmt.Errorf("解析 %s: %w", host, err)
 		}
-		_, n, err := ccDialNode(context.Background(), ccNodes, 4*time.Second)
-		if err != nil {
-			return nil, err
+		// 直接用固定节点 / 本区首个节点：ccDialNode 会对每个候选开 TCP 连接且连接被丢弃，
+		// 每个 UDP 包都来一遍既泄漏连接又会让 UDP 落到别的地区节点上
+		cands := s.pool.ccCandidates()
+		if len(cands) == 0 {
+			cands = ccNodes
 		}
-		raddr, err := net.ResolveUDPAddr("udp", n.addr())
+		raddr, err := net.ResolveUDPAddr("udp", cands[0].addr())
 		if err != nil {
 			return nil, err
 		}

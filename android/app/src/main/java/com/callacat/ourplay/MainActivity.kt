@@ -880,7 +880,11 @@ class MainActivity : AppCompatActivity() {
         render()
         siteProbeJob = lifecycleScope.launch {
             coroutineScope {
-                val localDeferred = async(Dispatchers.IO) { fetchDomesticIp() }
+                val localDeferred = async(Dispatchers.IO) {
+                    // 全局模式下 App 的直连请求也被 TUN 接走，没有「国内直连出口」可查
+                    // （规则分流时国内 IP 段已 excludeRoute，才走直连查询）
+                    if (RouteConfig.mode(this@MainActivity) == RouteMode.Global) null else fetchDomesticIp()
+                }
                 val exitDeferred = async(Dispatchers.IO) { fetchExitIp(proxy) }
                 val probeDeferreds = SITE_PROBES.map { (name, url) ->
                     async(Dispatchers.IO) { name to probeSiteLatency(url, proxy) }
@@ -948,7 +952,7 @@ class MainActivity : AppCompatActivity() {
         } finally {
             conn.disconnect()
         }
-    }.getOrNull()
+    }.onFailure { android.util.Log.w("ourplay-main", "fetchHttpText $url 失败: $it") }.getOrNull()
 
     /** 到站点完成一次请求的总耗时（TCP+TLS+HTTP，经本地代理）；超时/失败返回 -1。 */
     private fun probeSiteLatency(url: String, proxy: Proxy, timeoutMs: Int = 5000): Int = runCatching {

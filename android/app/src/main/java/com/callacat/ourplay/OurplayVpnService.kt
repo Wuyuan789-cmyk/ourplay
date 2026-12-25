@@ -522,11 +522,12 @@ class OurplayVpnService : VpnService() {
         return try {
             Socket().use { s ->
                 s.connect(InetSocketAddress("127.0.0.1", port), 3000)
-                val deadline = System.nanoTime() + PROBE_BUDGET_NS
+                val budgetMs = probeBudgetMs()
+                val deadline = System.nanoTime() + budgetMs * 1_000_000L
                 val out = s.getOutputStream()
                 val inp = s.getInputStream()
                 fun remain(): Int =
-                    ((deadline - System.nanoTime()) / 1_000_000L).toInt().coerceIn(1, PROBE_BUDGET_MS)
+                    ((deadline - System.nanoTime()) / 1_000_000L).toInt().coerceIn(1, budgetMs)
                 fun readN(n: Int): ByteArray? {
                     val buf = ByteArray(n); var got = 0
                     while (got < n) {
@@ -590,11 +591,12 @@ class OurplayVpnService : VpnService() {
             // 必须在 connect 之后取流：Android 的 Socket.getInputStream/OutputStream 在未连接时抛
             // SocketException（会被下面的 catch 吞成假失败，redroid 实锤）。
             s.connect(InetSocketAddress("127.0.0.1", port), 3000)
-            val deadline = System.nanoTime() + PROBE_BUDGET_NS
+            val budgetMs = probeBudgetMs()
+            val deadline = System.nanoTime() + budgetMs * 1_000_000L
             val out = s.getOutputStream()
             val inp = s.getInputStream()
             fun remain(): Int =
-                ((deadline - System.nanoTime()) / 1_000_000L).toInt().coerceIn(1, PROBE_BUDGET_MS)
+                ((deadline - System.nanoTime()) / 1_000_000L).toInt().coerceIn(1, budgetMs)
             fun readN(n: Int): ByteArray? {
                 val buf = ByteArray(n)
                 var got = 0
@@ -1105,6 +1107,8 @@ class OurplayVpnService : VpnService() {
     private fun ccSource(): Boolean =
         prefs().getString(PREF_SOURCE, OfficialSource.OURPLAY.id) == OfficialSource.CC.id
 
+    private fun probeBudgetMs(): Int = if (ccSource()) PROBE_BUDGET_CC_MS else PROBE_BUDGET_MS
+
     /** VPN 模式下内核 SOCKS5 端口；端口模式读用户设定端口。 */
     private fun vpnPortOrDefault(): Int =
         if (OurplayRuntime.running) {
@@ -1339,7 +1343,8 @@ class OurplayVpnService : VpnService() {
         private const val PROBE_HOST = "www.gstatic.com"
         private const val PROBE_PORT = 443
         private const val PROBE_BUDGET_MS = 8000
-        private const val PROBE_BUDGET_NS = 8_000_000_000L
+        /** CC 源隧道慢（TLS 握手常 1-4s、抖动时 >8s），看门狗预算放宽避免误判「无响应」。 */
+        private const val PROBE_BUDGET_CC_MS = 15000
         /** 两次探测之间的最小间隔（网络回调可能连发）。 */
         private const val PROBE_MIN_GAP_MS = 2000L
 
