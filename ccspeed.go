@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -147,13 +148,20 @@ func ccID() string {
 	return ccTunnelID
 }
 
-// ccCandidates 当前源的候选节点：按 -region 过滤；-node 固定节点在池内时只用它。
+// ccCandidates 当前源的候选节点：按 -region 过滤；-node 固定节点在池内时排在首位，
+// 优先尝试但不再独占——固定节点失效时回退同区其余候选，不因单节点挂掉而全员失败。
 func (p *pool) ccCandidates() []node {
 	list := ccRegionCandidates(p.region)
 	if p.pin != "" {
 		for _, n := range ccNodes {
 			if n.addr() == p.pin {
-				return []node{n}
+				out := []node{n}
+				for _, c := range list {
+					if c.addr() != p.pin {
+						out = append(out, c)
+					}
+				}
+				return out
 			}
 		}
 	}
@@ -181,9 +189,24 @@ func (p *pool) ccDial(ctx context.Context, target string) (net.Conn, error) {
 	if len(cands) == 0 {
 		cands = ccNodes
 	}
-	raw, n, err := ccDialNode(ctx, cands, 6*time.Second)
-	if err != nil {
-		return nil, fmt.Errorf("内置节点不可达: %w", err)
+	// 固定节点优先：先单独试它；TCP 连不上就回退同区其余候选（单节点挂掉能自愈）
+	var raw net.Conn
+	var n node
+	if p.pin != "" && len(cands) > 1 && cands[0].addr() == p.pin {
+		d := net.Dialer{Timeout: 6 * time.Second}
+		if c, derr := d.DialContext(ctx, "tcp", cands[0].addr()); derr == nil {
+			raw, n = c, cands[0]
+		} else {
+			log.Printf("[cc] 固定节点 %s 不可达，回退同区候选: %v", p.pin, derr)
+			cands = cands[1:]
+		}
+	}
+	if raw == nil {
+		var derr error
+		raw, n, derr = ccDialNode(ctx, cands, 6*time.Second)
+		if derr != nil {
+			return nil, fmt.Errorf("内置节点不可达: %w", derr)
+		}
 	}
 	frame := ccConnectFrame(ccID(), ip, port)
 	if frame == nil {
@@ -214,14 +237,37 @@ func (c ccConn) Write(q []byte) (int, error) {
 	return c.Conn.Write(buf)
 }
 
-// ccProbe 单节点 TCP 握手 RTT（供统一延迟测试）。
-func ccProbe(addr string) (time.Duration, error) {
+// ccTunnelProbe 真实隧道探活（对齐 ccspeed probeLatency）：connect 帧后在 XOR 流上对
+// example.com 做 TLS 握手并 GET /，读到一个字节即算通。只测 TCP 握手会把「端口开着但
+// 隧道死掉」的节点判活，选中后会表现为连接成功却一直超时。
+func ccTunnelProbe(ctx context.Context, addr string, ip net.IP) (time.Duration, error) {
 	start := time.Now()
-	c, err := net.DialTimeout("tcp", addr, 4*time.Second)
+	d := net.Dialer{Timeout: 4 * time.Second}
+	c, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return 0, err
 	}
-	_ = c.Close()
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(8 * time.Second))
+	frame := ccConnectFrame(ccID(), ip, 443)
+	if frame == nil {
+		return 0, errors.New("探活目标不是 IPv4")
+	}
+	if _, err := c.Write(frame); err != nil {
+		return 0, err
+	}
+	tc := tls.Client(ccConn{Conn: c}, &tls.Config{ServerName: "example.com", InsecureSkipVerify: true})
+	if err := tc.Handshake(); err != nil {
+		return 0, err
+	}
+	if _, err := tc.Write([]byte("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n")); err != nil {
+		return 0, err
+	}
+	b := make([]byte, 16)
+	n, _ := tc.Read(b)
+	if n == 0 {
+		return 0, errors.New("no response")
+	}
 	return time.Since(start), nil
 }
 

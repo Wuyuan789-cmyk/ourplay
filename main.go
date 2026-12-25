@@ -861,11 +861,21 @@ func (p *pool) probeNodes(ctx context.Context, nodes []node) []nodeInfo {
 func (p *pool) probeAllNodes(ctx context.Context) error {
 	// 内置 CC 源：节点是纯 TCP 公共口，探活 = TCP 握手 RTT，不需要登录/目录/取票
 	if ccEnabled {
-		infos := make([]nodeInfo, len(ccNodes))
+		// 只探当前地区的节点（App 按地区分别调 -list-nodes）：公共节点扛不住 12 个一起 TLS 探活
+		nodes := ccRegionCandidates(p.region)
+		if len(nodes) == 0 {
+			nodes = ccNodes
+		}
+		// 隧道探活目标：example.com 首个 IPv4（connect 帧只装 IPv4）
+		var probeIP net.IP
+		if ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", "example.com"); err == nil && len(ips) > 0 {
+			probeIP = ips[0].To4()
+		}
+		infos := make([]nodeInfo, len(nodes))
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, listProbeConcurrency)
-		for i := range ccNodes {
-			n := ccNodes[i]
+		for i := range nodes {
+			n := nodes[i]
 			infos[i] = nodeInfo{Server: n.Host, Port: n.Port, ISP: n.ISP, Region: n.Region, Probed: true}
 			wg.Add(1)
 			go func(i int) {
@@ -873,7 +883,7 @@ func (p *pool) probeAllNodes(ctx context.Context) error {
 				sem <- struct{}{}
 				defer func() { <-sem }()
 				start := time.Now()
-				if _, err := ccProbe(n.addr()); err == nil {
+				if _, err := ccTunnelProbe(ctx, n.addr(), probeIP); err == nil {
 					infos[i].Alive = true
 					infos[i].LatencyMS = time.Since(start).Milliseconds()
 				}

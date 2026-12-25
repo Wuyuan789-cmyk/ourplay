@@ -84,8 +84,18 @@ func TestCcCandidatesPin(t *testing.T) {
 	ccNodes = ccFallbackNodes
 	p := &pool{region: "hk", pin: "122.13.18.70:8001"}
 	c := p.ccCandidates()
-	if len(c) != 1 || c[0].Host != "122.13.18.70" {
-		t.Fatalf("pin 未生效: %v", c)
+	if len(c) == 0 || c[0].Host != "122.13.18.70" {
+		t.Fatalf("pin 未排在首位: %v", c)
+	}
+	if len(c) != len(ccRegionCandidates("hk")) {
+		t.Fatalf("pin 后应回退同区候选，got %d", len(c))
+	}
+	seen := map[string]bool{}
+	for _, n := range c {
+		if seen[n.addr()] {
+			t.Fatalf("候选重复: %s", n.addr())
+		}
+		seen[n.addr()] = true
 	}
 	p.pin = "10.0.0.1:1"
 	if c := p.ccCandidates(); len(c) == 0 || c[0].Host == "10.0.0.1" {
