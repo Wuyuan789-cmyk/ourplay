@@ -299,10 +299,11 @@ class MainActivity : AppCompatActivity() {
         reloadCustomNodes()
         subscriptions = SubscriptionStore.load(this)
         nodeStats = NodeStatsStore.load(this)
-        // 启动时先把已知的到期情况提醒一次（后台更新回来后会在 updateSubscription 里再查）
-        SubscriptionExpiryNotifier.check(this, subscriptions)
-        // 到期的订阅在启动时后台更新一次（不阻塞界面）
-        subscriptions.filter { it.due() }.forEach { updateSubscription(it.id) }
+        // 条款未同意前不启动任何网络活动（到期提醒、订阅自动更新都后置到同意后）
+        if (termsAccepted) {
+            SubscriptionExpiryNotifier.check(this, subscriptions)
+            subscriptions.filter { it.due() }.forEach { updateSubscription(it.id) }
+        }
         runCatching {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(
@@ -349,6 +350,13 @@ class MainActivity : AppCompatActivity() {
                             prefs().edit().putBoolean(PREF_TERMS_ACCEPTED, true).apply()
                             termsAccepted = true
                             requestNotificationPermissionIfNeeded()
+                            // 同意后补跑启动时被拦下的后台活动：到期提醒、到期订阅更新、全区测速
+                            SubscriptionExpiryNotifier.check(this, subscriptions)
+                            subscriptions.filter { it.due() }.forEach { updateSubscription(it.id) }
+                            if (coldStartProbePending) {
+                                coldStartProbePending = false
+                                runColdStartProbe()
+                            }
                         },
                         onExit = { finishAffinity() },
                     )
@@ -402,6 +410,18 @@ class MainActivity : AppCompatActivity() {
         render()
     }
 
+    /**
+     * 冷启动探测：先快刷「上次勾选的地区」（约 1 秒，用户最关心它），再补扫其余
+     * 还没有延迟的地区——否则其它地区要等 TTL 过期或手动刷新才出延迟。
+     */
+    private fun runColdStartProbe() {
+        lifecycleScope.launch {
+            delay(300)
+            probeRegionNow(selectedRegion)?.join()
+            probeRegions(missingOnly = true)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (OurplayRuntime.running || OurplayVpnService.isRunning || MihomoEngine.isRunning) {
@@ -415,19 +435,13 @@ class MainActivity : AppCompatActivity() {
         if (mode == ConnMode.MODE_PORT && isOn()) OurplayPortKeepalive.arm(this)
         // 后台停留过：回前台立刻触发一次数据面体检，别干等看门狗的 15s 轮询
         if (OurplayVpnService.isRunning) OurplayVpnService.requestHealthCheck()
-        if (coldStartProbePending) {
-            // 冷启动：先快刷「上次勾选的地区」（约 1 秒，用户最关心它），
-            // 再补扫其余还没有延迟的地区——否则其它地区要等 TTL 过期或手动
-            // 刷新才出延迟（用户反馈「延迟很久才显示」）。
+        if (coldStartProbePending && termsAccepted) {
             coldStartProbePending = false
-            lifecycleScope.launch {
-                delay(300)
-                probeRegionNow(selectedRegion)?.join()
-                probeRegions(missingOnly = true)
-            }
-        } else {
+            runColdStartProbe()
+        } else if (termsAccepted) {
             probeRegions()
         }
+        // 条款未同意（首启弹窗期间）：不探测、不发网络请求，页面在弹窗后面保持静止
         // 连接中回到前台但 IP / 站点结果仍为空（Activity 重建、或上次探测撞在建连窗口里）：补测一轮。
         // 只限 VPN 模式：端口模式监听端口可被用户改，而 localProxy() 固定走 1080。
         if (mode == ConnMode.MODE_VPN && isOn() && (exitIp.isBlank() || localIp.isBlank()) && !siteProbing) {
