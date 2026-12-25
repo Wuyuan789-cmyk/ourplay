@@ -9,7 +9,7 @@ set -uo pipefail
 
 [ "${AVD_VERIFY_FAST:-0}" = "1" ] && sleep() { :; }
 
-PKG=com.wuyuan.ourplay
+PKG=com.wuyuan.haveplay
 ACT="$PKG/com.callacat.ourplay.MainActivity"
 SOCKS_PORT=1080
 # /proc/net/tcp 端口是 4 位十六进制：1080 = 0x0438

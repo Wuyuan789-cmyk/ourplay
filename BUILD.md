@@ -99,7 +99,7 @@ gradle assembleDebug --no-daemon \
 
 **本机已实测通过**：`BUILD SUCCESSFUL`，APK 内含
 `lib/{arm64-v8a,x86_64}/libourplay.so` 与 `libhev-socks5-tunnel.so`，
-包名 `com.callacat.ourplay`，versionName `1.5.0-local`/versionCode `10500`，应用名「OurPlay 加速」，
+应用 ID `com.wuyuan.haveplay`（代码命名空间 `com.callacat.ourplay`），versionName `1.5.0-local`/versionCode `10500`，应用名「havePlay」，
 debug 签名（`C=US, O=Android, CN=Android Debug`，来自 `~/.android/debug.keystore`）。
 
 > 想和 CI 的滚动包签名一致，往 `android/keystore/ourplay-debug.jks` 放一份 keystore

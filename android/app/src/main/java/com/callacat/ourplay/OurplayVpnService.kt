@@ -1375,7 +1375,7 @@ class OurplayVpnService : VpnService() {
         const val ACTION_VPN_REVOKED = "com.callacat.ourplay.action.VPN_REVOKED"
         const val ACTION_CORE_FAILED = "com.callacat.ourplay.action.CORE_FAILED"
         /** 数据面长时间不通，App 主动断开隧道让网络恢复。 */
-        const val ACTION_FAIL_OPEN = "com.wuyuan.ourplay.action.FAIL_OPEN"
+        const val ACTION_FAIL_OPEN = "com.wuyuan.haveplay.action.FAIL_OPEN"
 
         /** TUN 是否已建立 */
         @Volatile

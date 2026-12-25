@@ -14,11 +14,11 @@ set -uo pipefail
 # 自测复用性：AVD_VERIFY_FAST=1 跳过所有等待
 [ "${AVD_VERIFY_FAST:-0}" = "1" ] && sleep() { :; }
 
-PKG=com.wuyuan.ourplay
+PKG=com.wuyuan.haveplay
 ACT="$PKG/com.callacat.ourplay.MainActivity"
 RECV="$PKG/com.callacat.ourplay.PortKeepaliveReceiver"
 PORT_HEX=0438
-ACTION_CHECK=com.wuyuan.ourplay.action.PORT_KEEPALIVE_CHECK
+ACTION_CHECK=com.wuyuan.haveplay.action.PORT_KEEPALIVE_CHECK
 
 say() { echo "=== $* ==="; }
 FAILURES=()

@@ -143,7 +143,7 @@ fun DiagnosticLogsScreen(onBack: () -> Unit) {
                     IconButton(onClick = {
                         val cm = ctx.getSystemService(ClipboardManager::class.java)
                         cm?.setPrimaryClip(
-                            ClipData.newPlainText("OurPlay 诊断日志", currentBody),
+                            ClipData.newPlainText("havePlay 诊断日志", currentBody),
                         )
                         copied = true
                     }) {

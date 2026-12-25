@@ -68,6 +68,24 @@ private data class OssSection(val title: String, val entries: List<OssEntry>)
  */
 private val OSS_SECTIONS = listOf(
     OssSection(
+        title = "二次打包声明",
+        entries = listOf(
+            OssEntry(
+                name = "callacat",
+                note = "本应用基于 https://github.com/callacat/ 的开源项目（ccspeed 等）二次打包与修改，" +
+                    "属非官方版本，与原作者无隶属关系；修改部分由本应用自行负责",
+                license = "见上游",
+                url = "https://github.com/callacat/",
+            ),
+            OssEntry(
+                name = "ccspeed",
+                note = "CC 官方源（XOR 隧道 / 内置公共节点）与分应用配置的来源项目",
+                license = "见上游",
+                url = "https://github.com/callacat/ccspeed",
+            ),
+        ),
+    ),
+    OssSection(
         title = "应用内核",
         entries = listOf(
             OssEntry(
@@ -190,8 +208,9 @@ fun OpenSourceScreen(onBack: () -> Unit) {
             item {
                 SectionCard(title = "说明") {
                     Text(
-                        text = "本应用在下列开源项目的基础上构建，感谢所有作者与贡献者。" +
-                            "每个条目的许可证原文可在页面底部查看，带链接的条目会跳转到系统浏览器。",
+                        text = "本应用在下列开源项目的基础上构建，并基于 https://github.com/callacat/ 的" +
+                            "开源项目二次打包修改（详见下方声明）。感谢所有作者与贡献者；每个条目的许可证原文" +
+                            "可在页面底部查看，带链接的条目会跳转到系统浏览器。",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )

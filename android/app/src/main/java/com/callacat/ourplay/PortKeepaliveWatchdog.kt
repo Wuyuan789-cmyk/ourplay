@@ -86,7 +86,7 @@ class PortKeepaliveReceiver : BroadcastReceiver() {
 }
 
 object OurplayPortKeepalive {
-    const val ACTION_CHECK = "com.wuyuan.ourplay.action.PORT_KEEPALIVE_CHECK"
+    const val ACTION_CHECK = "com.wuyuan.haveplay.action.PORT_KEEPALIVE_CHECK"
     private const val INTERVAL_MS = 30 * 60 * 1000L
 
     private fun pendingIntent(context: Context): PendingIntent =

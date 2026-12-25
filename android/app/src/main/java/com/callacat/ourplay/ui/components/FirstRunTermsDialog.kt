@@ -147,7 +147,7 @@ fun FirstRunTermsDialog(onAccept: () -> Unit, onExit: () -> Unit) {
                                 modifier = Modifier.padding(top = D.s16),
                             )
                             Text(
-                                text = "使用 OurPlay 前，请完整阅读以下条款",
+                                text = "使用 havePlay 前，请完整阅读以下条款",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = D.s4),

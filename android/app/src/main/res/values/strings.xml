@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OurPlay 加速</string>
+    <string name="app_name">havePlay</string>
     <string name="vpn_notification_channel">ourplay_vpn</string>
-    <string name="vpn_notification_title">OurPlay 加速运行中</string>
-    <string name="vpn_notification_text">全流量经 OurPlay 隧道转发</string>
+    <string name="vpn_notification_title">havePlay 运行中</string>
+    <string name="vpn_notification_text">全流量经 havePlay 隧道转发</string>
 
     <string name="status_idle">未连接</string>
     <string name="status_connecting">正在连接…</string>
@@ -36,7 +36,7 @@
     <string name="port_addr_lan">%1$s:%2$d（同网）</string>
     <string name="port_no_lan_ip">未检测到局域网 IP（同网暂不可连）</string>
     <string name="port_auth_line">SOCKS5 认证 %1$s</string>
-    <string name="port_notification_title">OurPlay 仅端口模式运行中</string>
+    <string name="port_notification_title">havePlay 仅端口模式运行中</string>
     <string name="port_notification_text">SOCKS5 监听 0.0.0.0:%1$d（需认证）</string>
 
     <!-- 页面导航（参考 FlClash 的底栏分区结构） -->

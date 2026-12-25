@@ -95,7 +95,7 @@ object DiagnosticLogs {
     ): String {
         val dir = ctx.filesDir
         return buildString {
-            append("==== OurPlay 诊断报告 ====\n")
+            append("==== havePlay 诊断报告 ====\n")
             append(deviceInfo(ctx))
 
             append("\n\n==== vpn.log（最近 $vpnLines 行）====\n")
@@ -149,7 +149,7 @@ object DiagnosticLogs {
         runCatching {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "OurPlay 诊断报告")
+                putExtra(Intent.EXTRA_SUBJECT, "havePlay 诊断报告")
                 putExtra(Intent.EXTRA_TEXT, text)
             }
             ctx.startActivity(

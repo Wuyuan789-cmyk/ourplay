@@ -55,7 +55,7 @@ class QuickTile : TileService() {
         val tile: Tile = qsTile ?: return
         val on = OurplayVpnService.isRunning
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "OurPlay"
+        tile.label = "havePlay"
         tile.subtitle = if (on) "已连接" else "未连接"
         tile.updateTile()
     }

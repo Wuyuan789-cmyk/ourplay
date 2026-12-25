@@ -5,6 +5,12 @@
 
 ## [未发布]
 
+### Changed
+
+- 应用更名为 havePlay，应用 ID 改为 `com.wuyuan.haveplay`（代码命名空间仍为 `com.callacat.ourplay`；
+  新旧包名并存，旧版数据不迁移，确认新版可用后再卸载旧版）
+- 开源许可页新增「二次打包声明」：基于 https://github.com/callacat/ 的开源项目二次打包修改
+
 ### Added
 
 - **第二个官方源（CC 内置节点）**：把 callacat/ccspeed 的公共节点池并入内核（`ccspeed.go`，

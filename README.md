@@ -102,7 +102,7 @@ done
 
 ## Android 壳
 
-`android/` 是 Kotlin 薄壳（包名 `com.callacat.ourplay`，应用名「OurPlay 加速」）：
+`android/` 是 Kotlin 薄壳（应用 ID `com.wuyuan.haveplay`、代码命名空间 `com.callacat.ourplay`，应用名「havePlay」）：
 
 - VpnService 全流量接管（TUN → libhev-socks5-tunnel → 本机 SOCKS5 127.0.0.1:1080）
 - **两种连接模式**（首页「连接模式」卡切换，两模式互斥，切换时自动停旧启新）：

@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId 'com.wuyuan.ourplay'
+        applicationId 'com.wuyuan.haveplay'
         minSdk 31
         targetSdk 34
         versionCode ciVersionCode
