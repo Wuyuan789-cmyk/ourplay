@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.IBinder
 import android.os.Build
-import android.provider.Settings
 import dev.shizzi.adb.AdbAccess
 import dev.shizzi.adb.AdbDiscovery
 import dev.shizzi.adb.ShellProtocol
@@ -45,7 +44,6 @@ class AdbPairingService : Service() {
             return START_NOT_STICKY
         }
         val code = intent?.getStringExtra(CODE)
-            ?: intent?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(CODE)?.toString()
         if (browser == null) {
             // Shizuku keeps the discovered port in its reply PendingIntent so a service
             // recreation does not lose it. Also validate our persisted revision and age.
@@ -76,8 +74,8 @@ class AdbPairingService : Service() {
                     .putLong("time", System.currentTimeMillis()).apply()
                 update(ui.value.copy(port = discovered, revision = endpoint.revision, status = if (pairing) ui.value.status
                     else if (discovered == 0 && previous != 0) "配对窗口已关闭；请重新打开并输入新码"
-                    else if (discovered == 0) "打开无线调试 → 使用配对码配对设备"
-                    else "点「输入配对码」，输入 6 位码后按键盘回车键发送"),
+                    else if (discovered == 0) "无线调试 →「使用配对码配对设备」"
+                    else "已发现配对窗口：在下半屏输入 6 位配对码"),
                     alert = discovered != 0 && !pairing)
             }.also { it.start() }
             connectBrowser = AdbDiscovery(this, AdbDiscovery.CONNECT) { discovered ->
@@ -90,7 +88,6 @@ class AdbPairingService : Service() {
             }
         } else {
             if (code != null && !pairing && !ui.value.finished) {
-                // Immediately replace RemoteInput action so SystemUI stops the send spinner right away.
                 ui.value = ui.value.copy(busy = true, status = "正在配对…")
             }
             startForeground(ID, notification(ui.value.status))
@@ -143,35 +140,17 @@ class AdbPairingService : Service() {
     private fun notification(status: String, alert: Boolean = false): Notification {
         prepareNotifications(this)
         val ready = ui.value.port > 0 && !ui.value.busy && !ui.value.finished
-        val reply = PendingIntent.getForegroundService(this, 41, Intent(this, AdbPairingService::class.java).setAction(REPLY)
-            .setData(Uri.parse("vpnshare-pair:${ui.value.revision}"))
-            .putExtra(REVISION, ui.value.revision).putExtra(PORT, ui.value.port),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
         val cancel = PendingIntent.getService(this, 42, Intent(this, AdbPairingService::class.java).setAction(CANCEL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        // 通知输入框只能靠输入法回车键提交（系统不给「确认」按钮的 API）；给一条应用内输入的退路
-        val openApp = PendingIntent.getActivity(this, 43,
-            Intent(this, com.callacat.ourplay.MainActivity::class.java)
-                .putExtra(com.callacat.ourplay.MainActivity.EXTRA_TAB_PAIR, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val input = RemoteInput.Builder(CODE).setLabel("6 位配对码").build()
-        val action = Notification.Action.Builder(null, "输入配对码", reply).addRemoteInput(input)
-            .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(false).build()
-        val builder = Notification.Builder(this, if (ready) INPUT_CHANNEL else SEARCH_CHANNEL)
+        val builder = Notification.Builder(this, SEARCH_CHANNEL)
             .setSmallIcon(R.drawable.ic_tile_tethering)
-            .setContentTitle(when { ui.value.finished -> "已配对"; ui.value.busy -> "配对中"; ready -> "输入配对码"; else -> "等待配对窗口" })
+            .setContentTitle(when { ui.value.finished -> "已配对"; ui.value.busy -> "配对中"; ready -> "等待输入配对码"; else -> "等待配对窗口" })
             .setContentText(status)
-            // 配对弹窗一离开屏幕就作废：提示用户留在系统设置页，在通知里输完码
             .setStyle(Notification.BigTextStyle().bigText(
-                if (ready) status + "\n别切回本应用：配对弹窗一关，码就失效" else status))
+                if (ready) status + "\n在本应用下半屏输入 6 位配对码" else status))
             .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(!alert).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setLocalOnly(true).setAllowSystemGeneratedContextualActions(false)
         if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        if (ready) {
-            builder.addAction(action)
-            builder.addAction(Notification.Action.Builder(null, "在应用内输入", openApp).build())
-        }
         return builder.addAction(Notification.Action.Builder(null, "取消", cancel).build()).build()
     }
 
@@ -188,7 +167,6 @@ class AdbPairingService : Service() {
     }
 
     companion object {
-        private const val INPUT_CHANNEL = "adb-pairing-code"
         private const val SEARCH_CHANNEL = "adb-pairing-search"
         private const val ID = 41
         private const val CODE = "pairing_code"
@@ -209,30 +187,14 @@ class AdbPairingService : Service() {
             }
             ui.value = PairingUiState()
         }
-        /** 通知被关或渠道被降级时，带输入框的配对通知发不出来：给 UI 一个引导入口。 */
-        fun needsNotificationSettings(context: Context): Boolean {
-            prepareNotifications(context)
-            val manager = context.getSystemService(NotificationManager::class.java)
-            return !manager.areNotificationsEnabled() ||
-                manager.getNotificationChannel(INPUT_CHANNEL).importance < NotificationManager.IMPORTANCE_HIGH
-        }
-        fun notificationSettings(context: Context): Intent {
-            prepareNotifications(context)
-            val action = if (context.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
-                Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS
-            return Intent(action)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, INPUT_CHANNEL)
-        }
         fun submit(context: Context, code: String, port: Int = 0) {
             context.startService(Intent(context, AdbPairingService::class.java).setAction(REPLY).putExtra(CODE, code).putExtra(PORT, port).putExtra(REVISION, ui.value.revision))
         }
         fun prepareNotifications(context: Context) {
-            context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
-                NotificationChannel(SEARCH_CHANNEL, "配对搜索", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
-                NotificationChannel(INPUT_CHANNEL, "配对码", NotificationManager.IMPORTANCE_HIGH).apply {
-                    setShowBadge(false); setAllowBubbles(false)
-                },
-            ))
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(SEARCH_CHANNEL, "配对状态", NotificationManager.IMPORTANCE_LOW)
+                    .apply { setShowBadge(false) },
+            )
         }
     }
 }
