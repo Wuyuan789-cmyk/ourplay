@@ -162,7 +162,7 @@ fun HotspotScreen(
     ) {
         Spacer(Modifier.height(D.gap))
 
-        SectionCard(title = "无线共享") {
+        SectionCard(title = "无线共享", icon = com.callacat.ourplay.R.drawable.ic_tile_tethering) {
             ShareSteps(
                 paired = adb.paired,
                 connected = adb.connected,
@@ -337,7 +337,7 @@ fun HotspotScreen(
 
         if (!portMode && adb.connected && session.clients.isNotEmpty()) {
             Spacer(Modifier.height(D.gap))
-            SectionCard(title = "连接的设备") {
+            SectionCard(title = "连接的设备", icon = com.callacat.ourplay.R.drawable.ic_nodes) {
                 Text(
                     text = "流量为本次共享累计；速率每秒刷新",
                     color = scheme.onSurfaceVariant,

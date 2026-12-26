@@ -175,6 +175,7 @@ fun CustomNodesScreen(
             // ---- 订阅（配置档）：FlClash 式的订阅列表，可手动/自动更新 ----
             SectionCard(
                 title = if (subscriptions.isEmpty()) "订阅" else "订阅 · ${subscriptions.size}",
+                icon = com.callacat.ourplay.R.drawable.ic_dns,
                 actions = {
                     AssistChip(
                         onClick = { showProfile = true },
@@ -206,6 +207,7 @@ fun CustomNodesScreen(
                 right = {
             SectionCard(
                 title = if (nodes.isEmpty()) "已保存的自定义节点" else "已保存的自定义节点 · ${nodes.size}",
+                icon = com.callacat.ourplay.R.drawable.ic_nodes,
                 actions = {
                     // 一键测速：FlClash 式全局测速入口，取代每张卡上的单点测速按钮
                     if (customTestingAll) {

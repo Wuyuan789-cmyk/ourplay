@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -115,15 +117,17 @@ fun AdaptiveTwoPane(
 fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
+    /** FlClash 式卡片标题图标（primary 色，24dp）。 */
+    @androidx.annotation.DrawableRes icon: Int? = null,
     actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val stacked = actions != null && LocalDensity.current.fontScale > 1.3f
+    // FlClash 仪表盘卡：填充卡（无描边），标题 title-medium 配 primary 图标
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             Modifier
@@ -131,11 +135,22 @@ fun SectionCard(
                 .padding(D.cardPad),
         ) {
             if (stacked) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(icon),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(D.icon),
+                        )
+                        Spacer(Modifier.width(D.s8))
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 Spacer(Modifier.height(D.titleGap))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -146,10 +161,19 @@ fun SectionCard(
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(icon),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(D.icon),
+                        )
+                        Spacer(Modifier.width(D.s8))
+                    }
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

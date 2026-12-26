@@ -142,6 +142,7 @@ private fun ConnectScreenBody(
                 // 官方节点空闲显示宫格，连接/连接中只显示当前地区（其余隐藏）
                 SectionCard(
                     title = if (state.customActive) "当前节点" else "地区",
+                    icon = if (state.customActive) R.drawable.ic_nodes else R.drawable.ic_dns,
                     actions = {
                         TextButton(
                             onClick = { actions.onNodeRescan() },
@@ -222,6 +223,7 @@ private fun ConnectScreenBody(
                 ) {
                     SectionCard(
                         title = "节点",
+                        icon = R.drawable.ic_tab_nodes,
                         actions = {
                             TextButton(onClick = { nodesExpanded = !nodesExpanded }) {
                                 Text(if (nodesExpanded) "收起" else "展开")
@@ -274,6 +276,7 @@ private fun ConnectScreenBody(
                 ) {
                     SectionCard(
                         title = "连接详情",
+                        icon = R.drawable.ic_shield,
                         actions = {
                             TextButton(
                                 onClick = { actions.onNodeRescan() },
@@ -326,7 +329,7 @@ private fun ConnectScreenBody(
 
                 // 仅端口模式：可连地址 + 认证账号
                 state.portInfo?.let { info ->
-                    SectionCard(title = "端口模式") {
+                    SectionCard(title = "端口模式", icon = R.drawable.ic_vpn_key) {
                         Text(
                             text = info,
                             style = MaterialTheme.typography.bodySmall,
@@ -403,6 +406,7 @@ private fun ConnectCard(
     )
     SectionCard(
         title = "连接",
+        icon = R.drawable.ic_power,
         modifier = modifier,
         actions = {
             if (connected) {

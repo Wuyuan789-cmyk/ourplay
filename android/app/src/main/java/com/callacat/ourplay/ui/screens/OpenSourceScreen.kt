@@ -206,7 +206,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(D.gap),
         ) {
             item {
-                SectionCard(title = "说明") {
+                SectionCard(title = "说明", icon = com.callacat.ourplay.R.drawable.ic_log) {
                     Text(
                         text = "本应用在下列开源项目的基础上构建，并基于 https://github.com/callacat/ 的" +
                             "开源项目二次打包修改（详见下方声明）。感谢所有作者与贡献者；每个条目的许可证原文" +
@@ -225,7 +225,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                 }
             }
             item {
-                SectionCard(title = "许可证全文") {
+                SectionCard(title = "许可证全文", icon = com.callacat.ourplay.R.drawable.ic_log) {
                     LICENSE_TEXTS.forEachIndexed { index, (title, asset) ->
                         if (index > 0) HorizontalDivider(color = scheme.outlineVariant)
                         Row(
