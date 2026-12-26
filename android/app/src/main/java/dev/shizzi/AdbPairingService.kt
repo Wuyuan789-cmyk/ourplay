@@ -75,7 +75,8 @@ class AdbPairingService : Service() {
                     .putLong("time", System.currentTimeMillis()).apply()
                 update(ui.value.copy(port = discovered, revision = endpoint.revision, status = if (pairing) ui.value.status
                     else if (discovered == 0 && previous != 0) "配对窗口已关闭；请重新打开并输入新码"
-                    else if (discovered == 0) "打开无线调试 → 使用配对码配对设备" else "点“输入配对码”，输入当前 6 位码后发送"),
+                    else if (discovered == 0) "打开无线调试 → 使用配对码配对设备"
+                    else "点「输入配对码」，输入 6 位码后按键盘回车键发送"),
                     alert = discovered != 0 && !pairing)
             }.also { it.start() }
             connectBrowser = AdbDiscovery(this, AdbDiscovery.CONNECT) { discovered ->
@@ -147,6 +148,12 @@ class AdbPairingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
         val cancel = PendingIntent.getService(this, 42, Intent(this, AdbPairingService::class.java).setAction(CANCEL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // 通知输入框只能靠输入法回车键提交（系统不给「确认」按钮的 API）；给一条应用内输入的退路
+        val openApp = PendingIntent.getActivity(this, 43,
+            Intent(this, com.callacat.ourplay.MainActivity::class.java)
+                .putExtra(com.callacat.ourplay.MainActivity.EXTRA_TAB_PAIR, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val input = RemoteInput.Builder(CODE).setLabel("6 位配对码").build()
         val action = Notification.Action.Builder(null, "输入配对码", reply).addRemoteInput(input)
             .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(false).build()
@@ -157,7 +164,10 @@ class AdbPairingService : Service() {
             .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(!alert).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setLocalOnly(true).setAllowSystemGeneratedContextualActions(false)
         if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        if (ready) builder.addAction(action)
+        if (ready) {
+            builder.addAction(action)
+            builder.addAction(Notification.Action.Builder(null, "在应用内输入", openApp).build())
+        }
         return builder.addAction(Notification.Action.Builder(null, "取消", cancel).build()).build()
     }
 

@@ -332,6 +332,8 @@ class MainActivity : AppCompatActivity() {
         savedInstanceState?.getString(STATE_PAGE)?.let { saved ->
             runCatching { AppTab.valueOf(saved) }.getOrNull()?.let { tab = it }
         }
+        // 配对通知「在应用内输入」深链：直接落在共享页
+        if (intent?.getBooleanExtra(EXTRA_TAB_PAIR, false) == true) tab = AppTab.Hotspot
 
         setContent {
             OurplayTheme(reduceMotion = reduceMotion) {
@@ -1985,6 +1987,8 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_NOTIF_ASKED = "notif_asked"
         /** 重建前所在页（onSaveInstanceState 写入，旋转/深色切换后恢复）。 */
         private const val STATE_PAGE = "page"
+        /** 通知栏深链：打开时直接落在「共享」页（配对码在应用内输入）。 */
+        const val EXTRA_TAB_PAIR = "pair_tab_hotspot"
         /** 全区测速结果的最短复用时间（服务端对高频拉目录有风控）。 */
         private const val PROBE_TTL_MS = 10 * 60 * 1000L
         /** 单次连接最长等待（内核 ready 超时即判失败，避免永远「连接中」）。 */
