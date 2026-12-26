@@ -53,6 +53,19 @@
             </intent-filter>
         </activity>
 
+        <!-- 分屏配对专用：独立 taskAffinity，主界面任务不参与分屏（Shizuku PR #2726 结构）。
+             配对页退出/成功时 finishAndRemoveTask，避免分屏根里残留半屏任务。 -->
+        <activity
+            android:name=".PairingActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/adb_pairing_title"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="com.wuyuan.haveplay.pairing"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".PerAppProxyActivity"
             android:exported="false" />

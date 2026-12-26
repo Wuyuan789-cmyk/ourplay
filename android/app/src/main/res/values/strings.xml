@@ -48,4 +48,5 @@
     <string name="nav_nodes">节点</string>
     <string name="nav_hotspot">共享</string>
     <string name="state_connected_no_data">已连接 · 数据面异常</string>
+    <string name="adb_pairing_title">无线调试配对</string>
 </resources>

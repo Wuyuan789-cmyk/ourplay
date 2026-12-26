@@ -21,14 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,9 +86,6 @@ fun HotspotScreen(
     val adb by AdbAccess.state.collectAsState()
     val pairing by AdbPairingService.state.collectAsState()
     val session by SessionService.liveState.collectAsState()
-    var code by remember { mutableStateOf("") }
-    var submittedCode by remember { mutableStateOf<String?>(null) }
-    var submittedRevision by remember { mutableStateOf(-1L) }
     var errorDetailOpen by rememberSaveable { mutableStateOf(false) }
 
     // 共享期间手机被放到一边，是系统省电杀进程的高发场景：给电池优化白名单引导。
@@ -115,17 +109,6 @@ fun HotspotScreen(
     val showShareError = session.lastError.isNotBlank() &&
         (shareBusy || session.status == UiStatus.ERROR || shareErrorFresh)
 
-    // 配对码满 6 位自动提交一次：失败后 busy 翻回 false 不能再自动重提（否则 30ms 一次连打），
-    // 只有改码或端口变了（revision 递增，说明重新发现了当前配对端口）才允许再次自动提交
-    LaunchedEffect(code, pairing.active, pairing.busy, pairing.revision) {
-        if (code.length < 6) { submittedCode = null; return@LaunchedEffect }
-        if (!pairing.active || pairing.busy) return@LaunchedEffect
-        if (submittedCode == code && submittedRevision == pairing.revision) return@LaunchedEffect
-        submittedCode = code
-        submittedRevision = pairing.revision
-        AdbPairingService.submit(ctx, code)
-    }
-
     // 已配对未连接时自动重连：进程被杀重开/无线调试刚打开（分屏开完开关回来）免手点。
     // 节流 15s：reconnect 失败→busy 翻转会重触发本 effect，不节流会无限循环。
     LaunchedEffect(adb.paired, adb.connected, adb.busy, adb.wirelessDebuggingEnabled) {
@@ -136,18 +119,14 @@ fun HotspotScreen(
         AdbAccess.reconnect()
     }
 
-    // 分屏配对：清掉上次的码与通知，把无线调试页拉到上半屏并开始监听配对窗口
-    val startSplitPair: () -> Unit = {
-        code = ""
-        submittedCode = null
-        submittedRevision = -1L
-        AdbPairingService.cancel(ctx)
-        AdbSettings.open(ctx, adjacent = true)
-        AdbPairingService.start(ctx)
+    // 配对入口：打开独立的 PairingActivity（独立 taskAffinity）——它负责拉起分屏无线调试页、
+    // 输码、成功回主界面、以及清理分屏残留；主界面任务不参与分屏
+    val openPairing: () -> Unit = {
+        ctx.startActivity(Intent(ctx, com.callacat.ourplay.PairingActivity::class.java))
     }
     val rePair: () -> Unit = {
         AdbAccess.forgetPairing()
-        startSplitPair()
+        openPairing()
     }
 
     val wirelessOff = !portMode && !adb.wirelessDebuggingEnabled
@@ -174,7 +153,6 @@ fun HotspotScreen(
             val (headline, headlineColor) = when {
                 portMode -> "端口模式下没有 VPN 接口，共享不可用" to AppTheme.stateConnecting
                 wirelessOff -> "无线调试未开启" to scheme.error
-                pairingStage && pairing.active -> "输入系统弹窗里的 6 位配对码" to AppTheme.stateConnecting
                 pairingStage -> "第一步：分屏配对无线调试" to scheme.onSurface
                 !adb.connected -> "第二步：连接 ADB 服务" to scheme.onSurface
                 shareUp -> sessionStatusText(true, false, session.clientCount) to AppTheme.stateConnected
@@ -190,31 +168,12 @@ fun HotspotScreen(
                 Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
             } else if (wirelessOff) {
                 Hint("所有步骤都依赖无线调试，先分屏把它打开")
-                ActionButton("分屏打开无线调试") { AdbSettings.open(ctx, adjacent = true) }
+                ActionButton("分屏打开无线调试") { openPairing() }
                 Hint("开关在下半屏的无线调试页里；打开后回到本页自动继续")
             } else when {
-                pairingStage && pairing.active -> {
-                    // 分屏后本页只剩半屏高：输入框和确认按钮放最上面
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { code = it.filter(Char::isDigit).take(6) },
-                        label = { Text("6 位配对码") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = D.s4),
-                    )
-                    ActionButton("确认配对", enabled = code.length == 6 && !pairing.busy) {
-                        AdbPairingService.submit(ctx, code)
-                    }
-                    if (pairing.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
-                    Hint(pairing.status)
-                }
                 pairingStage -> {
                     val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
-                    ActionButton("分屏配对") { startSplitPair() }
+                    ActionButton("分屏配对") { openPairing() }
                     when (blocked) {
                         true -> {
                             Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
@@ -311,9 +270,6 @@ fun HotspotScreen(
 
             // 次要操作收进一行安静的文字按钮（FlClash：主卡只留主操作）
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(D.s8)) {
-                if (!portMode && adb.wirelessDebuggingEnabled && pairingStage && pairing.active) {
-                    TextButton(onClick = startSplitPair) { Text("重新分屏") }
-                }
                 if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !adb.busy) {
                     TextButton(onClick = rePair) { Text("重新配对") }
                 }
@@ -573,7 +529,7 @@ private fun isIgnoringBatteryOptimizations(ctx: android.content.Context): Boolea
         ?.isIgnoringBatteryOptimizations(ctx.packageName) == true
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(
         text = text,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -584,7 +540,7 @@ private fun Hint(text: String) {
 
 /** 整行操作按钮：M3 FilledTonalButton，禁用时自动降透明度并取消点击；按压缩放反馈。 */
 @Composable
-private fun ActionButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ActionButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val (source, press) = rememberPressScale()
     FilledTonalButton(
         onClick = onClick,

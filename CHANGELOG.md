@@ -22,6 +22,11 @@
 
 ### Changed
 
+- 分屏配对改为 Shizuku PR #2726 式独立任务（`PairingActivity`，`taskAffinity=com.wuyuan.haveplay.pairing`、
+  singleTask、excludeFromRecents、resizeable）：主界面任务不再参与分屏；配对页 onPause 后延迟 700ms
+  确认仍可见（STARTED）且仍是半屏 multi-window、无焦点 → cancel 配对服务 + `finishAndRemoveTask`
+  移除配对任务（不重启不抢前台），分屏根解散、主界面全屏回来；配对成功后不自动关闭配对页
+  （否则系统会把开发者选项留在标题栏顶部一条），由用户返回退出设置页走同一条清理路径
 - 权限页：电池优化豁免未授权且未申请过时注明「系统特殊权限：需在电池优化页手动设为无限制」；
   精确闹钟标注「仅端口模式的保活闹钟，VPN 模式不需要」，VPN 模式未开启时不计入「N 项未开启」、
   不用警示色（Android 不允许 App 弹窗申请这两项特殊权限，只能去系统设置页手动开）
