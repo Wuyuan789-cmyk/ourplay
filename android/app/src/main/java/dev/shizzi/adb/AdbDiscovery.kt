@@ -41,27 +41,44 @@ class AdbDiscovery(context: Context, private val type: String, private val onPor
         }
     }
 
+    private var resolveToken = 0
+
     private fun resolveNext() {
         if (!active || resolving || pending.isEmpty()) return
         resolving = true
         val info = pending.remove()
+        val token = ++resolveToken
+        val timeout = Runnable {
+            if (active && resolving && resolveToken == token) { resolving = false; resolveNext() }
+        }
+        callbacks.postDelayed(timeout, 3000L)
         runCatching {
             manager.resolveService(info, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
-                    callbacks.post { resolving = false; resolveNext() }
+                    callbacks.post {
+                        if (resolveToken != token) return@post
+                        callbacks.removeCallbacks(timeout)
+                        resolving = false; resolveNext()
+                    }
                 }
                 override fun onServiceResolved(info: NsdServiceInfo) {
                     val local = isLocalAddress(info.host)
                     val port = info.port
                     val serviceName = info.serviceName
                     callbacks.post {
+                        if (resolveToken != token) return@post
+                        callbacks.removeCallbacks(timeout)
                         resolving = false
                         if (active && local && port in 1..65535) { selected = serviceName; onPort(port) }
                         resolveNext()
                     }
                 }
             })
-        }.onFailure { resolving = false; resolveNext() }
+        }.onFailure {
+            callbacks.removeCallbacks(timeout)
+            resolving = false
+            resolveNext()
+        }
     }
 
     fun start() {

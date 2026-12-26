@@ -78,6 +78,8 @@ fun HotspotScreen(
     val pairing by AdbPairingService.state.collectAsState()
     val session by SessionService.liveState.collectAsState()
     var code by remember { mutableStateOf("") }
+    var submittedCode by remember { mutableStateOf<String?>(null) }
+    var submittedRevision by remember { mutableStateOf(-1L) }
 
     // 共享期间手机被放到一边，是系统省电杀进程的高发场景：给电池优化白名单引导。
     var batteryOk by remember { mutableStateOf(isIgnoringBatteryOptimizations(ctx)) }
@@ -94,9 +96,15 @@ fun HotspotScreen(
     val shareBusy = session.status == UiStatus.LOADING
     val pairingStage = !adb.paired || pairing.active
 
-    // 配对码满 6 位自动提交：少一次点击，改一位会自动再试
-    LaunchedEffect(code, pairing.active, pairing.busy) {
-        if (code.length == 6 && pairing.active && !pairing.busy) AdbPairingService.submit(ctx, code)
+    // 配对码满 6 位自动提交一次：失败后 busy 翻回 false 不能再自动重提（否则 30ms 一次连打），
+    // 只有改码或端口变了（revision 递增，说明重新发现了当前配对端口）才允许再次自动提交
+    LaunchedEffect(code, pairing.active, pairing.busy, pairing.revision) {
+        if (code.length < 6) { submittedCode = null; return@LaunchedEffect }
+        if (!pairing.active || pairing.busy) return@LaunchedEffect
+        if (submittedCode == code && submittedRevision == pairing.revision) return@LaunchedEffect
+        submittedCode = code
+        submittedRevision = pairing.revision
+        AdbPairingService.submit(ctx, code)
     }
 
     // 已配对未连接时自动重连：进程被杀重开/无线调试刚就绪免手点。
@@ -112,6 +120,8 @@ fun HotspotScreen(
     // 分屏配对：清掉上次的码与通知，把无线调试页拉到上半屏并开始监听配对窗口
     val startSplitPair: () -> Unit = {
         code = ""
+        submittedCode = null
+        submittedRevision = -1L
         AdbPairingService.cancel(ctx)
         AdbSettings.open(ctx, adjacent = true)
         AdbPairingService.start(ctx)

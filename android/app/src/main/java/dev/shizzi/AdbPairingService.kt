@@ -66,18 +66,7 @@ class AdbPairingService : Service() {
             // Pre-generate RSA identity and discover ADB connect port while the user types the code.
             AdbAccess.prewarmIdentity()
             startForeground(ID, notification(ui.value.status))
-            browser = AdbDiscovery(this, AdbDiscovery.PAIRING) { discovered ->
-                val previous = endpoint.port
-                if (discovered == previous) return@AdbDiscovery
-                endpoint.discovered(discovered)
-                savedEndpoint.edit().putInt("port", endpoint.port).putLong("revision", endpoint.revision)
-                    .putLong("time", System.currentTimeMillis()).apply()
-                update(ui.value.copy(port = discovered, revision = endpoint.revision, status = if (pairing) ui.value.status
-                    else if (discovered == 0 && previous != 0) "配对窗口已关闭；请重新打开并输入新码"
-                    else if (discovered == 0) "无线调试 →「使用配对码配对设备」"
-                    else "已发现配对窗口：在下半屏输入 6 位配对码"),
-                    alert = discovered != 0 && !pairing)
-            }.also { it.start() }
+            startPairingDiscovery()
             connectBrowser = AdbDiscovery(this, AdbDiscovery.CONNECT) { discovered ->
                 if (discovered in 1..65535) discoveredConnectPort = discovered
             }.also { it.start() }
@@ -96,6 +85,35 @@ class AdbPairingService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun startPairingDiscovery() {
+        browser?.close()
+        browser = AdbDiscovery(this, AdbDiscovery.PAIRING) { onPairingPort(it) }.also { it.start() }
+    }
+
+    private fun onPairingPort(discovered: Int) {
+        val previous = endpoint.port
+        if (discovered == previous) return
+        endpoint.discovered(discovered)
+        savedEndpoint.edit().putInt("port", endpoint.port).putLong("revision", endpoint.revision)
+            .putLong("time", System.currentTimeMillis()).apply()
+        update(ui.value.copy(port = discovered, revision = endpoint.revision, status = if (pairing) ui.value.status
+            else if (discovered == 0 && previous != 0) "配对窗口已关闭；请点「重新分屏」再输新码"
+            else if (discovered == 0) "无线调试 →「使用配对码配对设备」"
+            else "已发现配对窗口：在下半屏输入 6 位配对码"),
+            alert = discovered != 0 && !pairing)
+    }
+
+    // 系统每次打开配对窗口都换端口，而 Nsd 对同名服务（newInCache: false）不再回调 onServiceFound，
+    // 旧端口会一直 ECONNREFUSED：配对失败后重新注册发现监听，重新解析当前端口。
+    private fun scheduleRediscover() {
+        browser?.close()
+        browser = null
+        scope.launch {
+            delay(500)
+            if (browser == null && ui.value.active) startPairingDiscovery()
+        }
+    }
+
     private fun submitCode(code: String, manualPort: Int, revision: Long) {
         if (pairing || ui.value.finished) return
         val checked = runCatching { ShellProtocol.pairingCode(code) }.getOrNull()
@@ -103,7 +121,7 @@ class AdbPairingService : Service() {
         val selected = endpoint.endpoint(revision, manualPort)
         if (selected == null) {
             update(ui.value.copy(busy = false, status = if (revision != endpoint.revision) "配对码已失效；请输入系统窗口的新码"
-                else "未发现端口；请打开系统配对码窗口，等待输入通知"))
+                else "未发现配对窗口；请点「重新分屏」"))
             return
         }
         pairing = true
@@ -128,7 +146,10 @@ class AdbPairingService : Service() {
                     status = if (AdbAccess.state.value.connected) "已配对并连接" else "已配对；请开启无线调试后连接"))
                 delay(800)
                 stopSelf()
-            } else update(ui.value.copy(busy = false, status = AdbAccess.state.value.error.ifBlank { "配对失败；请重新输入当前码" }))
+            } else {
+                update(ui.value.copy(busy = false, status = AdbAccess.state.value.error.ifBlank { "配对失败；请重新输入当前码" }))
+                scheduleRediscover()
+            }
         }
     }
 
