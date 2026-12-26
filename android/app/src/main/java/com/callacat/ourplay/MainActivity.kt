@@ -459,6 +459,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * MainActivity 是 singleTask：通知/磁贴等外部入口命中已有实例时走这里而不是 onCreate，
+     * 深链（共享页输码）必须在这里同样生效，否则只是把应用切回前台。
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_TAB_PAIR, false)) tab = AppTab.Hotspot
+        render()
+    }
+
     override fun onPause() {
         super.onPause()
     }

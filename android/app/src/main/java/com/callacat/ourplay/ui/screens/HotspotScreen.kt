@@ -74,6 +74,11 @@ import dev.shizzi.AdbSettings
 import dev.shizzi.SessionService
 import dev.shizzi.Traffic
 import dev.shizzi.UiStatus
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import dev.shizzi.adb.PairingDiagnostics
+import dev.shizzi.adb.ShellProtocol
 import dev.shizzi.adb.AdbAccess
 
 /**
@@ -103,9 +108,15 @@ fun HotspotScreen(
     val pairDeepLink = (ctx as? android.app.Activity)?.intent
         ?.getBooleanExtra(com.callacat.ourplay.MainActivity.EXTRA_TAB_PAIR, false) == true
     val codeFocus = remember { FocusRequester() }
+    var pendingCodeFocus by remember { mutableStateOf(false) }
     LaunchedEffect(pairDeepLink) {
-        if (pairDeepLink) codeFocus.requestFocus()
+        if (pairDeepLink) pendingCodeFocus = true
     }
+    val scope = rememberCoroutineScope()
+    val diag by PairingDiagnostics.report.collectAsState()
+    var manual by remember { mutableStateOf(false) }
+    var pairPort by rememberSaveable { mutableStateOf("") }
+    var connectPort by rememberSaveable { mutableStateOf("") }
     val adb by AdbAccess.state.collectAsState()
     val pairing by AdbPairingService.state.collectAsState()
     val session by SessionService.liveState.collectAsState()
@@ -280,6 +291,13 @@ fun HotspotScreen(
                                     .padding(top = D.s8)
                                     .focusRequester(codeFocus),
                             )
+                            // 深链进来时输入框可能还没组合出来，等它就位再要焦点
+                            LaunchedEffect(pendingCodeFocus) {
+                                if (pendingCodeFocus) {
+                                    runCatching { codeFocus.requestFocus() }
+                                    pendingCodeFocus = false
+                                }
+                            }
                             ActionButton(
                                 "确认配对",
                                 enabled = code.length == 6 && !pairing.busy,
@@ -288,6 +306,68 @@ fun HotspotScreen(
                             if (!multiWindow) {
                                 // 回到本页常会把系统配对弹窗关掉，码随之作废：想在本页输码就得先分屏
                                 Hint("想在本页输码先分屏：最近任务 → 长按本应用图标 → 分屏，把设置页留在另一侧")
+                            }
+                            TextButton(onClick = { manual = !manual }) {
+                                Text(if (manual) "收起手动配对" else "手动配对（分屏用）")
+                            }
+                            AnimatedVisibility(
+                                visible = manual,
+                                enter = rowEnter + expandVertically(tween(Motion.MICRO)),
+                                exit = rowExit + shrinkVertically(tween(90)),
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    OutlinedTextField(
+                                        value = pairPort,
+                                        onValueChange = { pairPort = it.filter(Char::isDigit).take(5) },
+                                        label = { Text("配对端口（留空自动发现）") },
+                                        singleLine = true,
+                                        enabled = !pairing.busy,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.fillMaxWidth().padding(top = D.s8),
+                                    )
+                                    ActionButton(
+                                        "手动配对",
+                                        enabled = code.length == 6 && !pairing.busy,
+                                        onClick = {
+                                            val port = ShellProtocol.port(pairPort) ?: pairing.port
+                                            if (port > 0) {
+                                                scope.launch {
+                                                    runCatching { AdbAccess.pair(port, code, pairing.port.takeIf { it > 0 }) }
+                                                }
+                                            } else {
+                                                android.widget.Toast.makeText(
+                                                    ctx, "未发现配对端口；请先打开系统配对码窗口", android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        },
+                                    )
+                                    OutlinedTextField(
+                                        value = connectPort,
+                                        onValueChange = { connectPort = it.filter(Char::isDigit).take(5) },
+                                        label = { Text("连接端口（留空自动发现）") },
+                                        singleLine = true,
+                                        enabled = adb.paired && !adb.busy,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.fillMaxWidth().padding(top = D.s8),
+                                    )
+                                    ActionButton(
+                                        "手动连接",
+                                        enabled = adb.paired && !adb.busy,
+                                        onClick = {
+                                            val p = ShellProtocol.port(connectPort)
+                                            AdbAccess.reconnect(p, force = p != null)
+                                        },
+                                    )
+                                    TextButton(onClick = {
+                                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("配对诊断", diag))
+                                        android.widget.Toast.makeText(ctx, "已复制配对诊断", android.widget.Toast.LENGTH_SHORT).show()
+                                    }) { Text("复制配对诊断") }
+                                    TextButton(onClick = {
+                                        runCatching { ctx.startActivity(AdbPairingService.notificationSettings(ctx)) }
+                                    }) { Text("配对通知设置") }
+                                    Hint("手动配对时，分屏保留系统配对码窗口")
+                                }
                             }
                             if (pairing.busy) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s8))
