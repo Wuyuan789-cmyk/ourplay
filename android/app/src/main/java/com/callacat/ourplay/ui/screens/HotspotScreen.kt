@@ -49,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -95,6 +97,15 @@ fun HotspotScreen(
     val ctx = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val reduce = AppReduceMotion
+    // 分屏/小窗：系统配对弹窗留在另一侧，直接在本页输码（通知栏输码的兜底路径）
+    val multiWindow = (ctx as? android.app.Activity)?.isInMultiWindowMode() == true
+    // 通知栏「在应用内输入」深链进来时自动聚焦输入框
+    val pairDeepLink = (ctx as? android.app.Activity)?.intent
+        ?.getBooleanExtra(com.callacat.ourplay.MainActivity.EXTRA_TAB_PAIR, false) == true
+    val codeFocus = remember { FocusRequester() }
+    LaunchedEffect(pairDeepLink) {
+        if (pairDeepLink) codeFocus.requestFocus()
+    }
     val adb by AdbAccess.state.collectAsState()
     val pairing by AdbPairingService.state.collectAsState()
     val session by SessionService.liveState.collectAsState()
@@ -254,6 +265,9 @@ fun HotspotScreen(
                             if (pairing.port > 0) {
                                 Hint("配对端口 ${pairing.port} · 输入系统弹窗里的 6 位码，满 6 位自动提交")
                             }
+                            if (multiWindow) {
+                                Hint("分屏/小窗模式：把系统配对弹窗留在另一侧，直接在本页输码")
+                            }
                             OutlinedTextField(
                                 value = code,
                                 onValueChange = { code = it.filter(Char::isDigit).take(6) },
@@ -263,8 +277,18 @@ fun HotspotScreen(
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = D.s8),
+                                    .padding(top = D.s8)
+                                    .focusRequester(codeFocus),
                             )
+                            ActionButton(
+                                "确认配对",
+                                enabled = code.length == 6 && !pairing.busy,
+                                onClick = { AdbPairingService.submit(ctx, code) },
+                            )
+                            if (!multiWindow) {
+                                // 回到本页常会把系统配对弹窗关掉，码随之作废：想在本页输码就得先分屏
+                                Hint("想在本页输码先分屏：最近任务 → 长按本应用图标 → 分屏，把设置页留在另一侧")
+                            }
                             if (pairing.busy) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s8))
                             }
