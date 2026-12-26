@@ -34,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +99,11 @@ fun HotspotScreen(
     val shareUp = session.status == UiStatus.CONNECTED
     val shareBusy = session.status == UiStatus.LOADING
     val pairingStage = !adb.paired || pairing.active
+    // 点过「开始共享」后的短窗口内错误才算「这次尝试的失败」；更早的旧错误不再展示
+    var lastShareClickAt by remember { mutableStateOf(0L) }
+    val shareAttemptFresh = remember(session.lastError) {
+        lastShareClickAt > 0 && android.os.SystemClock.elapsedRealtime() - lastShareClickAt < 10_000L
+    }
 
     // 配对码满 6 位自动提交一次：失败后 busy 翻回 false 不能再自动重提（否则 30ms 一次连打），
     // 只有改码或端口变了（revision 递增，说明重新发现了当前配对端口）才允许再次自动提交
@@ -270,16 +276,20 @@ fun HotspotScreen(
             if (session.detail.isNotBlank() && !shareUp && session.lastError.isBlank()) {
                 Hint(session.detail)
             }
-            if (session.lastError.isNotBlank()) {
+            // lastError 是 TetherSession 异常停止后留下的终态：一直挂着会变成「ADB 已连接
+            // 却报无线调试不可用」的错觉，只在真正尝试共享（LOADING）或刚失败时展示
+            val showError = session.lastError.isNotBlank() &&
+                (shareBusy || session.status == UiStatus.ERROR || shareAttemptFresh)
+            if (showError) {
                 Text(
                     text = shareErrorSummary(session.lastError),
                     color = scheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = D.s4),
                 )
-                var showRawError by remember { mutableStateOf(false) }
+                var showRawError by rememberSaveable { mutableStateOf(false) }
                 TextButton(onClick = { showRawError = !showRawError }) {
-                    Text(if (showRawError) "收起错误详情" else "错误详情")
+                    Text(if (showRawError && session.lastError.isNotBlank()) "收起错误详情" else "错误详情")
                 }
                 if (showRawError) {
                     SelectionContainer {
@@ -317,7 +327,10 @@ fun HotspotScreen(
                         ActionButton(
                             text = if (shareBusy) "正在开启…" else "开始共享",
                             enabled = !portMode && adb.connected && vpnConnected && !shareBusy && customNodeReady,
-                        ) { SessionService.start(ctx) }
+                        ) {
+                            lastShareClickAt = android.os.SystemClock.elapsedRealtime()
+                            SessionService.start(ctx)
+                        }
                         if (portMode) {
                             Hint("端口模式下没有 VPN 接口，共享不可用")
                         } else {
