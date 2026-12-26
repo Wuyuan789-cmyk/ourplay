@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -264,11 +265,25 @@ fun HotspotScreen(
             }
             if (session.lastError.isNotBlank()) {
                 Text(
-                    text = session.lastError,
+                    text = shareErrorSummary(session.lastError),
                     color = scheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = D.s4),
                 )
+                var showRawError by remember { mutableStateOf(false) }
+                TextButton(onClick = { showRawError = !showRawError }) {
+                    Text(if (showRawError) "收起错误详情" else "错误详情")
+                }
+                if (showRawError) {
+                    SelectionContainer {
+                        Text(
+                            text = session.lastError,
+                            color = scheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = D.s4),
+                        )
+                    }
+                }
             }
 
             if (!portMode && adb.connected && session.clients.isNotEmpty()) {
@@ -332,6 +347,16 @@ fun HotspotScreen(
         }
         Spacer(Modifier.height(D.gap))
     }
+}
+
+/** 错误原文里的异常名对用户没意义，映射成一句能行动的话；原文收在「错误详情」里。 */
+private fun shareErrorSummary(raw: String): String = when {
+    raw.contains("无线调试", ignoreCase = false) -> "无线调试不可用：在开发者选项里打开无线调试后，回到上面点「连接 ADB 服务」"
+    raw.contains("VPN", ignoreCase = true) -> "VPN 通道异常：请先在连接页连上 VPN 再开始共享"
+    raw.contains("Permission", ignoreCase = true) || raw.contains("ADB", ignoreCase = true) -> "ADB 连接不可用：确认无线调试已打开，必要时在上面重新配对"
+    raw.contains("hotspot", ignoreCase = true) || raw.contains("Downstream", ignoreCase = true) || raw.contains("热点", ignoreCase = false) -> "热点操作失败：系统拒绝开启或保持热点，可重试或在系统设置里手动开热点"
+    raw.contains("verifyUpstream", ignoreCase = true) -> "热点出口切换失败：系统没有把上游切到 VPN，重试一次"
+    else -> "共享失败"
 }
 
 private fun deviceKind(mac: String): String {
