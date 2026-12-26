@@ -40,6 +40,8 @@ data class OurplayPalette(
     val stateConnecting: Color,
     val stateConnected: Color,
     val stateError: Color,
+    /** 夜间纯黑模式：卡片与页面同为纯黑时，卡片需要细描边保住轮廓（AMOLED 省电模式）。 */
+    val isNight: Boolean = false,
 )
 
 /**
@@ -71,12 +73,12 @@ val FlClashDay = OurplayPalette(
 )
 
 val FlClashNight = OurplayPalette(
-    // 纯黑背景保留（AMOLED），卡片抬到 #202226（对纯黑 1.35:1）并加亮描边，
-    // 避免卡片「糊」在背景里；语义色沿用 iOS 暗色（对卡片均 ≥5:1）。
+    // AMOLED 纯黑：页面与卡片同为纯黑（省电、夜间观感更沉浸），轮廓靠细描边；
+    // 语义色沿用 iOS 暗色（对纯黑均 ≥7:1）。
     bgRoot = Color(0xFF000000),
-    bgCard = Color(0xFF202226),
+    bgCard = Color(0xFF000000),
     bgCardSelected = Color(0xFF00497D),  // primaryContainer(dark)
-    strokeCard = Color(0xFF5A5D67),
+    strokeCard = Color(0xFF2E3036),
     gold = Color(0xFF9FCAFF),
     goldDeep = Color(0xFFD6E3FF),
     textPrimary = Color(0xFFE6E6EA),
@@ -88,6 +90,7 @@ val FlClashNight = OurplayPalette(
     stateConnecting = Color(0xFFFF9F0A), // iOS 暗色橙
     stateConnected = Color(0xFF30D158),  // iOS 暗色绿
     stateError = Color(0xFFFF453A),      // iOS 暗色红
+    isNight = true,
 )
 
 val LocalPalette = staticCompositionLocalOf { FlClashDay }

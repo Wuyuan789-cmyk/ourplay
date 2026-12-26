@@ -123,11 +123,18 @@ fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val stacked = actions != null && LocalDensity.current.fontScale > 1.3f
-    // FlClash 仪表盘卡：填充卡（无描边），标题 title-medium 配 primary 图标
+    // FlClash 仪表盘卡：填充卡（无描边），标题 title-medium 配 primary 图标。
+    // 夜间纯黑（AMOLED）例外：卡片与背景同为纯黑，不加描边会「糊」成一整片。
+    val nightStroke = if (com.callacat.ourplay.ui.theme.AppTheme.isNight) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    } else {
+        null
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = nightStroke,
     ) {
         Column(
             Modifier
