@@ -160,7 +160,10 @@ class AdbPairingService : Service() {
         val builder = Notification.Builder(this, if (ready) INPUT_CHANNEL else SEARCH_CHANNEL)
             .setSmallIcon(R.drawable.ic_tile_tethering)
             .setContentTitle(when { ui.value.finished -> "已配对"; ui.value.busy -> "配对中"; ready -> "输入配对码"; else -> "等待配对窗口" })
-            .setContentText(status).setStyle(Notification.BigTextStyle().bigText(status))
+            .setContentText(status)
+            // 配对弹窗一离开屏幕就作废：提示用户留在系统设置页，在通知里输完码
+            .setStyle(Notification.BigTextStyle().bigText(
+                if (ready) status + "\n别切回本应用：配对弹窗一关，码就失效" else status))
             .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(!alert).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setLocalOnly(true).setAllowSystemGeneratedContextualActions(false)
         if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)

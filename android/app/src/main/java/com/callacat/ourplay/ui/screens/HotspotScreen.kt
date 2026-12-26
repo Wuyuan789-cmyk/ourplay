@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.screens
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -233,7 +234,15 @@ fun HotspotScreen(
                                 AdbSettings.open(ctx)
                                 AdbPairingService.start(ctx)
                             }
-                            Hint("点开后：无线调试 →「使用配对码配对设备」，页面会等待配对码")
+                            Hint("点开后：无线调试 →「使用配对码配对设备」，下拉通知栏输码；别切回本应用，配对弹窗会被关掉")
+                            if (!notificationsEnabled(ctx)) {
+                                Text(
+                                    text = "通知未开启：无法用通知栏输码，允许通知后重试，或直接在本页输入配对码",
+                                    color = scheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(top = D.s4),
+                                )
+                            }
                         }
                         "pairing" -> {
                             Text(
@@ -599,6 +608,10 @@ private fun StatusRow(label: String, value: String, valueColor: Color = Color.Un
 private var lastAutoReconnectAt = 0L
 
 /** 后台杀进程是共享中断的头号原因：检查 App 是否在系统电池优化白名单里。 */
+/** 通知未开启时，带输入框的配对通知发不出来（国内 ROM 可能默认拒绝通知权限）。 */
+private fun notificationsEnabled(ctx: Context): Boolean =
+    ctx.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+
 private fun isIgnoringBatteryOptimizations(ctx: Context): Boolean =
     ctx.getSystemService(PowerManager::class.java)
         ?.isIgnoringBatteryOptimizations(ctx.packageName) == true
