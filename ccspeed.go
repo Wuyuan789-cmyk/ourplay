@@ -179,12 +179,11 @@ func (p *pool) ccDial(ctx context.Context, target string) (net.Conn, error) {
 	if err != nil || port <= 0 || port > 65535 {
 		return nil, fmt.Errorf("目标端口非法 %q", portStr)
 	}
-	// 帧只装 IPv4：先本地解析，取首个 A 记录
-	ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
+	// 帧只装 IPv4：先本地解析（带 TTL 缓存，见 ccResolveIPv4）
+	ip, err := ccResolveIPv4(ctx, host)
 	if err != nil {
 		return nil, fmt.Errorf("解析 %s: %w", host, err)
 	}
-	ip := ips[0]
 	cands := p.ccCandidates()
 	if len(cands) == 0 {
 		cands = ccNodes
@@ -221,6 +220,65 @@ func (p *pool) ccDial(ctx context.Context, target string) (net.Conn, error) {
 	return ccConn{Conn: raw}, nil
 }
 
+// ccDNSCache 缓存目标域名的 IPv4 解析结果：connect 帧只装 IPv4，所以每条 TCP 连接都要
+// 先解析；浏览器开一个页面就有几十条连接，同一域名反复查 DNS（Android 上还走 TCP DNS 经代理）。
+var ccDNSCache = struct {
+	sync.Mutex
+	m map[string]ccDNSEntry
+}{m: make(map[string]ccDNSEntry)}
+
+type ccDNSEntry struct {
+	ip  net.IP
+	exp time.Time
+}
+
+const ccDNSTTL = 60 * time.Second
+
+// ccResolveIPv4 解析 host 的首个 IPv4（60s TTL 缓存；host 字面量 IP 直接返回）。
+func ccResolveIPv4(ctx context.Context, host string) (net.IP, error) {
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil {
+			return v4, nil
+		}
+		return nil, fmt.Errorf("无 IPv4 地址 %s", host)
+	}
+	now := time.Now()
+	ccDNSCache.Lock()
+	if e, ok := ccDNSCache.m[host]; ok && now.Before(e.exp) {
+		ccDNSCache.Unlock()
+		return e.ip, nil
+	}
+	ccDNSCache.Unlock()
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
+	if err != nil {
+		return nil, err
+	}
+	var ip net.IP
+	for _, a := range ips {
+		if v4 := a.To4(); v4 != nil {
+			ip = v4
+			break
+		}
+	}
+	if ip == nil {
+		return nil, fmt.Errorf("无 IPv4 解析结果 %s", host)
+	}
+	ccDNSCache.Lock()
+	if len(ccDNSCache.m) >= 1024 {
+		for k, e := range ccDNSCache.m {
+			if now.After(e.exp) {
+				delete(ccDNSCache.m, k)
+			}
+		}
+		if len(ccDNSCache.m) >= 1024 {
+			ccDNSCache.m = make(map[string]ccDNSEntry)
+		}
+	}
+	ccDNSCache.m[host] = ccDNSEntry{ip: ip, exp: now.Add(ccDNSTTL)}
+	ccDNSCache.Unlock()
+	return ip, nil
+}
+
 // ccConn XOR 混淆流：Read/Write 各自异或后透传。
 type ccConn struct{ net.Conn }
 
@@ -230,11 +288,15 @@ func (c ccConn) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// Write 就地异或，省掉每个中继块的复制分配（relay 用池化缓冲，写完即废）。
+// 短写时把没发出去的部分异或回来：调用方会用剩余切片重试，届时再异或一次，不能二次混淆。
 func (c ccConn) Write(q []byte) (int, error) {
-	buf := make([]byte, len(q))
-	copy(buf, q)
-	ccXor(buf)
-	return c.Conn.Write(buf)
+	ccXor(q)
+	n, err := c.Conn.Write(q)
+	if n < len(q) {
+		ccXor(q[n:])
+	}
+	return n, err
 }
 
 // ccTunnelProbe 真实隧道探活（对齐 ccspeed probeLatency）：connect 帧后在 XOR 流上对

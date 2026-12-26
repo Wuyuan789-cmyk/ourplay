@@ -182,7 +182,29 @@ func (s *socksServer) serveUDPAssociate(ctl net.Conn) {
 		if verbose {
 			logged++
 		}
-		go s.relayUDPDatagram(pc, cli, pkt, verbose)
+		release, ok := acquireUDPSlot()
+		if !ok {
+			continue
+		}
+		go func() {
+			defer release()
+			s.relayUDPDatagram(pc, cli, pkt, verbose)
+		}()
+	}
+}
+
+// udpSlots 限制并发在途的 UDP 数据报数：每包一个 goroutine（+ 节点 UDP socket），
+// 本地被洪泛时不设上限会耗尽 goroutine / fd。满了直接丢包（与 UDP 本就丢包的语义一致）。
+const maxInflightUDP = 64
+
+var udpSlots = make(chan struct{}, maxInflightUDP)
+
+func acquireUDPSlot() (func(), bool) {
+	select {
+	case udpSlots <- struct{}{}:
+		return func() { <-udpSlots }, true
+	default:
+		return nil, false
 	}
 }
 
@@ -234,7 +256,7 @@ func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]
 		if err != nil {
 			return nil, err
 		}
-		ips, err := net.DefaultResolver.LookupIP(context.Background(), "ip4", host)
+		ip, err := ccResolveIPv4(context.Background(), host)
 		if err != nil {
 			return nil, fmt.Errorf("解析 %s: %w", host, err)
 		}
@@ -254,7 +276,7 @@ func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]
 		}
 		defer conn.Close()
 		_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
-		if _, err := conn.Write(ccUDPFrame(ccUDPAssoc(), ips[0], port, data)); err != nil {
+		if _, err := conn.Write(ccUDPFrame(ccUDPAssoc(), ip, port, data)); err != nil {
 			return nil, err
 		}
 		rbuf := make([]byte, 64*1024)
@@ -386,7 +408,12 @@ func (s *socksServer) serveUDPInTCP(ctl net.Conn) {
 		if verbose {
 			log.Printf("[socks5] UDP-in-TCP 首个数据报 %s %dB", target, len(data))
 		}
+		release, ok := acquireUDPSlot()
+		if !ok {
+			continue
+		}
 		go func(target string, addrBuf, data []byte, verbose bool) {
+			defer release()
 			resp, err := s.udpRoundTrip(target, data, verbose)
 			if err != nil {
 				if verbose {

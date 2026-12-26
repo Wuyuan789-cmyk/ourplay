@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"net"
 	"testing"
 )
@@ -100,5 +101,58 @@ func TestCcCandidatesPin(t *testing.T) {
 	p.pin = "10.0.0.1:1"
 	if c := p.ccCandidates(); len(c) == 0 || c[0].Host == "10.0.0.1" {
 		t.Fatalf("池外 pin 应回落地区候选: %v", c)
+	}
+}
+
+type stubWriteConn struct {
+	net.Conn
+	got   []byte
+	limit int
+}
+
+func (s *stubWriteConn) Write(p []byte) (int, error) {
+	n := len(p)
+	if s.limit > 0 && n > s.limit {
+		n = s.limit
+	}
+	s.got = append(s.got, p[:n]...)
+	return n, nil
+}
+
+// 就地异或写：整包一次 XOR 发出；短写时未发出的部分恢复原样，重试不会被二次异或。
+func TestCcConnWriteInPlacePartial(t *testing.T) {
+	orig := []byte("hello xor tunnel")
+	want := append([]byte(nil), orig...)
+	ccXor(want)
+	q := append([]byte(nil), orig...)
+	st := &stubWriteConn{limit: 5}
+	c := ccConn{Conn: st}
+	n, err := c.Write(q)
+	if err != nil || n != 5 {
+		t.Fatalf("first write n=%d err=%v", n, err)
+	}
+	if !bytes.Equal(st.got, want[:5]) {
+		t.Fatalf("written = % x, want % x", st.got, want[:5])
+	}
+	if !bytes.Equal(q[n:], orig[n:]) {
+		t.Fatalf("tail not restored: %q", q[n:])
+	}
+	st.limit = 0
+	n2, err := c.Write(q[n:])
+	if err != nil || n2 != len(q)-5 {
+		t.Fatalf("retry n=%d err=%v", n2, err)
+	}
+	if !bytes.Equal(st.got, want) {
+		t.Fatalf("total = % x, want % x", st.got, want)
+	}
+}
+
+func TestCcResolveIPv4Literal(t *testing.T) {
+	ip, err := ccResolveIPv4(context.Background(), "1.2.3.4")
+	if err != nil || !ip.Equal(net.IPv4(1, 2, 3, 4)) {
+		t.Fatalf("literal resolve: %v %v", ip, err)
+	}
+	if _, err := ccResolveIPv4(context.Background(), "::1"); err == nil {
+		t.Fatal("IPv6 literal should be rejected (frame only carries IPv4)")
 	}
 }

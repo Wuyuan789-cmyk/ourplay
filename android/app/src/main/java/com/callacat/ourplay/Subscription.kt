@@ -23,6 +23,8 @@ data class SubscriptionFetch(
 object Subscription {
 
     private const val TIMEOUT_MS = 15000
+    /** 响应体上限：恶意/异常订阅源返回巨大内容时避免 OOM。 */
+    private const val MAX_BODY_CHARS = 4 * 1024 * 1024
     /**
      * 绝不能带 "Clash" 字样：多数机场看到 Clash UA 会返回裁剪过的 Clash 配置
      * （实测同一链接只给 6 个 proxy），换普通 UA 才给完整的多协议链接列表。
@@ -67,7 +69,19 @@ object Subscription {
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val body = conn.inputStream.bufferedReader().use { reader ->
+                val sb = StringBuilder()
+                val buf = CharArray(8192)
+                var total = 0
+                while (true) {
+                    val n = reader.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_BODY_CHARS) throw java.io.IOException("响应体超过 4MB 上限")
+                    sb.append(buf, 0, n)
+                }
+                sb.toString()
+            }
             val info = parseUserInfo(conn.getHeaderField("subscription-userinfo"))
             return SubscriptionFetch(
                 body = body,

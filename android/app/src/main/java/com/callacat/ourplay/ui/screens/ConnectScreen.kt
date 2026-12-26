@@ -155,6 +155,7 @@ private fun ConnectScreenBody(
                         ActiveCustomNodeCard(
                             name = state.customNodeName,
                             protocol = state.customNodeProtocol,
+                            insecure = state.customNodeInsecure,
                             mode = state.buttonMode,
                             latency = state.nodeLatency,
                             modifier = Modifier.fillMaxWidth(),
@@ -784,6 +785,7 @@ private fun ActiveRegionCard(
 private fun ActiveCustomNodeCard(
     name: String,
     protocol: String,
+    insecure: Boolean,
     mode: ButtonMode,
     latency: Long?,
     modifier: Modifier = Modifier,
@@ -835,11 +837,11 @@ private fun ActiveCustomNodeCard(
                 Spacer(Modifier.width(D.s8))
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = scheme.surfaceContainerHighest,
-                    contentColor = scheme.onSurface,
+                    color = if (insecure) scheme.errorContainer else scheme.surfaceContainerHighest,
+                    contentColor = if (insecure) scheme.onErrorContainer else scheme.onSurface,
                 ) {
                     Text(
-                        text = protocol,
+                        text = if (insecure) "$protocol · 跳过证书校验" else protocol,
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = D.s4, vertical = D.s4),
                     )

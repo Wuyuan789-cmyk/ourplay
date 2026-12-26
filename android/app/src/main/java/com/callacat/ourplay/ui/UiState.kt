@@ -96,6 +96,8 @@ data class ConnectUiState(
     val customNodeName: String = "",
     /** 自定义节点协议标签（VLESS / SS / …，当前节点卡徽标与会话行）。 */
     val customNodeProtocol: String = "",
+    /** 自定义节点关闭了 TLS 证书校验（allowInsecure）：当前节点卡徽标要显式标出来。 */
+    val customNodeInsecure: Boolean = false,
     /** 下拉刷新/自动测速进行中（驱动下拉指示器转圈）。 */
     val refreshing: Boolean = false,
     /** 当前使用节点的最近一次实测延迟（连接后显示在地区旁边）。 */

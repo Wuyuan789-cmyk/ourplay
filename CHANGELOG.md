@@ -5,6 +5,21 @@
 
 ## [未发布]
 
+### Security
+
+- 安全审计修复：SessionLog 只对 shell 侧 /data/local/tmp 日志放宽可读位（App 自己的
+  session.log 不再 setReadable）；mihomo flow 映射的 server/sni/servername/fp/pbk/sid/
+  flow/net/hostHdr 等字段全部加 YAML 引号且转义换行/控制字符；订阅下载响应体上限 4MB；
+  自定义节点卡片与列表对 skip-cert-verify 节点显式标「跳过证书校验」
+- 清理死配置：移除未实现的 updateFeedUrl（gradle 属性 / CI 传参 / README 检查更新段）；
+  CI 的 ci-latest 与 release 改为有正式签名包时只发 release（debug 包不再公网分发）
+
+### Performance
+
+- CC 源目标域名解析加 60s TTL 缓存（此前每条 TCP 连接都查一次 DNS）
+- CC XOR 中继 Write 就地异或（去掉每个 32KB 中继块的复制分配，短写时恢复未发部分）
+- UDP 数据报并发上限 64（每包一个 goroutine，防本地洪泛耗尽 goroutine/fd）
+
 ### Changed
 
 - 应用更名为 havePlay，应用 ID 改为 `com.wuyuan.haveplay`（代码命名空间仍为 `com.callacat.ourplay`；

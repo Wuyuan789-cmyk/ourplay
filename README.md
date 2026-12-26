@@ -120,15 +120,6 @@ done
 - **节点列表**：地区卡片下方「节点 · 自动选择」入口（长按地区卡片同效），列出该地区节点
   （ISP / `ip:port` / 实测延迟；不可用灰显），选中持久化；固定节点失效自动回退「自动选择」
 - **分应用代理**：默认全量；可在「分应用代理」页勾选模式（仅选中应用走 VPN），列表带搜索，改选自动重启 VPN
-- **检查更新**：首页版本号可点，有新版本显示 `v旧 → v新` 并可跳转下载；
-  版本源由构建期 `-PupdateFeedUrl=<URL>` 注入（`BuildConfig.UPDATE_FEED_URL`），
-  支持 GitHub Release API JSON（`tag_name`/`html_url`）或自定义 `{"version","url"}` 清单；
-  3s 超时、失败静默、成功缓存 6h。未配置则关闭该功能。
-  本仓公开后，仓库变量 `UPDATE_FEED_URL` 指向
-  `https://api.github.com/repos/callacat/ourplay-cli/releases/tags/ci-latest`：
-  ci-latest 是滚动预览（tag 本身不含版本号），App 从资产名 `ourplay-<version>-debug.apk` 取最高版本；
-  手机网络直连 github.com 的 release 下载常超时（实测 16s 失败），故版本源走 api.github.com（实测 0.8s）。
-  CI 同时在 ci-latest 附带 `ourplay-version.json`（`{"version","url"}` 清单），作为备用版本源
 - DNS 走底层网络直连（隧道仅 TCP，UDP 不进 TUN），LAN / CGNAT 网段排除，内网管理面不失联
 - 切换地区 = 重启隧道（Go 进程以新 `-region` 重启）
 - **断联自愈**：VPN 模式下每 15s 经隧道做一次端到端探活（SOCKS5 CONNECT + TLS 握手），

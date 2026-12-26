@@ -321,7 +321,7 @@ object MihomoEngine {
         val name = yamlQuote(node.name.ifBlank { node.addr })
         val common = mutableListOf(
             "name: $name",
-            "server: ${node.host}",
+            "server: ${yamlQuote(node.host)}",
             "port: ${node.port}",
             "udp: true",
         )
@@ -330,24 +330,24 @@ object MihomoEngine {
                 "type: trojan",
                 "password: ${yamlQuote(node.password)}",
             ).apply {
-                if (node.sni.isNotBlank()) add("sni: ${node.sni}")
+                if (node.sni.isNotBlank()) add("sni: ${yamlQuote(node.sni)}")
                 if (node.insecure) add("skip-cert-verify: true")
                 transport(this, node)
             }
             "vless" -> mutableListOf(
                 "type: vless",
                 "uuid: ${yamlQuote(node.password)}",
-                "flow: ${node.flow.ifBlank { "" }}".takeIf { node.flow.isNotBlank() },
+                "flow: ${yamlQuote(node.flow)}".takeIf { node.flow.isNotBlank() },
             ).filterNotNull().toMutableList().apply {
                 val secure = node.security.ifBlank { if (node.tls) "tls" else "none" }
                 if (secure == "tls" || secure == "reality") add("tls: true")
-                if (node.sni.isNotBlank()) add("servername: ${node.sni}")
+                if (node.sni.isNotBlank()) add("servername: ${yamlQuote(node.sni)}")
                 if (node.insecure) add("skip-cert-verify: true")
-                if (node.fp.isNotBlank()) add("client-fingerprint: ${node.fp}")
+                if (node.fp.isNotBlank()) add("client-fingerprint: ${yamlQuote(node.fp)}")
                 if (secure == "reality") {
                     add("reality-opts:")
-                    add("  public-key: ${node.pbk}")
-                    if (node.sid.isNotBlank()) add("  short-id: ${node.sid}")
+                    add("  public-key: ${yamlQuote(node.pbk)}")
+                    if (node.sid.isNotBlank()) add("  short-id: ${yamlQuote(node.sid)}")
                 }
                 transport(this, node)
             }
@@ -355,21 +355,21 @@ object MihomoEngine {
                 "type: vmess",
                 "uuid: ${yamlQuote(node.password)}",
                 "alterId: ${node.aid}",
-                "cipher: ${node.scy.ifBlank { "auto" }}",
+                "cipher: ${yamlQuote(node.scy.ifBlank { "auto" })}",
             ).apply {
                 if (node.tls) add("tls: true")
-                if (node.sni.isNotBlank()) add("servername: ${node.sni}")
+                if (node.sni.isNotBlank()) add("servername: ${yamlQuote(node.sni)}")
                 if (node.insecure) add("skip-cert-verify: true")
                 transport(this, node)
             }
             // 未知协议（没有 raw 时）按协议名下发，让 mihomo 自己校验，避免被当成 ss 蒙混
             "ss" -> mutableListOf(
                 "type: ss",
-                "cipher: ${node.method}",
+                "cipher: ${yamlQuote(node.method)}",
                 "password: ${yamlQuote(node.password)}",
             )
             else -> mutableListOf(
-                "type: ${node.protocol}",
+                "type: ${yamlQuote(node.protocol)}",
                 "password: ${yamlQuote(node.password)}",
             )
         }
@@ -390,16 +390,29 @@ object MihomoEngine {
             "ws" -> {
                 out.add("network: ws")
                 out.add("ws-opts: {path: ${yamlQuote(node.path.ifBlank { "/" })}" +
-                    (if (node.hostHdr.isNotBlank()) ", headers: {Host: ${node.hostHdr}}" else "") + "}")
+                    (if (node.hostHdr.isNotBlank()) ", headers: {Host: ${yamlQuote(node.hostHdr)}}" else "") + "}")
             }
             "grpc" -> {
                 out.add("network: grpc")
                 out.add("grpc-opts: {grpc-service-name: ${yamlQuote(node.serviceName)}}")
             }
-            else -> if (node.net.isNotBlank() && node.net != "tcp") out.add("network: ${node.net}")
+            else -> if (node.net.isNotBlank() && node.net != "tcp") out.add("network: ${yamlQuote(node.net)}")
         }
     }
 
-    private fun yamlQuote(s: String): String =
-        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    /** YAML 双引号标量：反斜杠/引号/控制字符都要转义，订阅里的任意字符串都能安全落进 flow 映射。 */
+    private fun yamlQuote(s: String): String {
+        val sb = StringBuilder(s.length + 2).append('"')
+        for (ch in s) {
+            when (ch) {
+                '\\' -> sb.append("\\\\")
+                '"' -> sb.append("\\\"")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                else -> if (ch < ' ') sb.append("\\x%02x".format(ch.code)) else sb.append(ch)
+            }
+        }
+        return sb.append('"').toString()
+    }
 }

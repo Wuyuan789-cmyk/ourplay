@@ -90,7 +90,7 @@ echo "sdk.dir=/root/workspace/android-sdk" > local.properties   # 已被 gitigno
 ```bash
 cd /root/workspace/ourplay-cli/android
 gradle assembleDebug --no-daemon \
-  -PversionName=1.5.0-local -PversionCode=10500 -PupdateFeedUrl=
+  -PversionName=1.5.0-local -PversionCode=10500
 ```
 
 产物：`android/app/build/outputs/apk/debug/ourplay-1.5.0-local-debug.apk`（约 47 MiB）。
@@ -274,7 +274,7 @@ MainActivity（业务 + 状态）
 ```bash
 cd /root/workspace/ourplay-cli/android
 gradle assembleRelease --no-daemon --console=plain \
-  -PversionName=1.5.0 -PversionCode=10500 -PupdateFeedUrl=
+  -PversionName=1.5.0 -PversionCode=10500
 # 产物：app/build/outputs/apk/release/ourplay-1.5.0-release.apk
 # 混淆映射：app/build/outputs/mapping/release/mapping.txt（排查线上崩溃必须留着，按版本归档）
 ```

@@ -63,7 +63,9 @@ object SessionLog {
 
             file.appendText("$stamp ${level.name.padEnd(5)} $message\n")
 
-            if (isNew) file.setReadable(true, false)
+            // 只有 shell 侧写在 /data/local/tmp 的日志需要让 App 进程可读（目录对 other 只有 x）。
+            // App 自己的 session.log 在 filesDir（目录 0700）下，不放宽权限位。
+            if (isNew && writePath == SHELL_PATH) file.setReadable(true, false)
 
             truncateIfLarge(writePath)
         }.onFailure { failure ->

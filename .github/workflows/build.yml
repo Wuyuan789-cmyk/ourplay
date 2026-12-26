@@ -153,17 +153,14 @@ jobs:
         env:
           V_NAME: ${{ steps.version.outputs.name }}
           V_CODE: ${{ steps.version.outputs.code }}
-          # 检查更新的版本源（公开可达的 latest.json）；仓库变量未配置时为空 = 关闭该功能
-          UPDATE_FEED_URL: ${{ vars.UPDATE_FEED_URL }}
-        run: ./gradlew assembleDebug --no-daemon -PversionName="${V_NAME}" -PversionCode="${V_CODE}" -PupdateFeedUrl="${UPDATE_FEED_URL}"
+        run: ./gradlew assembleDebug --no-daemon -PversionName="${V_NAME}" -PversionCode="${V_CODE}"
       - name: Assemble release APK
         if: steps.relkey.outputs.has == '1'
         working-directory: android
         env:
           V_NAME: ${{ steps.version.outputs.name }}
           V_CODE: ${{ steps.version.outputs.code }}
-          UPDATE_FEED_URL: ${{ vars.UPDATE_FEED_URL }}
-        run: ./gradlew assembleRelease --no-daemon -PversionName="${V_NAME}" -PversionCode="${V_CODE}" -PupdateFeedUrl="${UPDATE_FEED_URL}"
+        run: ./gradlew assembleRelease --no-daemon -PversionName="${V_NAME}" -PversionCode="${V_CODE}"
       - name: List APK
         working-directory: android
         run: |
@@ -210,8 +207,8 @@ jobs:
         run: sha256sum app/build/outputs/apk/debug/ourplay-*-debug.apk
       # GitHub Actions artifact 账户配额已满：改用滚动预览 release 分发 APK
       #（release assets 不占 artifact 配额）。push main 时覆盖 ci-latest，真机测试从这里下载。
-      # 同时发布 ourplay-version.json：App 的检查更新版本源（仓库公开后匿名可读；
-      # 仓库变量 UPDATE_FEED_URL 指向它的下载地址）。
+      # 有正式签名包时只发 release（debug 包 debuggable，不宜公网分发）；没有才回退 debug 预览包。
+      # 同时发布 ourplay-version.json（{"version","url"} 清单）。
       - name: Publish rolling preview APK (ci-latest)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -220,9 +217,11 @@ jobs:
         run: |
           set -e
           mkdir -p apk
-          cp android/app/build/outputs/apk/debug/ourplay-*-debug.apk apk/
+          # 有正式签名包就只发 release（debug 包 debuggable，不宜公网分发）；没有才回退 debug 预览包
           if ls android/app/build/outputs/apk/release/ourplay-*-release.apk >/dev/null 2>&1; then
             cp android/app/build/outputs/apk/release/ourplay-*-release.apk apk/
+          else
+            cp android/app/build/outputs/apk/debug/ourplay-*-debug.apk apk/
           fi
           sha256sum apk/ourplay-*.apk | tee apk/ourplay-apk.sha256
           printf '{"version":"%s","url":"%s"}\n' "$V_NAME" \
@@ -330,31 +329,29 @@ jobs:
         env:
           V_NAME: ${{ steps.tagver.outputs.name }}
           V_CODE: ${{ steps.tagver.outputs.code }}
-          UPDATE_FEED_URL: ${{ vars.UPDATE_FEED_URL }}
         run: |
           set -e
           ./gradlew assembleDebug --no-daemon \
-            -PversionName="${V_NAME}" -PversionCode="${V_CODE}" \
-            -PupdateFeedUrl="${UPDATE_FEED_URL}"
+            -PversionName="${V_NAME}" -PversionCode="${V_CODE}"
       - name: Assemble release APK (tag version)
         if: steps.relkey.outputs.has == '1'
         working-directory: android
         env:
           V_NAME: ${{ steps.tagver.outputs.name }}
           V_CODE: ${{ steps.tagver.outputs.code }}
-          UPDATE_FEED_URL: ${{ vars.UPDATE_FEED_URL }}
         run: |
           set -e
           ./gradlew assembleRelease --no-daemon \
-            -PversionName="${V_NAME}" -PversionCode="${V_CODE}" \
-            -PupdateFeedUrl="${UPDATE_FEED_URL}"
+            -PversionName="${V_NAME}" -PversionCode="${V_CODE}"
       - name: SHA256 APK
         run: |
           set -e
           mkdir -p apk
-          cp android/app/build/outputs/apk/debug/ourplay-*-debug.apk apk/
+          # 有正式签名包就只发 release（debug 包 debuggable，不宜公网分发）；没有才回退 debug 预览包
           if ls android/app/build/outputs/apk/release/ourplay-*-release.apk >/dev/null 2>&1; then
             cp android/app/build/outputs/apk/release/ourplay-*-release.apk apk/
+          else
+            cp android/app/build/outputs/apk/debug/ourplay-*-debug.apk apk/
           fi
           sha256sum apk/ourplay-*.apk | tee apk/ourplay-apk.sha256
       - name: Create Release
@@ -385,10 +382,14 @@ jobs:
           cat /tmp/release_notes.txt
           RELEASE_APK=()
           for f in apk/ourplay-*-release.apk; do [ -e "$f" ] && RELEASE_APK+=("$f"); done
+          if [ "${#RELEASE_APK[@]}" -gt 0 ]; then
+            PUB_APK=("${RELEASE_APK[@]}")
+          else
+            PUB_APK=(apk/ourplay-*-debug.apk)
+          fi
           gh release create "$TAG" \
             --title "ourplay-cli $TAG" \
             --notes-file /tmp/release_notes.txt \
             dist/* \
-            apk/ourplay-*-debug.apk \
-            apk/ourplay-apk.sha256 \
-            "${RELEASE_APK[@]}"
+            "${PUB_APK[@]}" \
+            apk/ourplay-apk.sha256

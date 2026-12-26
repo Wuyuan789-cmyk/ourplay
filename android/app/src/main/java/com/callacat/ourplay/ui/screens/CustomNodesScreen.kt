@@ -728,6 +728,15 @@ private fun NodeCard(
                             },
                     )
                 }
+                if (node.insecure) {
+                    Spacer(Modifier.width(D.s4))
+                    Text(
+                        text = "跳过证书校验",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = errColor,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 // 颜色之外的选中线索：色弱用户靠它判断当前节点
                 if (selected) {

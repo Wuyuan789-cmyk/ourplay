@@ -656,6 +656,7 @@ class MainActivity : AppCompatActivity() {
             customActive = customSel != null,
             customNodeName = customSel?.name.orEmpty(),
             customNodeProtocol = customSel?.protoLabel.orEmpty(),
+            customNodeInsecure = customSel?.insecure == true,
             // 当前节点所属订阅的用量（官方节点 / 订阅不回配额时为 null，行不显示）
             quota = run {
                 val node = customSel ?: return@run null
