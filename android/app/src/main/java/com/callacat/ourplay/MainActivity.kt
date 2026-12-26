@@ -15,6 +15,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.util.Log
+import android.view.MotionEvent
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -26,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.AppScaffold
@@ -328,8 +331,11 @@ class MainActivity : AppCompatActivity() {
         }
         coldStartProbePending = true
         termsAccepted = prefs().getBoolean(PREF_TERMS_ACCEPTED, false)
-        // 旋转/深色切换重建：恢复重建前所在的页
+        // 旋转/深色切换重建：恢复重建前所在的页；分屏残留自愈重启时经 Intent 传回原页
         savedInstanceState?.getString(STATE_PAGE)?.let { saved ->
+            runCatching { AppTab.valueOf(saved) }.getOrNull()?.let { tab = it }
+        }
+        intent?.getStringExtra(STATE_PAGE)?.let { saved ->
             runCatching { AppTab.valueOf(saved) }.getOrNull()?.let { tab = it }
         }
         setContent {
@@ -463,8 +469,69 @@ class MainActivity : AppCompatActivity() {
         render()
     }
 
+    private var lastTouchDownAt = 0L
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) lastTouchDownAt = SystemClock.uptimeMillis()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /**
+     * MIUI/HyperOS 分屏残留自愈：分屏打开无线调试后，对面上半屏的「开发者选项/设置」被返回键
+     * 逐级退出时，系统偶尔不把本窗口收回全屏，而是把它留在上半屏、下面露桌面
+     * （窗口配置仍是 multi-window、高度只有半屏，且焦点回到本窗口）。
+     * 焦点回来后 350ms 内没有触摸（排除用户主动点本窗格）且仍是半屏分屏窗口时，重启自身拉回全屏。
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || isFinishing || !isInMultiWindowMode) return
+        val wm = getSystemService(WindowManager::class.java)
+        val cur = wm.currentWindowMetrics.bounds
+        val full = wm.maximumWindowMetrics.bounds
+        if (full.height() <= 0 || cur.height() * 100 >= full.height() * 80) return
+        window.decorView.postDelayed({
+            if (isFinishing || !isInMultiWindowMode) return@postDelayed
+            if (SystemClock.uptimeMillis() - lastTouchDownAt < 400) return@postDelayed
+            relaunchFullscreen()
+        }, 350)
+    }
+
+    private fun relaunchFullscreen() {
+        val page = tab.name
+        finish()
+        overridePendingTransition(0, 0)
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(STATE_PAGE, page),
+        )
+    }
+
     override fun onPause() {
         super.onPause()
+        scheduleStaleSplitCheckFromPause()
+    }
+
+    /**
+     * 分屏残留自愈（pause 版）：分屏打开无线调试后，对面上半屏的设置页被返回键退出时，
+     * 系统偶尔把桌面拉到前台、把本 Activity 置为 PAUSED（仍可见）并把它留在上半屏。
+     * 延迟 1100ms（等系统自己的分屏退出转场落定，否则拉起的窗口会被「回到上一个应用」的
+     * 转场立刻盖回去）确认仍处于可见生命周期（未 onStop）且仍是半屏 multi-window 窗口，
+     * 就重启自身拉回全屏；若是用户按 Home 离开的，转场结束后本 Activity 会 onStop
+     * （生命周期退到 CREATED），不会误判。
+     */
+    private fun scheduleStaleSplitCheckFromPause() {
+        if (isFinishing || !isInMultiWindowMode) return
+        val wm = getSystemService(WindowManager::class.java)
+        val cur = wm.currentWindowMetrics.bounds
+        val full = wm.maximumWindowMetrics.bounds
+        if (full.height() <= 0 || cur.height() * 100 >= full.height() * 80) return
+        window.decorView.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@postDelayed
+            if (!isInMultiWindowMode || hasWindowFocus()) return@postDelayed
+            relaunchFullscreen()
+        }, 1100)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
