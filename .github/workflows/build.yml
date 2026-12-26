@@ -319,8 +319,11 @@ jobs:
         run: |
           set -e
           VER="${GITHUB_REF_NAME#v}"
+          # 与 main job 的单源公式一致：MA*10000+MI*100+PA（1.5.1 → 10501）。
+          # 旧公式 MA*100+MI*10+PA 已随 8011980 在 main job 废弃，此处漏改会让
+          # tag 发布的 versionCode 比 main 构建低（10500 → 151），用户无法覆盖安装。
           IFS=. read -r MA MI PA <<< "${VER%%-*}"
-          CODE=$(( 10#${MA:-0} * 100 + 10#${MI:-0} * 10 + 10#${PA:-0} ))
+          CODE=$(( 10#${MA:-0} * 10000 + 10#${MI:-0} * 100 + 10#${PA:-0} ))
           echo "name=${VER}" >> "$GITHUB_OUTPUT"
           echo "code=${CODE}" >> "$GITHUB_OUTPUT"
           echo "versionName=${VER} versionCode=${CODE}"

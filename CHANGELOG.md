@@ -5,6 +5,8 @@
 
 ## [未发布]
 
+## [1.5.1] - 2026-12-26
+
 ### Security
 
 - 安全审计修复：SessionLog 只对 shell 侧 /data/local/tmp 日志放宽可读位（App 自己的
