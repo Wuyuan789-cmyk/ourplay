@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -189,6 +190,8 @@ fun HotspotScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            // 分屏 + 键盘时窗口很矮：给输入法留出空间，别让输入框和按钮被压在键盘下
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = D.screenH),
     ) {
@@ -263,6 +266,17 @@ fun HotspotScreen(
                                 ActionButton("分屏配对（自动分屏）") {
                                     AdbSettings.open(ctx, adjacent = true)
                                     AdbPairingService.start(ctx)
+                                }
+                                val popupBlocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
+                                when (popupBlocked) {
+                                    true -> {
+                                        Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
+                                        TextButton(onClick = { AdbSettings.openPermEditor(ctx) }) {
+                                            Text("去开启后台弹出界面")
+                                        }
+                                    }
+                                    null -> Hint("分屏需系统允许「后台弹出界面」；未允许时会全屏打开设置页")
+                                    false -> Unit
                                 }
                             }
                             Hint("点开后：无线调试 →「使用配对码配对设备」，下拉通知栏输码；别切回本应用，配对弹窗会被关掉")
