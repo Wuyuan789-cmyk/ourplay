@@ -168,11 +168,28 @@ fun HotspotScreen(
                 },
             )
 
+            // 无线调试关闭 = 后面每一步都做不了：状态下面先提示 + 给入口，别等点了才发现
+            if (!portMode && !adb.wirelessDebuggingEnabled) {
+                Text(
+                    text = "系统「无线调试」已关闭，请在开发者选项里打开无线调试",
+                    color = scheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = D.s4),
+                )
+                TextButton(
+                    onClick = { AdbSettings.open(ctx) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("去开启无线调试") }
+            }
+
             if (portMode) {
                 Hint("端口模式下没有 VPN 接口，共享不可用。请先在「设置 → 连接模式」切回 VPN 模式。")
             } else if (pairingStage) {
                 val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
-                if (pairing.active) {
+                if (!adb.wirelessDebuggingEnabled) {
+                    ActionButton("分屏配对", enabled = false) { startSplitPair() }
+                    Hint("打开「无线调试」后才能配对")
+                } else if (pairing.active) {
                     // 分屏后本页只剩半屏高：输入框和确认按钮放最上面，别的都往后排
                     OutlinedTextField(
                         value = code,
@@ -220,12 +237,6 @@ fun HotspotScreen(
                 if (adb.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
                 ActionButton("连接 ADB 服务", enabled = !adb.busy && adb.wirelessDebuggingEnabled) {
                     AdbAccess.reconnect(force = true)
-                }
-                if (!adb.wirelessDebuggingEnabled) {
-                    TextButton(
-                        onClick = { AdbSettings.open(ctx) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("去开启无线调试") }
                 }
                 if (adb.error.isNotBlank()) {
                     Text(
@@ -303,16 +314,6 @@ fun HotspotScreen(
                 }
             }
 
-            if (!portMode && adb.connected && session.clients.isNotEmpty()) {
-                Text(
-                    text = "连接的设备",
-                    color = scheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = D.s8),
-                )
-                session.clients.forEach { client -> ClientRow(client) }
-            }
-
             // 按钮常驻：没满足条件就禁用并说明差什么，别把「开始共享」藏起来
             val shareTransition = swapTransition()
             AnimatedContent(
@@ -363,6 +364,18 @@ fun HotspotScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (!portMode && adb.connected && session.clients.isNotEmpty()) {
+            Spacer(Modifier.height(D.gap))
+            SectionCard(title = "连接的设备") {
+                Text(
+                    text = "流量为本次共享累计；速率每秒刷新",
+                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                session.clients.forEach { client -> ClientRow(client) }
             }
         }
         Spacer(Modifier.height(D.gap))
