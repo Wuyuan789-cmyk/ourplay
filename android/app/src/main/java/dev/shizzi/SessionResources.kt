@@ -75,6 +75,10 @@ class SessionResources(
             }
     }
 
+    /** 每台热点客户端的累计上下行字节（datapath 侧按来源 IP 统计的 JSON 数组）。 */
+    fun datapathStatsJSON(): String =
+        datapathSession?.let { runCatching { it.statsJSON() }.getOrDefault("[]") } ?: "[]"
+
     fun bindDatapathTo(handle: Long) {
         val session = datapathSession
             ?: error("bindDatapathTo($handle): no datapath session; startDatapath must succeed first")

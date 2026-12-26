@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +53,7 @@ import com.callacat.ourplay.ui.theme.rememberPressScale
 import com.callacat.ourplay.ui.theme.swapTransition
 import dev.shizzi.AdbPairingService
 import dev.shizzi.AdbSettings
+import dev.shizzi.ClientInfo
 import dev.shizzi.SessionService
 import dev.shizzi.Traffic
 import dev.shizzi.UiStatus
@@ -269,6 +271,16 @@ fun HotspotScreen(
                 )
             }
 
+            if (!portMode && adb.connected && session.clients.isNotEmpty()) {
+                Text(
+                    text = "连接的设备",
+                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = D.s8),
+                )
+                session.clients.forEach { client -> ClientRow(client) }
+            }
+
             // 按钮常驻：没满足条件就禁用并说明差什么，别把「开始共享」藏起来
             val shareTransition = swapTransition()
             AnimatedContent(
@@ -320,6 +332,94 @@ fun HotspotScreen(
         }
         Spacer(Modifier.height(D.gap))
     }
+}
+
+private fun deviceKind(mac: String): String {
+    val normalized = mac.uppercase().replace(":", "")
+    val oui = normalized.take(6)
+    val vendors = mapOf(
+        "F01898" to "手机", // Xiaomi/Redmi
+        "640980" to "手机",
+        "002564" to "手机", // Samsung
+        "AC3743" to "手机", // Huawei/Honor
+        "A42BB0" to "手机",
+        "24E9B3" to "手机", // OPPO
+        "681D7B" to "手机", // vivo
+        "B0C5CA" to "手机", // OnePlus
+        "F4C248" to "手机", // Realme
+        "AC84C6" to "电脑", // Apple Mac
+        "000C29" to "电脑", // VMware
+        "000569" to "电脑", // Intel
+        "00266C" to "电脑", // Dell
+        "005056" to "电脑", // VMware
+        "080027" to "电脑", // VirtualBox
+        "0003FF" to "电脑", // Microsoft
+        "002590" to "电脑", // Lenovo
+        "001B24" to "电脑", // ASUS
+        "001372" to "电脑", // Gigabyte
+        "0013CE" to "电脑", // ASRock
+    )
+    return vendors[oui] ?: when {
+        // 本地管理 MAC（第 2 字节第 2 位为 1）：随机 MAC，厂商不可知
+        normalized.length >= 2 && normalized.substring(1, 2).toInt(16) and 0x02 != 0 -> "设备"
+        else -> "设备"
+    }
+}
+
+@Composable
+private fun ClientRow(client: ClientInfo) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = D.s4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = deviceKind(client.mac),
+            color = scheme.primary,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.widthIn(min = 40.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = client.ip.ifBlank { "未知 IP" },
+                color = scheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = client.mac.takeIf { it.isNotBlank() } ?: "MAC 不可见",
+                color = scheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "↓ ${Traffic.format(client.down)}  ↑ ${Traffic.format(client.up)}",
+                color = scheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (client.speedDown > 0 || client.speedUp > 0) {
+                Text(
+                    text = "↓ ${Traffic.formatSpeed(client.speedDown)}  ↑ ${Traffic.formatSpeed(client.speedUp)}",
+                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (client.idleMs > 0) {
+                Text(
+                    text = "空闲 ${client.idleMs / 1000}s",
+                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+    HorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        color = scheme.outlineVariant,
+        thickness = 0.5.dp,
+    )
 }
 
 private fun adbStatusText(

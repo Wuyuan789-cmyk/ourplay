@@ -100,6 +100,7 @@ class SessionService : Service() {
         var lastInterface = internalState.value.interfaceName
         var lastTraffic = internalState.value.traffic
         var lastSampleMs = android.os.SystemClock.elapsedRealtime()
+        var lastClients: Map<String, ClientInfo> = emptyMap()
         statusPoller.follow(
             isConnected = { attempt == generation && internalState.value.status == UiStatus.CONNECTED },
             onStatus = onStatus@ { outcome ->
@@ -112,10 +113,23 @@ class SessionService : Service() {
                     } else {
                         Traffic()
                     }
+                    // 每台设备的速率：与上一次采样按 IP 差分；IP 消失视为刚断开
+                    val elapsed = nowMs - lastSampleMs
+                    val prev = lastClients
+                    val clientSpeeds = updated.clients.associate { it.ip to it }
+                    val clients = updated.clients.map { client ->
+                        val before = prev[client.ip]
+                        if (before == null || elapsed <= 0) client
+                        else client.copy(
+                            speedUp = ((client.up - before.up).coerceAtLeast(0) * 1000 / elapsed),
+                            speedDown = ((client.down - before.down).coerceAtLeast(0) * 1000 / elapsed),
+                        )
+                    }
                     lastInterface = updated.interfaceName
                     lastTraffic = updated.traffic
                     lastSampleMs = nowMs
-                    updated.copy(speed = speed)
+                    lastClients = clientSpeeds
+                    updated.copy(speed = speed, clients = clients)
                 }
                 if (internalState.value.status == UiStatus.READY || internalState.value.status == UiStatus.ERROR) {
                     statusPoller.stop()

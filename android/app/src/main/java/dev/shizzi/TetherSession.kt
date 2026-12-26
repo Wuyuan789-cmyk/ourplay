@@ -387,8 +387,42 @@ class TetherSession(private val context: Context) {
         put("bytesUp", traffic.up)
         put("bytesDown", traffic.down)
         put("clientCount", if (isActive) downstream.countDevices() else 0)
+        put("clients", clientsJSON())
         }.toString()
     }
+
+    /** datapath 的每客户端流量 + ip neigh 的 MAC，拼成 UI 用的设备表。 */
+    private fun clientsJSON(): String {
+        val stats = resources?.datapathStatsJSON() ?: "[]"
+        val entries = runCatching { org.json.JSONArray(stats) }.getOrNull() ?: return "[]"
+        val macByIP = arpTable()
+        val out = org.json.JSONArray()
+        for (i in 0 until entries.length()) {
+            val entry = entries.optJSONObject(i) ?: continue
+            val ip = entry.optString("ip")
+            if (ip.isBlank()) continue
+            out.put(
+                JSONObject()
+                    .put("ip", ip)
+                    .put("mac", macByIP[ip] ?: JSONObject.NULL)
+                    .put("up", entry.optLong("up"))
+                    .put("down", entry.optLong("down"))
+                    .put("idleMs", entry.optLong("idleMs")),
+            )
+        }
+        return out.toString()
+    }
+
+    /** ARP 表：IP → MAC。热点客户端连上后才会出现条目。 */
+    private fun arpTable(): Map<String, String> = runCatching {
+        val process = ProcessBuilder("ip", "neigh", "show").start()
+        val output = process.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+        val pattern = Regex("""^(\S+)\s+dev\s+\S+\s+lladdr\s+([0-9a-fA-F:]+)""")
+        output.lineSequence().mapNotNull { line ->
+            pattern.find(line)?.let { it.groupValues[1] to it.groupValues[2].uppercase() }
+        }.toMap()
+    }.getOrDefault(emptyMap())
 
     private fun isVpnBypassed(): Boolean {
         if (vpnMode != VpnMode.NEVER) return false

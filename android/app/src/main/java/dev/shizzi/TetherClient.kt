@@ -7,6 +7,17 @@ import org.json.JSONObject
 
 enum class UiStatus { READY, LOADING, CONNECTED, ERROR }
 
+/** 一台接入热点的客户端：datapath 统计的流量 + ARP 表里的 MAC。 */
+data class ClientInfo(
+    val ip: String,
+    val mac: String,
+    val up: Long,
+    val down: Long,
+    val idleMs: Long,
+    val speedUp: Long = 0,
+    val speedDown: Long = 0,
+)
+
 data class SessionUiState(
     val status: UiStatus = UiStatus.READY,
     val isBusy: Boolean = false,
@@ -17,11 +28,32 @@ data class SessionUiState(
     val isVpnBypassed: Boolean = false,
 
     val clientCount: Int = 0,
+    val clients: List<ClientInfo> = emptyList(),
 
     val traffic: Traffic = Traffic(),
     val speed: Traffic = Traffic(),
     val isStopping: Boolean = false,
 )
+
+/** 解析 status JSON 里的 clients 数组。 */
+fun parseClients(json: String?): List<ClientInfo> {
+    if (json.isNullOrBlank()) return emptyList()
+    val entries = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return emptyList()
+    val result = mutableListOf<ClientInfo>()
+    for (i in 0 until entries.length()) {
+        val entry = entries.optJSONObject(i) ?: continue
+        val ip = entry.optString("ip")
+        if (ip.isBlank()) continue
+        result += ClientInfo(
+            ip = ip,
+            mac = entry.optString("mac").takeIf { it != "null" }.orEmpty(),
+            up = entry.optLong("up"),
+            down = entry.optLong("down"),
+            idleMs = entry.optLong("idleMs"),
+        )
+    }
+    return result
+}
 
 fun SessionUiState.applyOutcome(outcome: Result<String>): SessionUiState {
     val failure = outcome.exceptionOrNull()
@@ -36,6 +68,7 @@ fun SessionUiState.applyOutcome(outcome: Result<String>): SessionUiState {
             isVpnBound = false,
             isVpnBypassed = false,
             clientCount = 0,
+            clients = emptyList(),
             traffic = Traffic(),
             speed = Traffic(),
         )
@@ -57,6 +90,7 @@ fun SessionUiState.applyOutcome(outcome: Result<String>): SessionUiState {
         isVpnBound = parsed?.optBoolean("isVpnBound") == true,
         isVpnBypassed = parsed?.optBoolean("isVpnBypassed") == true,
         clientCount = parsed?.optInt("clientCount") ?: 0,
+        clients = if (nextStatus == UiStatus.CONNECTED) parseClients(parsed?.optString("clients")) else emptyList(),
         traffic = Traffic(
             up = parsed?.optLong("bytesUp") ?: 0,
             down = parsed?.optLong("bytesDown") ?: 0,
