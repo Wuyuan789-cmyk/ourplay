@@ -33,6 +33,8 @@
 
 - 配对通知：说清提交方式（「输入 6 位码后按键盘回车键发送」）与「别切回本应用」（配对弹窗一关，
   码就失效），新增「在应用内输入」退路；共享页提示同步，并在通知未开启时提示无法用通知栏输码
+- 修主线程 ANR：seedBypassBeforeConnect 的 runBlocking（DNS 解析最多 1.5s）会把主线程 park 住，
+  MIUIScout 判 APP_SCOUT_WARNING/ANR，会话刚建 2s 就死（summary active 2s）。改 lifecycleScope 后台协程
 - 旧共享错误不再常驻：lastError 只在「正在开启共享」或「刚失败（10 秒内）」时展示，
   避免「ADB 已连接却挂着旧无线调试错误」的错觉；错误详情折叠改为 rememberSaveable，
   翻页不再重置

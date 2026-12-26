@@ -1803,8 +1803,10 @@ class MainActivity : AppCompatActivity() {
         // 自定义节点：内核经本地出口代理直连该节点，它的 IP 必须从 TUN 路由里摘出去，
         // 否则 protect() 失败时会自环（proxy conn failed: SocketTimeoutException）。
         CustomNodeStore.selected(this)?.host?.takeIf { it.isNotBlank() }?.let { hosts += it }
-        runCatching {
-            kotlinx.coroutines.runBlocking {
+        // DNS 解析可能阻塞，不能在主线程 runBlocking：MIUIScout 会把主线程 park 住
+        // 判定为 ANR（seedHosts 最多等 1.5s，刚好能触发）。改在后台协程里做，失败不影响连接。
+        lifecycleScope.launch {
+            runCatching {
                 withTimeoutOrNull(1500L) {
                     withContext(Dispatchers.IO) {
                         VpnBypass.seedHosts(hosts)
