@@ -112,6 +112,7 @@ fun HotspotScreen(
 
     // 已配对未连接时自动重连：进程被杀重开/无线调试刚就绪免手点。
     // 节流 15s：reconnect 失败→busy 翻转会重触发本 effect，不节流会无限循环。
+    // 无线调试刚被用户打开时也会在这里自动连上，不用再手点「连接 ADB 服务」。
     LaunchedEffect(adb.paired, adb.connected, adb.busy, adb.wirelessDebuggingEnabled) {
         if (portMode || pairingStage || adb.connected || adb.busy || !adb.wirelessDebuggingEnabled) return@LaunchedEffect
         val now = android.os.SystemClock.elapsedRealtime()
@@ -213,6 +214,12 @@ fun HotspotScreen(
                 if (adb.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
                 ActionButton("连接 ADB 服务", enabled = !adb.busy && adb.wirelessDebuggingEnabled) {
                     AdbAccess.reconnect(force = true)
+                }
+                if (!adb.wirelessDebuggingEnabled) {
+                    TextButton(
+                        onClick = { AdbSettings.open(ctx) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("去开启无线调试") }
                 }
                 if (adb.error.isNotBlank()) {
                     Text(
