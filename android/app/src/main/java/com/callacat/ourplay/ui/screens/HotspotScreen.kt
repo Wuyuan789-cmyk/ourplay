@@ -7,6 +7,8 @@ import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -40,8 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -62,11 +68,13 @@ import dev.shizzi.UiStatus
 import dev.shizzi.adb.AdbAccess
 
 /**
- * 共享页：分屏配对 → 连接 ADB → 开始共享。
+ * 共享页：FlClash 式状态卡。一张主卡承载当前阶段（配对 → 连接 → 共享）的
+ * 步骤条、阶段标题和该阶段唯一的主操作；次要操作（重新配对/重新分屏/错误详情）
+ * 收进底部一行安静的 TextButton。设备列表单独成卡。
  *
- * 配对只走一条路：点「分屏配对」后用 LAUNCH_ADJACENT + 分区边界把系统无线调试页拉到上半屏，
- * 本应用留在下半屏；在系统页点「使用配对码配对设备」，配对码弹窗留在上边，本页输入 6 位码，
- * 满 6 位自动提交。MIUI/HyperOS 需要先允许「后台弹出界面」，否则系统静默忽略分屏请求。
+ * 配对只走一条路：LAUNCH_ADJACENT + 分区边界把系统无线调试页拉到上半屏，
+ * 本应用留在下半屏；「分屏打开无线调试」同样走分屏，开完开关回来自动连。
+ * MIUI/HyperOS 需要先允许「后台弹出界面」，否则系统静默忽略分屏请求。
  */
 @Composable
 fun HotspotScreen(
@@ -84,6 +92,7 @@ fun HotspotScreen(
     var code by remember { mutableStateOf("") }
     var submittedCode by remember { mutableStateOf<String?>(null) }
     var submittedRevision by remember { mutableStateOf(-1L) }
+    var errorDetailOpen by rememberSaveable { mutableStateOf(false) }
 
     // 共享期间手机被放到一边，是系统省电杀进程的高发场景：给电池优化白名单引导。
     var batteryOk by remember { mutableStateOf(isIgnoringBatteryOptimizations(ctx)) }
@@ -101,9 +110,10 @@ fun HotspotScreen(
     val pairingStage = !adb.paired || pairing.active
     // 点过「开始共享」后的短窗口内错误才算「这次尝试的失败」；更早的旧错误不再展示
     var lastShareClickAt by remember { mutableStateOf(0L) }
-    val shareAttemptFresh = remember(session.lastError) {
-        lastShareClickAt > 0 && android.os.SystemClock.elapsedRealtime() - lastShareClickAt < 10_000L
-    }
+    val shareErrorFresh = lastShareClickAt > 0 &&
+        android.os.SystemClock.elapsedRealtime() - lastShareClickAt < 10_000L
+    val showShareError = session.lastError.isNotBlank() &&
+        (shareBusy || session.status == UiStatus.ERROR || shareErrorFresh)
 
     // 配对码满 6 位自动提交一次：失败后 busy 翻回 false 不能再自动重提（否则 30ms 一次连打），
     // 只有改码或端口变了（revision 递增，说明重新发现了当前配对端口）才允许再次自动提交
@@ -116,9 +126,8 @@ fun HotspotScreen(
         AdbPairingService.submit(ctx, code)
     }
 
-    // 已配对未连接时自动重连：进程被杀重开/无线调试刚就绪免手点。
+    // 已配对未连接时自动重连：进程被杀重开/无线调试刚打开（分屏开完开关回来）免手点。
     // 节流 15s：reconnect 失败→busy 翻转会重触发本 effect，不节流会无限循环。
-    // 无线调试刚被用户打开时也会在这里自动连上，不用再手点「连接 ADB 服务」。
     LaunchedEffect(adb.paired, adb.connected, adb.busy, adb.wirelessDebuggingEnabled) {
         if (portMode || pairingStage || adb.connected || adb.busy || !adb.wirelessDebuggingEnabled) return@LaunchedEffect
         val now = android.os.SystemClock.elapsedRealtime()
@@ -141,6 +150,8 @@ fun HotspotScreen(
         startSplitPair()
     }
 
+    val wirelessOff = !portMode && !adb.wirelessDebuggingEnabled
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -151,46 +162,39 @@ fun HotspotScreen(
     ) {
         Spacer(Modifier.height(D.gap))
 
-        SectionCard(title = "ADB 调试通道") {
-            StatusRow(
-                label = "状态",
-                value = adbStatusText(
-                    portMode = portMode,
-                    paired = adb.paired,
-                    connected = adb.connected,
-                    busy = adb.busy,
-                    pairing = pairing.active,
-                ),
-                valueColor = when {
-                    adb.connected -> AppTheme.stateConnected
-                    pairing.active || adb.busy -> AppTheme.stateConnecting
-                    else -> scheme.onSurface
-                },
+        SectionCard(title = "无线共享") {
+            ShareSteps(
+                paired = adb.paired,
+                connected = adb.connected,
+                sharing = shareUp,
+                portMode = portMode,
+            )
+            Spacer(Modifier.height(D.s8))
+
+            val (headline, headlineColor) = when {
+                portMode -> "端口模式下没有 VPN 接口，共享不可用" to AppTheme.stateConnecting
+                wirelessOff -> "无线调试未开启" to scheme.error
+                pairingStage && pairing.active -> "输入系统弹窗里的 6 位配对码" to AppTheme.stateConnecting
+                pairingStage -> "第一步：分屏配对无线调试" to scheme.onSurface
+                !adb.connected -> "第二步：连接 ADB 服务" to scheme.onSurface
+                shareUp -> sessionStatusText(true, false, session.clientCount) to AppTheme.stateConnected
+                else -> "第三步：开始共享" to scheme.onSurface
+            }
+            Text(
+                text = headline,
+                color = headlineColor,
+                style = MaterialTheme.typography.titleMedium,
             )
 
-            // 无线调试关闭 = 后面每一步都做不了：状态下面先提示 + 给入口，别等点了才发现
-            if (!portMode && !adb.wirelessDebuggingEnabled) {
-                Text(
-                    text = "系统「无线调试」已关闭，请在开发者选项里打开无线调试",
-                    color = scheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = D.s4),
-                )
-                TextButton(
-                    onClick = { AdbSettings.open(ctx) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("去开启无线调试") }
-            }
-
             if (portMode) {
-                Hint("端口模式下没有 VPN 接口，共享不可用。请先在「设置 → 连接模式」切回 VPN 模式。")
-            } else if (pairingStage) {
-                val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
-                if (!adb.wirelessDebuggingEnabled) {
-                    ActionButton("分屏配对", enabled = false) { startSplitPair() }
-                    Hint("打开「无线调试」后才能配对")
-                } else if (pairing.active) {
-                    // 分屏后本页只剩半屏高：输入框和确认按钮放最上面，别的都往后排
+                Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
+            } else if (wirelessOff) {
+                Hint("所有步骤都依赖无线调试，先分屏把它打开")
+                ActionButton("分屏打开无线调试") { AdbSettings.open(ctx, adjacent = true) }
+                Hint("开关在下半屏的无线调试页里；打开后回到本页自动继续")
+            } else when {
+                pairingStage && pairing.active -> {
+                    // 分屏后本页只剩半屏高：输入框和确认按钮放最上面
                     OutlinedTextField(
                         value = code,
                         onValueChange = { code = it.filter(Char::isDigit).take(6) },
@@ -207,18 +211,9 @@ fun HotspotScreen(
                     }
                     if (pairing.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
                     Hint(pairing.status)
-                    if (blocked == true) {
-                        Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
-                        TextButton(
-                            onClick = { AdbSettings.openPermEditor(ctx) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("去开启后台弹出界面") }
-                    }
-                    TextButton(
-                        onClick = startSplitPair,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("重新分屏") }
-                } else {
+                }
+                pairingStage -> {
+                    val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
                     ActionButton("分屏配对") { startSplitPair() }
                     when (blocked) {
                         true -> {
@@ -231,138 +226,111 @@ fun HotspotScreen(
                         null -> Hint("分屏需允许「后台弹出界面」，否则会全屏打开设置页")
                         false -> Unit
                     }
-                    Hint("点开后上边是无线调试页：点「使用配对码配对设备」，配对码弹窗留在上边，下边在这里输码。")
+                    Hint("上半屏点「使用配对码配对设备」，配对码弹窗留在上边，下边在这里输码。")
                 }
-            } else if (!adb.connected) {
-                if (adb.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
-                ActionButton("连接 ADB 服务", enabled = !adb.busy && adb.wirelessDebuggingEnabled) {
-                    AdbAccess.reconnect(force = true)
+                !adb.connected -> {
+                    if (adb.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
+                    ActionButton("连接 ADB 服务", enabled = !adb.busy) {
+                        AdbAccess.reconnect(force = true)
+                    }
+                    if (adb.error.isNotBlank()) {
+                        Text(
+                            text = adb.error,
+                            color = scheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = D.s4),
+                        )
+                    }
+                    Hint("无线调试打开后回本页会自动连接")
                 }
-                if (adb.error.isNotBlank()) {
-                    Text(
-                        text = adb.error,
-                        color = scheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = D.s4),
-                    )
+                else -> {
+                    if (shareBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
+                    if (shareUp) {
+                        StatusRow("接口", session.interfaceName.ifBlank { "—" })
+                        StatusRow(
+                            label = "流量",
+                            value = "↑ ${Traffic.format(session.traffic.up)}  ↓ ${Traffic.format(session.traffic.down)}",
+                        )
+                        StatusRow(
+                            label = "速率",
+                            value = "↑ ${Traffic.formatSpeed(session.speed.up)}  ↓ ${Traffic.formatSpeed(session.speed.down)}",
+                        )
+                    }
+                    val shareTransition = swapTransition()
+                    AnimatedContent(
+                        targetState = shareUp,
+                        transitionSpec = { shareTransition },
+                        label = "share-action",
+                    ) { up ->
+                        Column {
+                            if (up) {
+                                ActionButton("停止共享") { SessionService.stop(ctx) }
+                            } else {
+                                ActionButton(
+                                    text = if (shareBusy) "正在开启…" else "开始共享",
+                                    enabled = vpnConnected && !shareBusy && customNodeReady,
+                                ) {
+                                    lastShareClickAt = android.os.SystemClock.elapsedRealtime()
+                                    SessionService.start(ctx)
+                                }
+                                if (!vpnConnected) Hint("需要先在连接页连上 VPN")
+                                if (vpnConnected && !customNodeReady) {
+                                    Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
+                                }
+                                if (vpnConnected && customNodeReady && !batteryOk) {
+                                    Hint("建议允许后台运行：手机放一边几分钟后系统会杀掉 App，共享随之中断")
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                ctx.startActivity(
+                                                    Intent(
+                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                        Uri.parse("package:" + ctx.packageName),
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("去设置省电策略") }
+                                }
+                            }
+                        }
+                    }
                 }
-                TextButton(
-                    onClick = rePair,
-                    enabled = !adb.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("重新配对") }
-            } else {
-                TextButton(
-                    onClick = rePair,
-                    enabled = !shareUp && !adb.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("重新配对") }
             }
-        }
 
-        Spacer(Modifier.height(D.gap))
-
-        SectionCard(title = "共享会话") {
-            StatusRow(
-                label = "状态",
-                value = sessionStatusText(shareUp, shareBusy, session.clientCount),
-                valueColor = when {
-                    shareUp -> AppTheme.stateConnected
-                    shareBusy -> AppTheme.stateConnecting
-                    else -> scheme.onSurface
-                },
-            )
-            if (shareBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
-            if (shareUp) {
-                StatusRow("接口", session.interfaceName.ifBlank { "—" })
-                StatusRow(
-                    label = "流量",
-                    value = "↑ ${Traffic.format(session.traffic.up)}  ↓ ${Traffic.format(session.traffic.down)}",
-                )
-                StatusRow(
-                    label = "速率",
-                    value = "↑ ${Traffic.formatSpeed(session.speed.up)}  ↓ ${Traffic.formatSpeed(session.speed.down)}",
-                )
-            }
-            if (session.detail.isNotBlank() && !shareUp && session.lastError.isBlank()) {
-                Hint(session.detail)
-            }
-            // lastError 是 TetherSession 异常停止后留下的终态：一直挂着会变成「ADB 已连接
-            // 却报无线调试不可用」的错觉，只在真正尝试共享（LOADING）或刚失败时展示
-            val showError = session.lastError.isNotBlank() &&
-                (shareBusy || session.status == UiStatus.ERROR || shareAttemptFresh)
-            if (showError) {
+            // lastError 是 TetherSession 异常停止后的终态：只在真正尝试共享或刚失败时展示
+            if (showShareError) {
                 Text(
                     text = shareErrorSummary(session.lastError),
                     color = scheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = D.s4),
                 )
-                var showRawError by rememberSaveable { mutableStateOf(false) }
-                TextButton(onClick = { showRawError = !showRawError }) {
-                    Text(if (showRawError && session.lastError.isNotBlank()) "收起错误详情" else "错误详情")
+            }
+
+            // 次要操作收进一行安静的文字按钮（FlClash：主卡只留主操作）
+            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(D.s8)) {
+                if (!portMode && adb.wirelessDebuggingEnabled && pairingStage && pairing.active) {
+                    TextButton(onClick = startSplitPair) { Text("重新分屏") }
                 }
-                if (showRawError) {
-                    SelectionContainer {
-                        Text(
-                            text = session.lastError,
-                            color = scheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = D.s4),
-                        )
+                if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !adb.busy) {
+                    TextButton(onClick = rePair) { Text("重新配对") }
+                }
+                if (showShareError || adb.error.isNotBlank()) {
+                    TextButton(onClick = { errorDetailOpen = !errorDetailOpen }) {
+                        Text(if (errorDetailOpen) "收起错误详情" else "错误详情")
                     }
                 }
             }
-
-            // 按钮常驻：没满足条件就禁用并说明差什么，别把「开始共享」藏起来
-            val shareTransition = swapTransition()
-            AnimatedContent(
-                targetState = shareUp,
-                transitionSpec = { shareTransition },
-                label = "share-action",
-            ) { up ->
-                Column {
-                    if (up) {
-                        ActionButton("停止共享") { SessionService.stop(ctx) }
-                    } else {
-                        ActionButton(
-                            text = if (shareBusy) "正在开启…" else "开始共享",
-                            enabled = !portMode && adb.connected && vpnConnected && !shareBusy && customNodeReady,
-                        ) {
-                            lastShareClickAt = android.os.SystemClock.elapsedRealtime()
-                            SessionService.start(ctx)
-                        }
-                        if (portMode) {
-                            Hint("端口模式下没有 VPN 接口，共享不可用")
-                        } else {
-                            if (!adb.connected) {
-                                Hint(
-                                    if (!adb.paired) "先在上面「ADB 调试通道」完成分屏配对"
-                                    else "先在上面「ADB 调试通道」连接 ADB 服务",
-                                )
-                            }
-                            if (!vpnConnected) Hint("需要先在连接页连上 VPN")
-                            if (vpnConnected && !customNodeReady) {
-                                Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
-                            }
-                            if (adb.connected && vpnConnected && customNodeReady && !batteryOk) {
-                                Hint("建议允许后台运行：手机放一边几分钟后系统会杀掉 App，共享随之中断")
-                                TextButton(
-                                    onClick = {
-                                        runCatching {
-                                            ctx.startActivity(
-                                                Intent(
-                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                    Uri.parse("package:" + ctx.packageName),
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("去设置省电策略") }
-                            }
-                        }
-                    }
+            if (errorDetailOpen) {
+                SelectionContainer {
+                    Text(
+                        text = listOf(session.lastError, adb.error)
+                            .firstOrNull { it.isNotBlank() } ?: "",
+                        color = scheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         }
@@ -382,11 +350,87 @@ fun HotspotScreen(
     }
 }
 
+/** 三步进度：配对无线调试 → 连接 ADB → 开始共享。完成的步骤打勾，当前步骤高亮。 */
+@Composable
+private fun ShareSteps(paired: Boolean, connected: Boolean, sharing: Boolean, portMode: Boolean) {
+    val done = listOf(paired, connected, sharing)
+    val labels = listOf("配对", "连接", "共享")
+    val current = done.indexOfFirst { !it }.let { if (it < 0) labels.lastIndex else it }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        labels.forEachIndexed { i, label ->
+            StepChip(
+                index = i,
+                label = label,
+                done = done[i] && !portMode,
+                current = !portMode && i == current,
+            )
+            if (i < labels.lastIndex) {
+                Box(
+                    Modifier
+                        .padding(horizontal = D.s4)
+                        .height(2.dp)
+                        .weight(1f)
+                        .background(
+                            if (done[i] && !portMode) AppTheme.stateConnected
+                            else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepChip(index: Int, label: String, done: Boolean, current: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val circleColor by animateColorAsState(
+        targetValue = when {
+            done -> AppTheme.stateConnected
+            current -> scheme.primary
+            else -> scheme.surfaceContainerHigh
+        },
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "step-color-$index",
+    )
+    val textColor = when {
+        done -> AppTheme.stateConnected
+        current -> scheme.primary
+        else -> scheme.onSurfaceVariant
+    }
+    // 圆点里的序号会随系统字号变大，直径也跟着放大，否则数字被圆裁掉
+    val dot = 24.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(dot)
+                .background(circleColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (done) "✓" else "${index + 1}",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (done || current) Color.White else scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            maxLines = 1,
+            modifier = Modifier.padding(top = D.s4),
+        )
+    }
+}
+
 /** 错误原文里的异常名对用户没意义，映射成一句能行动的话；原文收在「错误详情」里。 */
 private fun shareErrorSummary(raw: String): String = when {
-    raw.contains("无线调试", ignoreCase = false) -> "无线调试不可用：在开发者选项里打开无线调试后，回到上面点「连接 ADB 服务」"
+    raw.contains("无线调试", ignoreCase = false) -> "无线调试不可用：用上面的「分屏打开无线调试」把开关打开"
     raw.contains("VPN", ignoreCase = true) -> "VPN 通道异常：请先在连接页连上 VPN 再开始共享"
-    raw.contains("Permission", ignoreCase = true) || raw.contains("ADB", ignoreCase = true) -> "ADB 连接不可用：确认无线调试已打开，必要时在上面重新配对"
+    raw.contains("Permission", ignoreCase = true) || raw.contains("ADB", ignoreCase = true) -> "ADB 连接不可用：确认无线调试已打开，必要时重新配对"
     raw.contains("hotspot", ignoreCase = true) || raw.contains("Downstream", ignoreCase = true) || raw.contains("热点", ignoreCase = false) -> "热点操作失败：系统拒绝开启或保持热点，可重试或在系统设置里手动开热点"
     raw.contains("verifyUpstream", ignoreCase = true) -> "热点出口切换失败：系统没有把上游切到 VPN，重试一次"
     else -> "共享失败"
@@ -480,22 +524,9 @@ private fun ClientRow(client: ClientInfo) {
     )
 }
 
-private fun adbStatusText(
-    portMode: Boolean,
-    paired: Boolean,
-    connected: Boolean,
-    busy: Boolean,
-    pairing: Boolean,
-): String = when {
-    portMode -> "端口模式"
-    !paired -> if (pairing) "配对中" else "未配对"
-    !connected -> if (busy) "连接中…" else "已配对，未连接"
-    else -> "已连接"
-}
-
 private fun sessionStatusText(up: Boolean, busy: Boolean, clients: Int): String = when {
-    up -> if (clients > 0) "共享中 · $clients 台设备" else "共享中 · 等待设备"
     busy -> "正在开启…"
+    up -> if (clients > 0) "共享中 · $clients 台设备" else "共享中 · 等待设备"
     else -> "未开启"
 }
 
