@@ -62,7 +62,7 @@ fun SettingsScreen(
 ) {
     val ctx = LocalContext.current
     var permExpanded by rememberSaveable { mutableStateOf(false) }
-    val missing = state.permissions.count { !it.granted }
+    val missing = state.permissions.count { !it.granted && !it.optional }
 
     Column(
         modifier = modifier
@@ -139,10 +139,10 @@ fun SettingsScreen(
                                 iconRes = permissionIcon(perm.key),
                                 title = perm.title,
                                 value = (if (perm.granted) "已开启" else "未开启") + " · " + perm.detail,
-                                valueColor = if (perm.granted) {
-                                    AppTheme.stateConnected
-                                } else {
-                                    AppTheme.stateConnecting
+                                valueColor = when {
+                                    perm.granted -> AppTheme.stateConnected
+                                    perm.optional -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    else -> AppTheme.stateConnecting
                                 },
                                 onClick = { actions.onPermissionClick(perm.key) },
                             )

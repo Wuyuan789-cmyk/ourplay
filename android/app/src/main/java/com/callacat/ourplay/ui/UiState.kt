@@ -132,6 +132,8 @@ data class PermissionUi(
     /** 用途说明（很短，跟在状态后面一行显示）。 */
     val detail: String,
     val granted: Boolean,
+    /** 仅特定模式需要（如精确闹钟只在端口模式用）：未开启不计入「N 项未开启」、不用警示色。 */
+    val optional: Boolean = false,
 )
 
 /** 设置页状态。 */

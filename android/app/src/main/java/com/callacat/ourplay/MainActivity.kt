@@ -1266,14 +1266,13 @@ class MainActivity : AppCompatActivity() {
         PermissionUi(
             key = PERM_BATTERY,
             title = "电池优化豁免",
-            detail = if (isIgnoringBatteryOptimizations()) {
-                "后台不被系统冻结"
-            } else if (prefs().getBoolean(PREF_BATTERY_ASKED, false)) {
+            detail = when {
+                isIgnoringBatteryOptimizations() -> "后台不被系统冻结"
                 // 已引导过但系统仍报未豁免：部分 ROM 把授权记在自家白名单里，
                 // 系统 API 查不到。这里如实提示，避免用户以为没给过。
-                "已申请过（系统未回传，可去列表核对）"
-            } else {
-                "后台不被系统冻结"
+                prefs().getBoolean(PREF_BATTERY_ASKED, false) -> "已申请过（系统未回传，可去列表核对）"
+                // 系统特殊权限，App 不能弹窗申请，只能由用户去系统页手动开
+                else -> "系统特殊权限：需在电池优化页手动设为无限制"
             },
             granted = isIgnoringBatteryOptimizations(),
         ),
@@ -1286,11 +1285,16 @@ class MainActivity : AppCompatActivity() {
         PermissionUi(
             key = PERM_ALARM,
             title = "精确闹钟",
-            detail = "仅端口模式的保活闹钟",
+            detail = if (mode == ConnMode.MODE_PORT) {
+                "端口模式保活闹钟（系统特殊权限，需在系统页手动开启）"
+            } else {
+                "仅端口模式的保活闹钟，VPN 模式不需要"
+            },
             granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 runCatching {
                     getSystemService(android.app.AlarmManager::class.java).canScheduleExactAlarms()
                 }.getOrDefault(true),
+            optional = mode != ConnMode.MODE_PORT,
         ),
         PermissionUi(
             key = PERM_INFO,
