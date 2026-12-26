@@ -141,22 +141,19 @@ fun HotspotScreen(
     ) {
         Spacer(Modifier.height(D.gap))
 
-        SectionCard(title = "热点共享") {
+        SectionCard(title = "ADB 调试通道") {
             StatusRow(
                 label = "状态",
-                value = shareStatusText(
+                value = adbStatusText(
                     portMode = portMode,
                     paired = adb.paired,
                     connected = adb.connected,
                     busy = adb.busy,
                     pairing = pairing.active,
-                    shareUp = shareUp,
-                    shareBusy = shareBusy,
-                    clients = session.clientCount,
                 ),
                 valueColor = when {
-                    adb.connected || shareUp -> AppTheme.stateConnected
-                    pairing.active || adb.busy || shareBusy -> AppTheme.stateConnecting
+                    adb.connected -> AppTheme.stateConnected
+                    pairing.active || adb.busy -> AppTheme.stateConnecting
                     else -> scheme.onSurface
                 },
             )
@@ -228,30 +225,51 @@ fun HotspotScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("重新配对") }
             } else {
-                if (shareBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
-                if (shareUp) {
-                    StatusRow("接口", session.interfaceName.ifBlank { "—" })
-                    StatusRow(
-                        label = "流量",
-                        value = "↑ ${Traffic.format(session.traffic.up)}  ↓ ${Traffic.format(session.traffic.down)}",
-                    )
-                    StatusRow(
-                        label = "速率",
-                        value = "↑ ${Traffic.formatSpeed(session.speed.up)}  ↓ ${Traffic.formatSpeed(session.speed.down)}",
-                    )
-                }
-                if (session.detail.isNotBlank() && !shareUp && session.lastError.isBlank()) {
-                    Hint(session.detail)
-                }
-                if (session.lastError.isNotBlank()) {
-                    Text(
-                        text = session.lastError,
-                        color = scheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = D.s4),
-                    )
-                }
+                TextButton(
+                    onClick = rePair,
+                    enabled = !shareUp && !adb.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("重新配对") }
+            }
+        }
 
+        Spacer(Modifier.height(D.gap))
+
+        SectionCard(title = "共享会话") {
+            StatusRow(
+                label = "状态",
+                value = sessionStatusText(shareUp, shareBusy, session.clientCount),
+                valueColor = when {
+                    shareUp -> AppTheme.stateConnected
+                    shareBusy -> AppTheme.stateConnecting
+                    else -> scheme.onSurface
+                },
+            )
+            if (shareBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
+            if (shareUp) {
+                StatusRow("接口", session.interfaceName.ifBlank { "—" })
+                StatusRow(
+                    label = "流量",
+                    value = "↑ ${Traffic.format(session.traffic.up)}  ↓ ${Traffic.format(session.traffic.down)}",
+                )
+                StatusRow(
+                    label = "速率",
+                    value = "↑ ${Traffic.formatSpeed(session.speed.up)}  ↓ ${Traffic.formatSpeed(session.speed.down)}",
+                )
+            }
+            if (session.detail.isNotBlank() && !shareUp && session.lastError.isBlank()) {
+                Hint(session.detail)
+            }
+            if (session.lastError.isNotBlank()) {
+                Text(
+                    text = session.lastError,
+                    color = scheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = D.s4),
+                )
+            }
+
+            if (!portMode && adb.connected) {
                 val shareTransition = swapTransition()
                 AnimatedContent(
                     targetState = shareUp,
@@ -289,33 +307,29 @@ fun HotspotScreen(
                         }
                     }
                 }
-                TextButton(
-                    onClick = rePair,
-                    enabled = !shareUp && !adb.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("重新配对") }
             }
         }
         Spacer(Modifier.height(D.gap))
     }
 }
 
-private fun shareStatusText(
+private fun adbStatusText(
     portMode: Boolean,
     paired: Boolean,
     connected: Boolean,
     busy: Boolean,
     pairing: Boolean,
-    shareUp: Boolean,
-    shareBusy: Boolean,
-    clients: Int,
 ): String = when {
     portMode -> "端口模式"
     !paired -> if (pairing) "配对中" else "未配对"
     !connected -> if (busy) "连接中…" else "已配对，未连接"
-    shareUp -> if (clients > 0) "共享中 · $clients 台设备" else "共享中 · 等待设备"
-    shareBusy -> "正在开启…"
-    else -> "ADB 已连接"
+    else -> "已连接"
+}
+
+private fun sessionStatusText(up: Boolean, busy: Boolean, clients: Int): String = when {
+    up -> if (clients > 0) "共享中 · $clients 台设备" else "共享中 · 等待设备"
+    busy -> "正在开启…"
+    else -> "未开启"
 }
 
 /** 状态行：值随数据变化淡入淡出，颜色也做渐变（连接/告警/常态）。 */
