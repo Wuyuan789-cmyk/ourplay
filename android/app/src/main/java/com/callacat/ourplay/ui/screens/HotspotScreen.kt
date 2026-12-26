@@ -1,6 +1,7 @@
 package com.callacat.ourplay.ui.screens
 
 import android.app.NotificationManager
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -255,6 +256,14 @@ fun HotspotScreen(
                             ActionButton("开始配对") {
                                 AdbSettings.open(ctx)
                                 AdbPairingService.start(ctx)
+                            }
+                            // 12L+ 可以直接把无线调试页拉到另一半窗口（系统自动分屏），
+                            // 配对码弹窗留在设置侧，本页输码不用手点最近任务
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) {
+                                ActionButton("分屏配对（自动分屏）") {
+                                    AdbSettings.open(ctx, adjacent = true)
+                                    AdbPairingService.start(ctx)
+                                }
                             }
                             Hint("点开后：无线调试 →「使用配对码配对设备」，下拉通知栏输码；别切回本应用，配对弹窗会被关掉")
                             if (!notificationsEnabled(ctx)) {
