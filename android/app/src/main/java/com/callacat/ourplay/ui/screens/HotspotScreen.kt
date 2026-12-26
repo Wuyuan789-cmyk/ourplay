@@ -269,26 +269,35 @@ fun HotspotScreen(
                 )
             }
 
-            if (!portMode && adb.connected) {
-                val shareTransition = swapTransition()
-                AnimatedContent(
-                    targetState = shareUp,
-                    transitionSpec = { shareTransition },
-                    label = "share-action",
-                ) { up ->
-                    Column {
-                        if (up) {
-                            ActionButton("停止共享") { SessionService.stop(ctx) }
+            // 按钮常驻：没满足条件就禁用并说明差什么，别把「开始共享」藏起来
+            val shareTransition = swapTransition()
+            AnimatedContent(
+                targetState = shareUp,
+                transitionSpec = { shareTransition },
+                label = "share-action",
+            ) { up ->
+                Column {
+                    if (up) {
+                        ActionButton("停止共享") { SessionService.stop(ctx) }
+                    } else {
+                        ActionButton(
+                            text = if (shareBusy) "正在开启…" else "开始共享",
+                            enabled = !portMode && adb.connected && vpnConnected && !shareBusy && customNodeReady,
+                        ) { SessionService.start(ctx) }
+                        if (portMode) {
+                            Hint("端口模式下没有 VPN 接口，共享不可用")
                         } else {
-                            ActionButton(
-                                text = if (shareBusy) "正在开启…" else "开始共享",
-                                enabled = vpnConnected && !shareBusy && customNodeReady,
-                            ) { SessionService.start(ctx) }
+                            if (!adb.connected) {
+                                Hint(
+                                    if (!adb.paired) "先在上面「ADB 调试通道」完成分屏配对"
+                                    else "先在上面「ADB 调试通道」连接 ADB 服务",
+                                )
+                            }
                             if (!vpnConnected) Hint("需要先在连接页连上 VPN")
                             if (vpnConnected && !customNodeReady) {
                                 Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
                             }
-                            if (vpnConnected && customNodeReady && !batteryOk) {
+                            if (adb.connected && vpnConnected && customNodeReady && !batteryOk) {
                                 Hint("建议允许后台运行：手机放一边几分钟后系统会杀掉 App，共享随之中断")
                                 TextButton(
                                     onClick = {
