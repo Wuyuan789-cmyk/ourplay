@@ -43,6 +43,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.CustomNode
 import com.callacat.ourplay.R
 import com.callacat.ourplay.SubscriptionProfile
+import dev.shizzi.Traffic
 import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.SectionCard
@@ -372,6 +374,40 @@ private fun SubscriptionCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            // 流量用量：来自订阅响应头 subscription-userinfo（机场没给就不显示这一段）
+            if (profile.hasUsage) {
+                Spacer(Modifier.height(D.s12))
+                val ratio = if (profile.total > 0) (profile.used.toFloat() / profile.total) else 0f
+                val nearFull = ratio >= 0.9f
+                if (profile.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { ratio.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (nearFull) scheme.error else scheme.primary,
+                    )
+                    Spacer(Modifier.height(D.s4))
+                }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = if (profile.total > 0) {
+                            "已用 ${Traffic.format(profile.used)} / ${Traffic.format(profile.total)}"
+                        } else {
+                            "已用 ${Traffic.format(profile.used)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (nearFull) scheme.error else scheme.onSurfaceVariant,
+                    )
+                    profile.expireText()?.let { expire ->
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = expire,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 

@@ -36,6 +36,27 @@ data class SubscriptionProfile(
     /** 已用流量合计。 */
     val used: Long get() = upload + download
 
+    /** 是否有可展示的用量数据（机场没回 subscription-userinfo 就不显示）。 */
+    val hasUsage: Boolean get() = used > 0 || total > 0
+
+    /**
+     * 到期文案：expireAt=0（机场没给）返回 null；剩余按天向下取整，
+     * 超过 60 天改显示具体日期，避免「剩余 365 天」这种长尾。
+     */
+    fun expireText(now: Long = System.currentTimeMillis()): String? {
+        if (expireAt <= 0L) return null
+        return when (val days = (expireAt * 1000 - now) / 86_400_000L) {
+            in Long.MIN_VALUE..-1 -> "已过期"
+            0L -> "今天到期"
+            in 1..60 -> "剩余 $days 天"
+            else -> {
+                val date = java.time.Instant.ofEpochSecond(expireAt)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                "$date 到期"
+            }
+        }
+    }
+
     /** 是否到了该更新的时间。 */
     fun due(now: Long = System.currentTimeMillis()): Boolean {
         if (!autoUpdate) return false
