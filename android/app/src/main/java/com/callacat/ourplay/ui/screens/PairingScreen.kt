@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -58,6 +59,8 @@ fun PairingScreen(onOpenSettings: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            // 分屏下半屏贴屏幕底：不给 systemBars 留白会把「打开无线调试设置」压进手势条里
+            .systemBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = D.screenH),
@@ -74,7 +77,7 @@ fun PairingScreen(onOpenSettings: () -> Unit) {
                     color = AppTheme.stateConnected,
                 )
                 if (pairing.status.isNotBlank()) Hint(pairing.status)
-                Hint("按返回键退出上面的设置页，回到主界面")
+                Hint("在上半屏的设置页按返回退出，应用自动回到全屏")
             } else {
                 OutlinedTextField(
                     value = code,

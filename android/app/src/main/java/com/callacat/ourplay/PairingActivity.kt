@@ -31,6 +31,21 @@ class PairingActivity : AppCompatActivity() {
         setContent {
             OurplayTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    // 配对成功后焦点在本页（刚输完码），用户习惯性按返回会先退出本窗格——
+                    // 分屏里本任务先走会让 MIUI 把别的任务拉进空槽位，主界面卡在半屏。
+                    // 分屏中拦截返回并引导先退设置页；非分屏（分屏被 ROM 拦截时）正常 finish。
+                    androidx.activity.compose.PredictiveBackHandler { progress ->
+                        progress.collect { }
+                        if (isInMultiWindowMode) {
+                            android.widget.Toast.makeText(
+                                this@PairingActivity,
+                                "先在上半屏的设置页按返回退出，应用会自动回来",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            finish()
+                        }
+                    }
                     PairingScreen(onOpenSettings = { AdbSettings.open(this@PairingActivity, adjacent = true) })
                 }
             }
