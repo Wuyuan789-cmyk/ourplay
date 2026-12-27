@@ -1,9 +1,6 @@
 package com.callacat.ourplay.ui.screens
 
 import android.content.Intent
-import android.net.Uri
-import android.os.PowerManager
-import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -30,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,12 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.theme.AnimatedValueText
@@ -87,17 +80,6 @@ fun HotspotScreen(
     val pairing by AdbPairingService.state.collectAsState()
     val session by SessionService.liveState.collectAsState()
     var errorDetailOpen by rememberSaveable { mutableStateOf(false) }
-
-    // 共享期间手机被放到一边，是系统省电杀进程的高发场景：给电池优化白名单引导。
-    var batteryOk by remember { mutableStateOf(isIgnoringBatteryOptimizations(ctx)) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) batteryOk = isIgnoringBatteryOptimizations(ctx)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     val shareUp = session.status == UiStatus.CONNECTED
     val shareBusy = session.status == UiStatus.LOADING
@@ -235,22 +217,6 @@ fun HotspotScreen(
                                 if (!vpnConnected) Hint("需要先在连接页连上 VPN")
                                 if (vpnConnected && !customNodeReady) {
                                     Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
-                                }
-                                if (vpnConnected && customNodeReady && !batteryOk) {
-                                    Hint("建议允许后台运行：手机放一边几分钟后系统会杀掉 App，共享随之中断")
-                                    TextButton(
-                                        onClick = {
-                                            runCatching {
-                                                ctx.startActivity(
-                                                    Intent(
-                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                        Uri.parse("package:" + ctx.packageName),
-                                                    ),
-                                                )
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) { Text("去设置省电策略") }
                                 }
                             }
                         }
@@ -525,10 +491,6 @@ private fun StatusRow(label: String, value: String, valueColor: Color = Color.Un
 
 /** 共享页自动重连的节流锚点（文件级：切页重建 remember 不至于丢）。 */
 private var lastAutoReconnectAt = 0L
-
-private fun isIgnoringBatteryOptimizations(ctx: android.content.Context): Boolean =
-    ctx.getSystemService(PowerManager::class.java)
-        ?.isIgnoringBatteryOptimizations(ctx.packageName) == true
 
 @Composable
 internal fun Hint(text: String) {
