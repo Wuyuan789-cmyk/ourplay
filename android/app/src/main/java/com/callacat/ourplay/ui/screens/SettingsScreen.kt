@@ -179,7 +179,7 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 ListItem(
-                    headlineContent = { Text("版本", style = MaterialTheme.typography.bodyLarge) },
+                    headlineContent = { Text("版本", style = MaterialTheme.typography.titleMedium) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -248,7 +248,7 @@ private fun SettingRow(
         headlineContent = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

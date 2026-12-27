@@ -362,7 +362,7 @@ private fun SubscriptionCard(
                 ) {
                     Text(
                         text = profile.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.titleMedium,
                         color = scheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
