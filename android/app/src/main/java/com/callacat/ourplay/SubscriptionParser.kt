@@ -356,6 +356,20 @@ object SubscriptionParser {
                         skippedProtocols["tuic"] = (skippedProtocols["tuic"] ?: 0) + 1
                     } else out += n.copy(name = qualify(tag, n.name))
                 }
+                line.startsWith("hysteria://") -> {
+                    val n = parseHysteriaUri(line)
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["hysteria"] = (skippedProtocols["hysteria"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
+                }
+                line.startsWith("anytls://") -> {
+                    val n = parseAnytlsUri(line)
+                    if (n == null) {
+                        skipped++
+                        skippedProtocols["anytls"] = (skippedProtocols["anytls"] ?: 0) + 1
+                    } else out += n.copy(name = qualify(tag, n.name))
+                }
                 line.startsWith("ssr://") -> {
                     val n = parseSsrUri(line)
                     if (n == null) {
@@ -500,6 +514,67 @@ object SubscriptionParser {
             "udp-relay-mode" to q["udp_relay_mode"].orEmpty().ifBlank { null },
         )
         return CustomNode(name = name, host = host, port = port, password = pass, protocol = "tuic", raw = raw)
+    }
+
+    /**
+     * hysteria://host:port/?auth=&peer=&upmbps=&downmbps=&alpn=h3&insecure=1&obfs=salamander&obfs-param=&protocol=#name
+     *
+     * hysteria v1 官方客户端 URI。up/down 是 mihomo 的必填字段（Speed() 解析失败节点会加载失败），
+     * URI 没带 upmbps/downmbps 时按官方客户端默认 100 Mbps。
+     */
+    private fun parseHysteriaUri(line: String): CustomNode? {
+        val body = line.substringAfter("://")
+        val name = cleanName(decodePercent(body.substringAfter('#', "").ifBlank { "hysteria" }))
+        val core = body.substringBefore('#').substringBefore('?').removeSuffix("/")
+        val q = queryOf(body.substringBefore('#'))
+        val host = core.substringBeforeLast(':')
+        val port = core.substringAfterLast(':').toIntOrNull() ?: return null
+        if (host.isBlank() || port <= 0) return null
+        val auth = q["auth"].orEmpty()
+        val alpn = q["alpn"].orEmpty().split(',').map { it.trim() }.filter { it.isNotBlank() }
+        val raw = yamlOf(
+            "type" to "hysteria",
+            "server" to host,
+            "port" to port,
+            "auth-str" to auth.ifBlank { null },
+            "up" to (q["upmbps"].orEmpty().ifBlank { "100" } + " Mbps"),
+            "down" to (q["downmbps"].orEmpty().ifBlank { "100" } + " Mbps"),
+            "sni" to (q["peer"] ?: q["sni"]).orEmpty().ifBlank { null },
+            "alpn" to alpn.takeIf { it.isNotEmpty() },
+            "skip-cert-verify" to if (q["insecure"] == "1" || q["allowInsecure"] == "1") true else null,
+            // mihomo 的 obfs 字段是 XPlus 混淆的密码（对应 URI 的 obfs-param），不是 obfs 类型名
+            "obfs" to q["obfs-param"].orEmpty().ifBlank { null },
+            "protocol" to q["protocol"].orEmpty().ifBlank { null },
+        )
+        return CustomNode(name = name, host = host, port = port, password = auth, protocol = "hysteria", raw = raw)
+    }
+
+    /**
+     * anytls://password@host:port/?sni=&insecure=1&udp=1&fp=chrome#name
+     */
+    private fun parseAnytlsUri(line: String): CustomNode? {
+        val body = line.substringAfter("://")
+        val name = cleanName(decodePercent(body.substringAfter('#', "").ifBlank { "anytls" }))
+        val core = body.substringBefore('#').substringBefore('?').removeSuffix("/")
+        val q = queryOf(body.substringBefore('#'))
+        val at = core.lastIndexOf('@')
+        if (at <= 0) return null
+        val password = decodePercent(core.substring(0, at))
+        val hostPort = core.substring(at + 1)
+        val host = hostPort.substringBeforeLast(':')
+        val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
+        if (host.isBlank() || port <= 0) return null
+        val raw = yamlOf(
+            "type" to "anytls",
+            "server" to host,
+            "port" to port,
+            "password" to password,
+            "sni" to q["sni"].orEmpty().ifBlank { null },
+            "skip-cert-verify" to if (q["insecure"] == "1" || q["allowInsecure"] == "1") true else null,
+            "udp" to if (q["udp"] == "1") true else null,
+            "client-fingerprint" to q["fp"].orEmpty().ifBlank { null },
+        )
+        return CustomNode(name = name, host = host, port = port, password = password, protocol = "anytls", raw = raw)
     }
 
     /** ssr://base64(host:port:protocol:method:obfs:base64pass/?obfsparam=&protoparam=&remarks=) */

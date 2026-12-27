@@ -5,6 +5,20 @@
 
 ## [未发布]
 
+### Security
+
+- 端口模式 SOCKS5 口令（0.0.0.0 监听凭据）从明文 prefs 迁入 SecurePrefs
+  （Keystore AES-GCM）；旧明文值读取时自动加密迁移
+
+### Added
+
+- 配对备选输入通道：配对服务的「配对状态」通知新增 RemoteInput「输入配对码」action，
+  ROM 拦截分屏时可直接在通知栏回码（PendingIntent 烤入 revision/port，服务被杀后可恢复）
+- 订阅解析支持 hysteria://（v1，auth/peer/upmbps/downmbps/obfs-param 映射 mihomo up/down
+  必填字段，缺省 100 Mbps）与 anytls://（password/sni/insecure/udp/fp）
+- 共享设备表显示真实设备名：shell 进程内 mDNS 监听（224.0.0.251:5353）解析
+  「<名字>.local」按报文源 IP 映射；MIUI/HyperOS 热点 dnsmasq 带 --dhcp-ignore-names
+  且无租约文件，DHCP 路线拿不到主机名；Android 客户端不播 mDNS 时回退 MAC OUI 猜测
 ## [1.5.1] - 2026-12-26
 
 ### Security

@@ -163,6 +163,23 @@ class AdbPairingService : Service() {
         val ready = ui.value.port > 0 && !ui.value.busy && !ui.value.finished
         val cancel = PendingIntent.getService(this, 42, Intent(this, AdbPairingService::class.java).setAction(CANCEL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // 分屏不可用（ROM 拦截/用户没开后台弹出界面）时的备选输入通道：通知栏 RemoteInput 直接回码。
+        // PendingIntent 必须可变（系统要往里填 RemoteInput 结果），并把 revision/port 烤进去：
+        // 服务被杀后凭通知回复时，onStartCommand 靠这两个 extras 从 savedEndpoint 恢复配对端口。
+        val reply: Notification.Action? = if (ready) {
+            val intent = Intent(this, AdbPairingService::class.java)
+                .setAction(REPLY)
+                .putExtra(REVISION, ui.value.revision)
+                .putExtra(PORT, ui.value.port)
+            val pi = PendingIntent.getService(this, 43, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+            Notification.Action.Builder(null, "输入配对码", pi)
+                .addRemoteInput(RemoteInput.Builder(CODE).setLabel("6 位配对码").build())
+                .setAllowGeneratedReplies(false)
+                .build()
+        } else {
+            null
+        }
         val builder = Notification.Builder(this, SEARCH_CHANNEL)
             .setSmallIcon(R.drawable.ic_tile_tethering)
             .setContentTitle(when { ui.value.finished -> "已配对"; ui.value.busy -> "配对中"; ready -> "等待输入配对码"; else -> "等待配对窗口" })
@@ -172,6 +189,7 @@ class AdbPairingService : Service() {
             .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(!alert).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setLocalOnly(true).setAllowSystemGeneratedContextualActions(false)
         if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        reply?.let { builder.addAction(it) }
         return builder.addAction(Notification.Action.Builder(null, "取消", cancel).build()).build()
     }
 

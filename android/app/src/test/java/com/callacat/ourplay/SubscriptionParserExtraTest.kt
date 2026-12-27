@@ -140,4 +140,68 @@ class SubscriptionParserExtraTest {
         assertEquals("vless", list[0].protocol)
         assertEquals("vmess", list[1].protocol)
     }
+    @Test
+    fun `hysteria v1 URI 解析为 mihomo 配置`() {
+        val parsed = SubscriptionParser.parse(
+            "hysteria://5.6.7.8:443/?auth=pw123&peer=sni.example.com&upmbps=50&downmbps=200&alpn=h3&insecure=1&obfs=salamander&obfs-param=obsecret&protocol=wechat-video#HY1",
+            "",
+        )
+        assertNotNull(parsed)
+        assertEquals(1, parsed!!.nodes.size)
+        val n = parsed.nodes.first()
+        assertEquals("hysteria", n.protocol)
+        assertEquals("5.6.7.8", n.host)
+        assertEquals(443, n.port)
+        assertEquals("pw123", n.password)
+        val raw = n.raw!!
+        assertTrue(raw.contains("type: hysteria"))
+        assertTrue(raw.contains("auth-str: pw123"))
+        assertTrue(raw.contains("up: 50 Mbps"))
+        assertTrue(raw.contains("down: 200 Mbps"))
+        assertTrue(raw.contains("sni: sni.example.com"))
+        assertTrue(raw.contains("alpn: [h3]"))
+        assertTrue(raw.contains("skip-cert-verify: true"))
+        assertTrue(raw.contains("obfs: obsecret"))
+        assertTrue(raw.contains("protocol: wechat-video"))
+    }
+
+    @Test
+    fun `hysteria v1 缺省带宽默认 100 Mbps`() {
+        val parsed = SubscriptionParser.parse("hysteria://1.2.3.4:8443", "")
+        assertNotNull(parsed)
+        assertEquals(1, parsed!!.nodes.size)
+        assertTrue(parsed.nodes[0].raw!!.contains("up: 100 Mbps"))
+        assertTrue(parsed.nodes[0].raw!!.contains("down: 100 Mbps"))
+    }
+
+    @Test
+    fun `anytls URI 解析为 mihomo 配置`() {
+        val parsed = SubscriptionParser.parse(
+            "anytls://secretpw@9.9.9.9:8443/?sni=t.example.com&insecure=1&udp=1&fp=chrome#AT1",
+            "",
+        )
+        assertNotNull(parsed)
+        assertEquals(1, parsed!!.nodes.size)
+        val n = parsed.nodes.first()
+        assertEquals("anytls", n.protocol)
+        assertEquals("9.9.9.9", n.host)
+        assertEquals(8443, n.port)
+        assertEquals("secretpw", n.password)
+        val raw = n.raw!!
+        assertTrue(raw.contains("type: anytls"))
+        assertTrue(raw.contains("password: secretpw"))
+        assertTrue(raw.contains("sni: t.example.com"))
+        assertTrue(raw.contains("skip-cert-verify: true"))
+        assertTrue(raw.contains("udp: true"))
+        assertTrue(raw.contains("client-fingerprint: chrome"))
+    }
+
+    @Test
+    fun `anytls 无密码跳过`() {
+        val parsed = SubscriptionParser.parse("anytls://8.8.8.8:443#nope", "")
+        assertNotNull(parsed)
+        assertEquals(0, parsed!!.nodes.size)
+        assertEquals(1, parsed.skipped)
+        assertEquals(1, parsed.skippedProtocols["anytls"])
+    }
 }

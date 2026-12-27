@@ -103,6 +103,7 @@ fun PairingScreen(onOpenSettings: () -> Unit) {
                     false -> Unit
                 }
                 Hint("上半屏点「使用配对码配对设备」，配对码弹窗留在上边，下边在这里输码。")
+            Hint("分屏不可用时，下拉通知栏在「配对状态」里直接回复配对码")
                 TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
                     Text("打开无线调试设置")
                 }

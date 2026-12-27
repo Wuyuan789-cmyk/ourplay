@@ -432,10 +432,12 @@ private fun ClientRow(client: ClientInfo) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = deviceKind(client.mac),
+            text = client.hostname.ifBlank { deviceKind(client.mac) },
             color = scheme.primary,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.widthIn(min = 40.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(min = 40.dp, max = 96.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

@@ -32,14 +32,17 @@ object ConnMode {
         prefs(ctx).edit().putInt(KEY_PORT, port).apply()
     }
 
-    /** 仅端口模式 SOCKS5 认证（user:pass）。首次调用生成并持久化，之后保持不变。 */
+    /**
+     * 仅端口模式 SOCKS5 认证（user:pass）。首次调用生成并持久化，之后保持不变。
+     * 走 SecurePrefs（Keystore AES-GCM）落盘：0.0.0.0 监听凭据不进明文 prefs；
+     * 旧版明文值由 SecurePrefs 读取时自动加密迁移。
+     */
     @Synchronized
     fun auth(ctx: Context): String {
-        val p = prefs(ctx)
-        p.getString(KEY_AUTH, null)?.takeIf { it.contains(':') }?.let { return it }
+        SecurePrefs.get(ctx, KEY_AUTH)?.takeIf { it.contains(':') }?.let { return it }
         val bytes = ByteArray(6).also { SecureRandom().nextBytes(it) }
         val auth = "ourplay:" + bytes.joinToString("") { "%02x".format(it) }
-        p.edit().putString(KEY_AUTH, auth).apply()
+        SecurePrefs.put(ctx, KEY_AUTH, auth)
         return auth
     }
 

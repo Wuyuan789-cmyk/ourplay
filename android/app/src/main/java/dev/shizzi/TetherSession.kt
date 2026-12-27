@@ -134,6 +134,7 @@ class TetherSession(private val context: Context) {
 
         teardown.installShutdownHook()
         startWatchdog(name)
+        MdnsPeerNames.start()
         return status()
     }
 
@@ -310,6 +311,7 @@ class TetherSession(private val context: Context) {
 
     private fun finishSession(closeHotspot: Boolean) {
         generation++
+        MdnsPeerNames.stop()
         hotspotWatchdog?.stop()
         hotspotWatchdog = null
         watchdog?.stop()
@@ -405,6 +407,7 @@ class TetherSession(private val context: Context) {
                 JSONObject()
                     .put("ip", ip)
                     .put("mac", macByIP[ip] ?: JSONObject.NULL)
+                    .put("hostname", MdnsPeerNames.nameOf(ip) ?: JSONObject.NULL)
                     .put("up", entry.optLong("up"))
                     .put("down", entry.optLong("down"))
                     .put("idleMs", entry.optLong("idleMs")),

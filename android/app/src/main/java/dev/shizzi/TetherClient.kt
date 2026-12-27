@@ -16,6 +16,8 @@ data class ClientInfo(
     val idleMs: Long,
     val speedUp: Long = 0,
     val speedDown: Long = 0,
+    /** mDNS 听到的设备名（如 Johns-iPhone）；Android 客户端不播 mDNS 时为空。 */
+    val hostname: String = "",
 )
 
 data class SessionUiState(
@@ -47,6 +49,7 @@ fun parseClients(json: String?): List<ClientInfo> {
         result += ClientInfo(
             ip = ip,
             mac = entry.optString("mac").takeIf { it != "null" }.orEmpty(),
+            hostname = entry.optString("hostname").takeIf { it != "null" }.orEmpty(),
             up = entry.optLong("up"),
             down = entry.optLong("down"),
             idleMs = entry.optLong("idleMs"),
