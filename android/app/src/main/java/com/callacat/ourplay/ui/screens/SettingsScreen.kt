@@ -76,7 +76,7 @@ fun SettingsScreen(
         GroupLabel(stringResource(R.string.group_network))
         SettingsCard {
                 SettingRow(
-                    iconRes = R.drawable.ic_shield,
+                    iconRes = R.drawable.ic_apps,
                     title = "分应用代理",
                     value = state.perAppText,
                     onClick = actions.onPerAppClick,

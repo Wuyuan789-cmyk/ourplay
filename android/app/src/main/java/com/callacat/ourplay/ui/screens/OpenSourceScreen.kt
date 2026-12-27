@@ -206,7 +206,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(D.gap),
         ) {
             item {
-                SectionCard(title = "说明", icon = com.callacat.ourplay.R.drawable.ic_log) {
+                SectionCard(title = "说明", icon = com.callacat.ourplay.R.drawable.ic_info) {
                     Text(
                         text = "本应用在下列开源项目的基础上构建，并基于 https://github.com/callacat/ 的" +
                             "开源项目二次打包修改（详见下方声明）。感谢所有作者与贡献者；每个条目的许可证原文" +

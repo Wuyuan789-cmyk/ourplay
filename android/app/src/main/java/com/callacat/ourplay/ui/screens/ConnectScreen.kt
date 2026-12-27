@@ -142,7 +142,7 @@ private fun ConnectScreenBody(
                 // 官方节点空闲显示宫格，连接/连接中只显示当前地区（其余隐藏）
                 SectionCard(
                     title = if (state.customActive) "当前节点" else "地区",
-                    icon = if (state.customActive) R.drawable.ic_nodes else R.drawable.ic_dns,
+                    icon = if (state.customActive) R.drawable.ic_nodes else R.drawable.ic_globe,
                     actions = {
                         TextButton(
                             onClick = { actions.onNodeRescan() },
@@ -276,7 +276,7 @@ private fun ConnectScreenBody(
                 ) {
                     SectionCard(
                         title = "连接详情",
-                        icon = R.drawable.ic_shield,
+                        icon = R.drawable.ic_info,
                         actions = {
                             TextButton(
                                 onClick = { actions.onNodeRescan() },

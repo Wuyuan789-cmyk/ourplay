@@ -175,7 +175,7 @@ fun CustomNodesScreen(
             // ---- 订阅（配置档）：FlClash 式的订阅列表，可手动/自动更新 ----
             SectionCard(
                 title = if (subscriptions.isEmpty()) "订阅" else "订阅 · ${subscriptions.size}",
-                icon = com.callacat.ourplay.R.drawable.ic_dns,
+                icon = com.callacat.ourplay.R.drawable.ic_rss,
                 actions = {
                     AssistChip(
                         onClick = { showProfile = true },

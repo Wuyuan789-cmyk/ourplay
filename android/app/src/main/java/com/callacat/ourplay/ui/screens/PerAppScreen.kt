@@ -104,7 +104,7 @@ fun PerAppScreen(
         ) {
             SectionCard(
                 title = "代理范围",
-                icon = com.callacat.ourplay.R.drawable.ic_shield,
+                icon = com.callacat.ourplay.R.drawable.ic_apps,
                 modifier = Modifier.padding(top = D.gap),
             ) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

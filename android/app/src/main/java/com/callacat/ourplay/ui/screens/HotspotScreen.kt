@@ -259,7 +259,7 @@ fun HotspotScreen(
 
         if (!portMode && adb.connected && session.clients.isNotEmpty()) {
             Spacer(Modifier.height(D.gap))
-            SectionCard(title = "连接的设备", icon = com.callacat.ourplay.R.drawable.ic_nodes) {
+            SectionCard(title = "连接的设备", icon = com.callacat.ourplay.R.drawable.ic_devices) {
                 Text(
                     text = "流量为本次共享累计；速率每秒刷新",
                     color = scheme.onSurfaceVariant,
