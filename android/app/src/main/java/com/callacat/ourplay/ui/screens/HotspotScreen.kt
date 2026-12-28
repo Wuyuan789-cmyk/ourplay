@@ -3,7 +3,16 @@ package com.callacat.ourplay.ui.screens
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.theme.AnimatedValueText
+import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
 import com.callacat.ourplay.ui.theme.rememberPressScale
@@ -140,11 +151,23 @@ fun HotspotScreen(
                 shareUp -> sessionStatusText(true, false, session.clientCount) to AppTheme.stateConnected
                 else -> "第三步：开始共享" to scheme.onSurface
             }
-            Text(
-                text = headline,
-                color = headlineColor,
-                style = MaterialTheme.typography.titleMedium,
+            val headlineColorState by animateColorAsState(
+                targetValue = headlineColor,
+                animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+                label = "share-headline-color",
             )
+            val headlineTransition = swapTransition()
+            AnimatedContent(
+                targetState = headline,
+                transitionSpec = { headlineTransition },
+                label = "share-headline",
+            ) { text ->
+                Text(
+                    text = text,
+                    color = headlineColorState,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
 
             if (portMode) {
                 Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
@@ -225,7 +248,13 @@ fun HotspotScreen(
             }
 
             // lastError 是 TetherSession 异常停止后的终态：只在真正尝试共享或刚失败时展示
-            if (showShareError) {
+            AnimatedVisibility(
+                visible = showShareError,
+                enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                    expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+                exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                    shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+            ) {
                 Text(
                     text = shareErrorSummary(session.lastError),
                     color = scheme.error,
@@ -331,12 +360,26 @@ private fun StepChip(index: Int, label: String, done: Boolean, current: Boolean)
                 .background(circleColor, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = if (done) "✓" else "${index + 1}",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (done || current) Color.White else scheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            val stepTextTransition = if (AppReduceMotion) {
+                fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.MICRO))
+            } else {
+                (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                    scaleIn(initialScale = 0.4f, animationSpec = tween(Motion.ENTER, easing = Motion.EASE))) togetherWith
+                    (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                        scaleOut(targetScale = 0.4f, animationSpec = tween(Motion.EXIT, easing = Motion.EASE_EXIT)))
+            }
+            AnimatedContent(
+                targetState = done,
+                transitionSpec = { stepTextTransition },
+                label = "step-chip-$index",
+            ) { isDone ->
+                Text(
+                    text = if (isDone) "✓" else "${index + 1}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (done || current) Color.White else scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
         Text(
             text = label,
@@ -393,8 +436,31 @@ private fun deviceKind(mac: String): String {
 @Composable
 private fun ClientRow(client: ClientInfo) {
     val scheme = MaterialTheme.colorScheme
+    // 新设备入列：淡入 + 轻微上移（reduce-motion 只保留快速淡入）
+    var appeared by remember(client.ip) { mutableStateOf(false) }
+    LaunchedEffect(client.ip) { appeared = true }
+    val enterSpec = tween<Float>(
+        if (AppReduceMotion) Motion.MICRO else Motion.ENTER,
+        easing = Motion.EASE,
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = enterSpec,
+        label = "client-enter-alpha",
+    )
+    val rise by animateFloatAsState(
+        targetValue = if (appeared || AppReduceMotion) 0f else 24f,
+        animationSpec = enterSpec,
+        label = "client-enter-rise",
+    )
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = D.s4),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = D.s4)
+            .graphicsLayer {
+                this.alpha = alpha
+                translationY = rise
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -420,7 +486,7 @@ private fun ClientRow(client: ClientInfo) {
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(
+            AnimatedValueText(
                 text = "↓ ${Traffic.format(client.down)}  ↑ ${Traffic.format(client.up)}",
                 color = scheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
