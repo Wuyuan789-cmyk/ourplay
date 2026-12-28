@@ -421,6 +421,8 @@ class MainActivity : AppCompatActivity() {
      * 还没有延迟的地区——否则其它地区要等 TTL 过期或手动刷新才出延迟。
      */
     private fun runColdStartProbe() {
+        // 自定义节点选中时官方区域探测无意义，跳过（cache 保留，手动刷新仍可用）
+        if (CustomNodeStore.selected(this) != null) return
         lifecycleScope.launch {
             delay(300)
             probeRegionNow(selectedRegion)?.join()
@@ -444,7 +446,9 @@ class MainActivity : AppCompatActivity() {
         if (coldStartProbePending && termsAccepted) {
             coldStartProbePending = false
             runColdStartProbe()
-        } else if (termsAccepted) {
+        } else if (termsAccepted && CustomNodeStore.selected(this) == null) {
+            // 自定义节点选中时官方地区探测无意义（节点延迟走 customLatency、地区网格不显示），
+            // 跳过可以避免「连接自定义节点时触发两次测延迟」的感知。
             probeRegions()
         }
         // 条款未同意（首启弹窗期间）：不探测、不发网络请求，页面在弹窗后面保持静止
@@ -551,7 +555,7 @@ class MainActivity : AppCompatActivity() {
             }
             )
         val reconnecting = dataPlaneBad
-        val connecting = wantVpn && !connected && !reconnecting
+        val connecting = (wantVpn || preflightingCustom) && !connected && !reconnecting
 
         val dotColor = when {
             reconnecting -> palette.stateError
@@ -1695,12 +1699,25 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- 连接控制
 
+    private var preflightingCustom = false
+
     private fun onStartClicked() {
         // 自定义/推荐节点先做连通性预检：公共免费节点寿命很短，
         // 死了还去连会得到满屏「出口代理 ERR timeout」，用户完全不知道原因。
         val custom = CustomNodeStore.selected(this)
         if (mode != ConnMode.MODE_PORT && custom != null) {
+            // 连接自定义节点时官方区域探测无意义（节点延迟走 customLatency），
+            // 且它会和 preflight 并发、 causing 用户看到「测延迟」 activities 重叠；
+            // 取消正在进行的区域探测，把 probeJob 释放给 preflight/start 流程。
+            probeJob?.cancel()
+            probeJob = null
+            probingRegions = emptySet()
+            // 防重复点击：preflight 是 2s 网络阻塞，按钮在这期间仍可点，重复触发会两次 preflight
+            if (preflightingCustom) return
+            preflightingCustom = true
+            render()
             preflightCustomNode(custom) { ok ->
+                preflightingCustom = false
                 if (ok) startAfterPreflight()
                 else onCustomNodeDead(custom)
             }
