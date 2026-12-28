@@ -1264,9 +1264,9 @@ class MainActivity : AppCompatActivity() {
             key = PERM_NOTIF,
             title = "通知权限",
             detail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                "显示连接状态的常驻通知"
+                "显示连接状态通知"
             } else {
-                "系统版本无需单独授权"
+                "无需单独授权"
             },
             granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(
@@ -1278,12 +1278,10 @@ class MainActivity : AppCompatActivity() {
             key = PERM_BATTERY,
             title = "电池优化豁免",
             detail = when {
-                isIgnoringBatteryOptimizations() -> "后台不被系统冻结"
-                // 已引导过但系统仍报未豁免：部分 ROM 把授权记在自家白名单里，
-                // 系统 API 查不到。这里如实提示，避免用户以为没给过。
-                prefs().getBoolean(PREF_BATTERY_ASKED, false) -> "已申请过（系统未回传，可去列表核对）"
-                // 系统特殊权限，App 不能弹窗申请，只能由用户去系统页手动开
-                else -> "系统特殊权限：需在电池优化页手动设为无限制"
+                isIgnoringBatteryOptimizations() -> "后台不被冻结"
+                // 已引导过但系统仍报未豁免：部分 ROM 把授权记在自家白名单里，API 查不到
+                prefs().getBoolean(PREF_BATTERY_ASKED, false) -> "已申请过，可在列表核对"
+                else -> "需在电池优化页设为无限制"
             },
             granted = isIgnoringBatteryOptimizations(),
         ),
@@ -1297,9 +1295,9 @@ class MainActivity : AppCompatActivity() {
             key = PERM_ALARM,
             title = "精确闹钟",
             detail = if (mode == ConnMode.MODE_PORT) {
-                "端口模式保活闹钟（系统特殊权限，需在系统页手动开启）"
+                "端口模式保活"
             } else {
-                "仅端口模式的保活闹钟，VPN 模式不需要"
+                "仅端口模式需要"
             },
             granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 runCatching {
@@ -1311,17 +1309,16 @@ class MainActivity : AppCompatActivity() {
             key = PERM_POPUP,
             title = "后台弹出界面",
             detail = when (dev.shizzi.AdbSettings.backgroundPopupBlocked(this)) {
-                true -> "被拦截：分屏配对/打开无线调试会被静默忽略"
-                false -> "分屏配对需要它把设置页拉进分屏"
-                // 查不到 appop（非 MIUI/HyperOS）：分屏按系统默认行为走
-                null -> "MIUI/HyperOS 分屏配对需要；其他系统可忽略"
+                true -> "分屏配对会被静默忽略"
+                false -> "分屏配对需要"
+                null -> "仅 MIUI/HyperOS 需要"
             },
             granted = dev.shizzi.AdbSettings.backgroundPopupBlocked(this) != true,
         ),
         PermissionUi(
             key = PERM_INFO,
             title = "系统权限总览",
-            detail = "在系统设置里查看/关闭",
+            detail = "在系统设置查看",
             granted = true,
         ),
     )
