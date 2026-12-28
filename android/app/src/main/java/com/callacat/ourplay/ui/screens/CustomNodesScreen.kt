@@ -102,6 +102,9 @@ fun CustomNodesScreen(
     onSubscriptionDelete: (id: String) -> Unit = {},
     onSubscriptionToggleAuto: (id: String, enabled: Boolean) -> Unit = { _, _ -> },
     onSelect: (CustomNode?) -> Unit,
+    /** 自动选优（url-test 组）是否开启。 */
+    autoSelect: Boolean = false,
+    onSelectAuto: () -> Unit = {},
     onDelete: (CustomNode) -> Unit,
     onTestAll: () -> Unit,
     /** 一键测速进行中：节点头部的测速控件显示转圈并禁用。 */
@@ -239,13 +242,19 @@ fun CustomNodesScreen(
             ) {
                 // 官方节点：撤销自定义选择、切回内置地区线路
                 OfficialNodeCard(
-                    selected = selectedAddr == null,
+                    selected = selectedAddr == null && !autoSelect,
                     onSelect = { onSelect(null) },
                 )
 
                 if (nodes.isEmpty()) {
                     // 空态不加说明：官方节点卡常驻，添加入口在订阅卡
                 } else {
+                    Spacer(Modifier.height(D.gap))
+                    AutoNodeCard(
+                        selected = autoSelect,
+                        nodeCount = nodes.size,
+                        onSelect = onSelectAuto,
+                    )
                     Spacer(Modifier.height(D.gap))
                     nodes.chunked(2).forEach { rowNodes ->
                         Row(
@@ -825,6 +834,62 @@ private fun OfficialNodeCard(
                 Icon(
                     painter = painterResource(R.drawable.ic_check),
                     contentDescription = "当前使用官方节点",
+                    tint = scheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 自动选优卡：全部自定义节点进 url-test 组，mihomo 测速选最快。 */
+@Composable
+private fun AutoNodeCard(
+    selected: Boolean,
+    nodeCount: Int,
+    onSelect: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "auto-node-container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+        label = "auto-node-content",
+    )
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
+        border = BorderStroke(1.dp, if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = D.s12, vertical = D.s8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "自动选优",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(D.s4))
+                Text(
+                    text = "$nodeCount 个节点 · 自动选延迟最低的（url-test）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+                )
+            }
+            if (selected) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = "当前使用自动选优",
                     tint = scheme.primary,
                     modifier = Modifier.size(16.dp),
                 )

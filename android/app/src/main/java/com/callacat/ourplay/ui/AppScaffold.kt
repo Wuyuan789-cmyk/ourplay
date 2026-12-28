@@ -81,6 +81,8 @@ fun AppScaffold(
     onTabSelected: (AppTab) -> Unit,
     customNodes: List<CustomNode>,
     customSelected: String?,
+    /** 自动选优（url-test 组）是否开启。 */
+    customAuto: Boolean = false,
     customLatency: (String) -> Long?,
     /** 自定义节点一键测速进行中。 */
     customTestingAll: Boolean = false,
@@ -122,6 +124,8 @@ fun AppScaffold(
                         onSubscriptionDelete = actions.onSubscriptionDelete,
                         onSubscriptionToggleAuto = actions.onSubscriptionToggleAuto,
                         onSelect = actions.onCustomSelect,
+                        autoSelect = customAuto,
+                        onSelectAuto = actions.onAutoSelect,
                         onDelete = actions.onCustomDelete,
                         onTestAll = actions.onCustomTestAll,
                         customTestingAll = customTestingAll,

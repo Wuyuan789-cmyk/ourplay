@@ -119,6 +119,36 @@ object MihomoEngine {
         return true
     }
 
+    /** 自动选优启动：与 [start] 同流程，配置用 [buildAutoConfig]（url-test 组）。 */
+    fun startAuto(ctx: Context, vpn: VpnService, nodes: List<CustomNode>, tunFd: Int): Boolean {
+        if (nodes.isEmpty()) return false
+        currentNodeName = "PROXY"
+        apiSecret = java.util.UUID.randomUUID().toString().replace("-", "")
+        val configPath = try {
+            val f = File(ctx.filesDir, ".ourplay/$CONFIG")
+            f.parentFile?.mkdirs()
+            f.writeText(buildAutoConfig(ctx, nodes))
+            runCatching { f.setReadable(false, false); f.setReadable(true, true) }
+            f.absolutePath
+        } catch (e: Throwable) {
+            Log.e(TAG, "生成配置失败: $e", e)
+            return false
+        }
+        MihomoNative.setVpn(vpn)
+        val err = runCatching { MihomoNative.start(configPath, tunFd, "gvisor", TUN_ADDRESS, HIJACK_DNS) }
+            .getOrElse { it.message ?: it.javaClass.simpleName }
+        if (err != null) {
+            Log.e(TAG, "mihomo 启动失败: $err")
+            runCatching { MihomoNative.setVpn(null) }
+            deleteConfig(ctx)
+            return false
+        }
+        running = true
+        healthy = false
+        Log.i(TAG, "mihomo ${MihomoNative.version()} 已接管 TUN (fd=$tunFd, auto nodes=${nodes.size})")
+        return true
+    }
+
     fun stop(ctx: Context) {
         if (running) runCatching { MihomoNative.stop() }
         running = false
@@ -143,6 +173,53 @@ object MihomoEngine {
     /** 生成 Clash YAML：单个自定义节点 + 与分流模式一致的规则。 */
     internal fun buildConfig(ctx: Context, node: CustomNode): String {
         val sb = StringBuilder()
+        appendConfigHeader(sb)
+        sb.appendLine("proxies:")
+        val proxyLines = proxyBlock(node).joinToString("\n")
+        logProxyShape(node, proxyLines)
+        sb.appendLine(proxyLines)
+        sb.appendLine("proxy-groups:")
+        sb.appendLine("  - name: PROXY")
+        sb.appendLine("    type: select")
+        sb.appendLine("    proxies:")
+        sb.appendLine("      - ${yamlQuote(node.name.ifBlank { "node" })}")
+        appendRules(sb, ctx)
+        return sb.toString()
+    }
+
+    /**
+     * 自动选优配置：全部自定义节点进 url-test 组，mihomo 每 300s 测一次速，
+     * 自动选延迟最低的节点（tolerance 50ms 内不切换，避免抖动）。
+     */
+    internal fun buildAutoConfig(ctx: Context, nodes: List<CustomNode>): String {
+        val sb = StringBuilder()
+        appendConfigHeader(sb)
+        val used = HashSet<String>()
+        val proxies = nodes.map { n ->
+            val base = n.name.ifBlank { n.addr }
+            val unique = if (used.add(base)) base else {
+                var i = 2
+                while (!used.add("$base #$i")) i++
+                "$base #$i"
+            }
+            n.copy(name = unique)
+        }
+        sb.appendLine("proxies:")
+        sb.appendLine(proxies.joinToString("\n") { proxyBlock(it).joinToString("\n") })
+        sb.appendLine("proxy-groups:")
+        sb.appendLine("  - name: PROXY")
+        sb.appendLine("    type: url-test")
+        sb.appendLine("    url: http://cp.cloudflare.com/generate_204")
+        sb.appendLine("    interval: 300")
+        sb.appendLine("    tolerance: 50")
+        sb.appendLine("    proxies:")
+        proxies.forEach { sb.appendLine("      - ${yamlQuote(it.name)}") }
+        appendRules(sb, ctx)
+        return sb.toString()
+    }
+
+    /** 公共配置头：端口、REST API、日志、DNS、sniffer。 */
+    private fun appendConfigHeader(sb: StringBuilder) {
         sb.appendLine("mode: rule")
         // 混合端口只绑 127.0.0.1（allow-lan 默认 false），供 App 内探测（出口 IP/站点延迟）回到 mihomo 的路由
         sb.appendLine("mixed-port: $MIXED_PORT")
@@ -178,15 +255,10 @@ object MihomoEngine {
         sb.appendLine("    HTTP:")
         sb.appendLine("      ports: [80, 8080-8880]")
         sb.appendLine("      override-destination: true")
-        sb.appendLine("proxies:")
-        val proxyLines = proxyBlock(node).joinToString("\n")
-        logProxyShape(node, proxyLines)
-        sb.appendLine(proxyLines)
-        sb.appendLine("proxy-groups:")
-        sb.appendLine("  - name: PROXY")
-        sb.appendLine("    type: select")
-        sb.appendLine("    proxies:")
-        sb.appendLine("      - ${yamlQuote(node.name.ifBlank { "node" })}")
+    }
+
+    /** 规则：与分流模式一致（Direct 对自定义节点一律按 Rule 处理）。 */
+    private fun appendRules(sb: StringBuilder, ctx: Context) {
         sb.appendLine("rules:")
         // 全局直连模式下 rules 全是 DIRECT，而内核的 DIRECT 拨号在本机会被自己的 TUN 捕获，
         // 整条链路等于不可用；自定义节点一律按「国内直连（由路由排除实现）+ 其余走节点」处理。
@@ -199,7 +271,6 @@ object MihomoEngine {
             }
             RouteMode.Global -> sb.appendLine("  - MATCH,PROXY")
         }
-        return sb.toString()
     }
 
     /**

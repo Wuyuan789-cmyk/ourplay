@@ -203,6 +203,8 @@ class AppActions(
     val onRouteClick: () -> Unit,
     /** 节点页动作：选中 / 删除 / 全部测速。 */
     val onCustomSelect: (com.callacat.ourplay.CustomNode?) -> Unit,
+    /** 节点页：开启「自动选优」（url-test 组，内核选最快节点）。 */
+    val onAutoSelect: () -> Unit,
     val onCustomDelete: (com.callacat.ourplay.CustomNode) -> Unit,
     val onCustomTestAll: () -> Unit,
     /** 订阅（配置档）：新增 / 更新 / 全部更新 / 删除 / 开关自动更新。 */

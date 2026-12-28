@@ -100,6 +100,10 @@ class OurplayVpnService : VpnService() {
                 startMihomoVpn(customNode)
                 return@Thread
             }
+            if (CustomNodeStore.autoEnabled(this)) {
+                startMihomoAutoVpn()
+                return@Thread
+            }
             // 后台放几分钟后回来，节点目录快照已经过期：先丢掉快照，强制重新取一批
             val idle = System.currentTimeMillis() - lastCoreStartAt
             if (lastCoreStartAt > 0L && idle > STALE_SNAPSHOT_MS) {
@@ -214,7 +218,7 @@ class OurplayVpnService : VpnService() {
             runCatching { MihomoEngine.stop(this) }
         }
         vpnLog("mihomo: 启动自定义节点 ${node.name}（${node.protocol} ${node.addr}）")
-        val raw = establishTunForMihomo(node)
+        val raw = establishTunForMihomo(listOf(node))
         if (raw == null) {
             vpnLog("mihomo: TUN 建立失败")
             sendBroadcast(Intent(ACTION_CORE_FAILED).setPackage(packageName))
@@ -244,8 +248,52 @@ class OurplayVpnService : VpnService() {
         startUsageSampler()
     }
 
+    /** 自动选优：全部自定义节点交给 mihomo 的 url-test 组，内核自己测速选最快。 */
+    private fun startMihomoAutoVpn() {
+        if (mihomoRunning) {
+            mihomoRunning = false
+            runCatching { MihomoEngine.stop(this) }
+        }
+        val nodes = CustomNodeStore.load(this)
+        if (nodes.isEmpty()) {
+            vpnLog("mihomo: 自动选优无可用节点")
+            sendBroadcast(Intent(ACTION_CORE_FAILED).setPackage(packageName))
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return
+        }
+        vpnLog("mihomo: 启动自动选优（${nodes.size} 个节点）")
+        val raw = establishTunForMihomo(nodes)
+        if (raw == null) {
+            vpnLog("mihomo: TUN 建立失败")
+            sendBroadcast(Intent(ACTION_CORE_FAILED).setPackage(packageName))
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return
+        }
+        val ok = MihomoEngine.startAuto(this, this, nodes, raw)
+        vpnLog("mihomo: start=$ok")
+        if (ok) {
+            broadcastVpnState(true)
+            sendBroadcast(Intent(ACTION_DATA_PLANE).setPackage(packageName).putExtra("ok", true))
+            lastReportedHealthy = true
+        }
+        if (!ok) {
+            isRunning = false
+            sendBroadcast(Intent(ACTION_CORE_FAILED).setPackage(packageName))
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return
+        }
+        mihomoRunning = true
+        registerNetworkCallback()
+        healthWake = watchdogWake
+        startMihomoWatchdog()
+        startUsageSampler()
+    }
+
     /** 建立 TUN 并把 fd 的所有权交给调用方（detachFd）。 */
-    private fun establishTunForMihomo(node: CustomNode): Int? {
+    private fun establishTunForMihomo(nodes: List<CustomNode>): Int? {
         if (tun != null) return null
         // sing_tun（system 栈）要求网段内至少两个地址：网关 .1 + DNS .2，
         // 与 ClashMetaForAndroid 的 172.19.0.1/30 + 172.19.0.2 一致。
@@ -262,7 +310,7 @@ class OurplayVpnService : VpnService() {
         // 所以内核自己的出网必须靠路由排除：把内核用的 DNS 和节点服务器 IP 从 TUN 摘出去，
         // 这类流量直接走底层网络（Android 13+ 才有 excludeRoute）。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val keep = mihomoBypassAddresses(node)
+            val keep = nodes.flatMap { mihomoBypassAddresses(it) }.distinct()
             for (addr in keep) {
                 runCatching { builder.excludeRoute(IpPrefix(addr, 32)) }
                     .onFailure { Log.w(TAG, "mihomo: excludeRoute $addr 失败: $it") }

@@ -120,6 +120,15 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "已切换，断开重连后生效", Toast.LENGTH_SHORT).show()
             }
         },
+        onAutoSelect = {
+            CustomNodeStore.setAutoEnabled(this, true)
+            reloadCustomNodes()
+            nodeStats = NodeStatsStore.load(this)
+            render()
+            if (isOn()) {
+                Toast.makeText(this, "已切换，断开重连后生效", Toast.LENGTH_SHORT).show()
+            }
+        },
         onCustomDelete = { node ->
             CustomNodeStore.remove(this, node)
             reloadCustomNodes()
@@ -345,6 +354,7 @@ class MainActivity : AppCompatActivity() {
                     onTabSelected = { tab = it },
                     customNodes = customNodes,
                     customSelected = customSelected,
+                    customAuto = CustomNodeStore.autoEnabled(this),
                     customLatency = { addr -> customLatency[addr] },
                     customTestingAll = customTestingAll,
                     customTestFailed = customTestFailed,
@@ -423,7 +433,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun runColdStartProbe() {
         // 自定义节点选中时官方区域探测无意义，跳过（cache 保留，手动刷新仍可用）
-        if (CustomNodeStore.selected(this) != null) return
+        if (CustomNodeStore.anyActive(this)) return
         lifecycleScope.launch {
             delay(300)
             probeRegionNow(selectedRegion)?.join()
@@ -447,7 +457,7 @@ class MainActivity : AppCompatActivity() {
         if (coldStartProbePending && termsAccepted) {
             coldStartProbePending = false
             runColdStartProbe()
-        } else if (termsAccepted && CustomNodeStore.selected(this) == null) {
+        } else if (termsAccepted && !CustomNodeStore.anyActive(this)) {
             // 自定义节点选中时官方地区探测无意义（节点延迟走 customLatency、地区网格不显示），
             // 跳过可以避免「连接自定义节点时触发两次测延迟」的感知。
             probeRegions()
@@ -592,6 +602,7 @@ class MainActivity : AppCompatActivity() {
         if (!wantVpn) connectState = connectState.copy(diagnostic = null)
 
         val customSel = CustomNodeStore.selected(this)
+        val autoSel = CustomNodeStore.autoEnabled(this)
         val session = when {
             connected -> {
                 if (mode == ConnMode.MODE_PORT) {
@@ -599,6 +610,8 @@ class MainActivity : AppCompatActivity() {
                 } else if (customSel != null) {
                     // 自定义节点没有「地区」，会话行用协议代替，避免误显示官方地区
                     getString(R.string.session_connected, customSel.protoLabel)
+                } else if (autoSel) {
+                    getString(R.string.session_connected, "自动选优")
                 } else {
                     val region = if (core.region.isNotBlank()) {
                         Regions.byCode(core.region, selectedSource).name
@@ -662,10 +675,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             },
-            nodeText = CustomNodeStore.selected(this)?.let { "自定义 · ${it.name}" }
-                ?: "${selectedRegion.name} · $nodeTitle",
-            customActive = customSel != null,
-            customNodeName = customSel?.name.orEmpty(),
+            nodeText = customSel?.let { "自定义 · ${it.name}" }
+                ?: (if (autoSel) "自定义 · 自动选优" else "${selectedRegion.name} · $nodeTitle"),
+            customActive = customSel != null || autoSel,
+            customNodeName = customSel?.name ?: if (autoSel) "自动选优" else "",
             customNodeProtocol = customSel?.protoLabel.orEmpty(),
             customNodeInsecure = customSel?.insecure == true,
             // 当前节点所属订阅的用量（官方节点 / 订阅不回配额时为 null，行不显示）
@@ -1772,6 +1785,14 @@ class MainActivity : AppCompatActivity() {
                 if (ok) startAfterPreflight()
                 else onCustomNodeDead(custom)
             }
+            return
+        }
+        // 自动选优（url-test 组）：节点由 mihomo 自己挑，不需要预检，也不跑官方区域探测
+        if (mode != ConnMode.MODE_PORT && CustomNodeStore.autoEnabled(this)) {
+            probeJob?.cancel()
+            probeJob = null
+            probingRegions = emptySet()
+            startAfterPreflight()
             return
         }
         startAfterPreflight()

@@ -61,6 +61,7 @@ object CustomNodeStore {
 
     private const val PREF_LIST = "custom_nodes"
     private const val PREF_SELECTED = "custom_selected"
+    private const val PREF_AUTO = "custom_auto"
 
     /**
      * 节点是否属于订阅：subId 优先（导入时写入，重命名订阅后仍准确）；
@@ -156,9 +157,27 @@ object CustomNodeStore {
     }
 
     fun select(ctx: Context, node: CustomNode?) {
+        // 手选节点（或切回官方节点）即退出自动选优
+        SecurePrefs.remove(ctx, PREF_AUTO)
         val addr = node?.addr
         if (addr.isNullOrBlank()) SecurePrefs.remove(ctx, PREF_SELECTED)
         else SecurePrefs.put(ctx, PREF_SELECTED, addr)
+    }
+
+    /** 自动选优：全部自定义节点进 mihomo 的 url-test 组，由内核自己选最快节点。 */
+    fun autoEnabled(ctx: Context): Boolean = SecurePrefs.get(ctx, PREF_AUTO) == "1"
+
+    /** 自定义路径是否生效（手选节点或自动选优）。 */
+    fun anyActive(ctx: Context): Boolean = selected(ctx) != null || autoEnabled(ctx)
+
+    fun setAutoEnabled(ctx: Context, enabled: Boolean) {
+        if (enabled) {
+            // 自动与手选互斥
+            SecurePrefs.remove(ctx, PREF_SELECTED)
+            SecurePrefs.put(ctx, PREF_AUTO, "1")
+        } else {
+            SecurePrefs.remove(ctx, PREF_AUTO)
+        }
     }
 
     /** 解析 ss:// 链接（实现见 SubscriptionParser，纯 JVM 可单测）。 */
