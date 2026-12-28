@@ -555,7 +555,7 @@ private fun ServiceProbeGrid(
                         ) {
                             Text(
                                 text = probe.name,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -964,7 +964,7 @@ private fun RegionCell(
                 Text(text = region.flag, style = MaterialTheme.typography.labelMedium)
                 Text(
                     text = region.name,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = D.s4),
