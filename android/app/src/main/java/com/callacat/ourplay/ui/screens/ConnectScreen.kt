@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -57,7 +58,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +80,7 @@ import com.callacat.ourplay.ui.ConnectUiState
 import com.callacat.ourplay.ui.NodeItemUi
 import com.callacat.ourplay.ui.RegionUi
 import com.callacat.ourplay.ui.ServiceProbeUi
+import com.callacat.ourplay.ui.SpeedPoint
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.DelayBadge
 import com.callacat.ourplay.ui.components.AdaptiveTwoPane
@@ -131,6 +137,8 @@ private fun ConnectScreenBody(
             // 连接卡 → 左栏；节点/详情/端口 → 右栏；竖屏按顺序堆叠
             AdaptiveTwoPane(
                 left = {
+                // 状态卡：现在需要用户知道/处理的异常（数据面异常、诊断），正常时不占位
+                ConnectStatusCards(state = state, modifier = Modifier.fillMaxWidth())
                 // 连接卡：大按钮 + 连接后独有的数据（站内/站外 IP、站点连通性）
                 ConnectCard(
                     state = state,
@@ -313,16 +321,6 @@ private fun ConnectScreenBody(
                             if (state.duration.isNotEmpty()) {
                                 DetailRow("时长", state.duration)
                             }
-                            state.diagnostic?.let { text ->
-                                Text(
-                                    text = text,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scheme.error,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = D.s4),
-                                )
-                            }
                         }
                     }
                 }
@@ -495,6 +493,14 @@ private fun ConnectCard(
                         (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
                             slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 3 })
                 }
+                if (state.speedSeries.size >= 2) {
+                    TrafficSparkline(
+                        series = state.speedSeries,
+                        up = state.speedUp,
+                        down = state.speedDown,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 DetailRow("站内 IP", state.localIp.ifBlank { "—" }, valueTransition = reveal)
                 DetailRow("站外 IP", state.exitIp.ifBlank { "—" }, valueTransition = reveal)
                 // 站点格由探测结果决定是否出现：整块淡入并撑开，不能凭空插入
@@ -516,6 +522,142 @@ private fun ConnectCard(
             }
         }
     }
+}
+
+/** 连接页顶部的状态卡：只在有异常时出现。 */
+@Composable
+private fun ConnectStatusCards(
+    state: ConnectUiState,
+    modifier: Modifier = Modifier,
+) {
+    val diagnostic = state.diagnostic
+    val dataPlaneBad = state.buttonMode == ButtonMode.Connected && state.dataPlaneOk == false
+    if (diagnostic == null && !dataPlaneBad) return
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(D.s8),
+    ) {
+        if (dataPlaneBad) {
+            StatusBanner(
+                text = "数据面异常，正在自动重连…",
+                tone = AppTheme.stateConnecting,
+                iconRes = R.drawable.ic_info,
+            )
+        }
+        if (diagnostic != null) {
+            StatusBanner(
+                text = diagnostic,
+                tone = AppTheme.stateError,
+                iconRes = R.drawable.ic_info,
+            )
+        }
+    }
+}
+
+/** 一条状态卡：图标 + 文案，底色按语气着色（错误/警示）。 */
+@Composable
+private fun StatusBanner(
+    text: String,
+    tone: Color,
+    iconRes: Int,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = tone.copy(alpha = 0.12f)),
+        border = BorderStroke(1.dp, tone.copy(alpha = 0.25f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = D.s12, vertical = D.s8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = tone,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(D.s8))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** 实时速度火花线：最近 30 秒下行（primary）与上行（tertiary）两条折线。 */
+@Composable
+private fun TrafficSparkline(
+    series: List<SpeedPoint>,
+    up: Long,
+    down: Long,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val downColor = scheme.primary
+    val upColor = scheme.tertiary
+    val peak = series.maxOfOrNull { maxOf(it.up, it.down) }?.coerceAtLeast(1L) ?: 1L
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "↓ ${formatSpeed(down)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = downColor,
+            )
+            Text(
+                text = "↑ ${formatSpeed(up)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = upColor,
+            )
+        }
+        Spacer(Modifier.height(D.s4))
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp),
+        ) {
+            val n = series.size
+            if (n < 2) return@Canvas
+            val w = size.width
+            val h = size.height
+            fun pathOf(pick: (SpeedPoint) -> Long): Path {
+                val path = Path()
+                series.forEachIndexed { i, pt ->
+                    val x = w * i / (n - 1)
+                    val y = h - (pick(pt).toFloat() / peak) * h
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                return path
+            }
+            drawPath(
+                path = pathOf { it.down },
+                color = downColor,
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+            )
+            drawPath(
+                path = pathOf { it.up },
+                color = upColor,
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+private fun formatSpeed(bytesPerSec: Long): String = when {
+    bytesPerSec >= 1024L * 1024L ->
+        String.format(java.util.Locale.US, "%.1f MB/s", bytesPerSec / 1024.0 / 1024.0)
+    bytesPerSec >= 1024L ->
+        String.format(java.util.Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
+    else -> "$bytesPerSec B/s"
 }
 
 /** 站点连通性：2 列小格，每格一站名 + 延迟（超时红色）。 */

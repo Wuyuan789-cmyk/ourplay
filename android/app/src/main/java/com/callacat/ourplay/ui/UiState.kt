@@ -70,6 +70,9 @@ data class SubscriptionQuotaUi(
     }
 }
 
+/** 一次速度采样（字节/秒）。 */
+data class SpeedPoint(val up: Long, val down: Long)
+
 /** 连接页状态。 */
 data class ConnectUiState(
     val statusText: String,
@@ -123,6 +126,11 @@ data class ConnectUiState(
     val siteProbing: Boolean = false,
     /** 当前节点所属订阅的用量摘要（官方节点无订阅 = null）。 */
     val quota: SubscriptionQuotaUi? = null,
+    /** 实时速度（字节/秒）：上行 / 下行。 */
+    val speedUp: Long = 0,
+    val speedDown: Long = 0,
+    /** 最近 30 秒速度采样（旧→新），连接卡火花线用。 */
+    val speedSeries: List<SpeedPoint> = emptyList(),
 )
 
 /** 设置页「权限」分组的一条：名称 / 用途 / 当前是否已授权。 */

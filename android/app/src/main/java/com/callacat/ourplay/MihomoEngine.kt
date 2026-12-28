@@ -58,12 +58,20 @@ object MihomoEngine {
      * 于是 App 的 socket 走的是底层网络，根本测不到隧道（底层那条路本来就不通境外）。
      */
 
-    /** 内核累计上/下行字节；取不到返回 -1。 */
-    fun trafficBytes(): Long {
-        val raw = runCatching { MihomoNative.traffic() }.getOrNull() ?: return -1
+    /** 内核累计上/下行字节（up, down）；取不到返回 null。 */
+    fun trafficPair(): Pair<Long, Long>? {
+        val raw = runCatching { MihomoNative.traffic() }.getOrNull() ?: return null
         val parts = raw.split(",")
-        if (parts.size != 2) return -1
-        return (parts[0].toLongOrNull() ?: 0L) + (parts[1].toLongOrNull() ?: 0L)
+        if (parts.size != 2) return null
+        val up = parts[0].toLongOrNull() ?: return null
+        val down = parts[1].toLongOrNull() ?: return null
+        return up to down
+    }
+
+    /** 内核累计上/下行字节之和；取不到返回 -1。 */
+    fun trafficBytes(): Long {
+        val p = trafficPair() ?: return -1
+        return p.first + p.second
     }
 
     /** 原始延迟值：>0 毫秒，-1 找不到代理，-2 拨号失败。 */
