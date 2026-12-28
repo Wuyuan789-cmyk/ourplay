@@ -49,7 +49,11 @@ object Motion {
     val EASE_EXIT: Easing = FastOutLinearInEasing
 
     /** 按压/状态 spring：无回弹、紧凑利落。 */
-    val PRESS_SPRING = spring<Float>(dampingRatio = 1f, stiffness = 1000f)
+    /**
+     * 按压回弹（prism_ui dropletSpring 的柔和版）：比原来的临界阻尼 1000 更软，
+     * 松手时带一点回弹，接近 iOS 触感；ratio 0.75 保证不抖。
+     */
+    val PRESS_SPRING = spring<Float>(dampingRatio = 0.75f, stiffness = 380f)
 
     /** 小元素弹出 spring：极轻微回弹，用于图标切换等。 */
     val POP_SPRING = spring<Float>(dampingRatio = 0.68f, stiffness = 620f)

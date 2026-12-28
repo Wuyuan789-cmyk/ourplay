@@ -48,11 +48,19 @@ object D {
     val s8: Dp = 8.dp
     val s12: Dp = 12.dp
     val s16: Dp = 16.dp
+    /** 宽屏页面边距专用（prism_ui ListInsets.wide）。 */
+    val s20: Dp = 20.dp
     val s24: Dp = 24.dp
     val s32: Dp = 32.dp
 
     /** 页面左右内边距。 */
     val screenH: Dp = s16
+
+    /**
+     * 按视图宽度取的页面左右内边距（prism_ui ListInsets 同款分档）：
+     * ≤402dp 用 16、更宽用 20——宽屏/平板上卡片不至于贴边。
+     */
+    fun screenHFor(width: Dp): Dp = if (width > 402.dp) s20 else s16
 
     /** 卡片之间、区块之间的间距。 */
     val gap: Dp = s12
