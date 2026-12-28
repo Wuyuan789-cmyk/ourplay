@@ -592,7 +592,7 @@ private fun ServiceProbeGrid(
                                     )
                                     else -> DelayBadge(
                                         text = "${ms}ms",
-                                        color = if (ms < 800) AppTheme.stateConnected else AppTheme.stateConnecting,
+                                        color = com.callacat.ourplay.ui.theme.latencyColor(ms.toLong()),
                                     )
                                 }
                             }
@@ -707,7 +707,7 @@ private fun NodeChip(
             if (latency != null) {
                 DelayBadge(
                     text = "${latency}ms",
-                    color = if (latency < 600) AppTheme.stateConnected else AppTheme.stateConnecting,
+                    color = com.callacat.ourplay.ui.theme.latencyColor(latency.toLong()),
                 )
             } else {
                 Text(

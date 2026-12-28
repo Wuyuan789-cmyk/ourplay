@@ -724,12 +724,13 @@ class MainActivity : AppCompatActivity() {
                     ms != null -> getString(R.string.latency_ms, ms.toInt())
                     else -> getString(R.string.latency_na)
                 },
-                latencyColor = when {
-                    probing && ms == null -> palette.textTertiary
-                    ms == null -> palette.textTertiary
-                    ms < 600 -> palette.stateConnected
-                    else -> palette.stateConnecting
-                },
+                latencyColor = com.callacat.ourplay.ui.theme.latencyColor(
+                    ms,
+                    idle = palette.textTertiary,
+                    ok = palette.stateConnected,
+                    slow = palette.stateConnecting,
+                    fail = palette.stateError,
+                ),
                 selected = selected,
                 probing = probing && ms == null,
             )

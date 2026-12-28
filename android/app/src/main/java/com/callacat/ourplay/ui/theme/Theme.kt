@@ -115,6 +115,31 @@ val OurplayShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
+/**
+ * 延迟着色（全项目唯一实现，FlClash lib/ui/delay_color.dart 同款阈值）：
+ * 未测=灰（idle）、失败/负值=红（error）、<600ms=绿（success）、≥600ms=橙（warning）。
+ * 之前连接页地区/当前节点/内联节点与自定义节点各用一套（600/800/120-300），
+ * 同样的延迟在不同页面颜色不一致。
+ */
+@Composable
+fun latencyColor(ms: Long?): Color = latencyColor(
+    ms = ms,
+    idle = MaterialTheme.colorScheme.onSurfaceVariant,
+    ok = AppTheme.stateConnected,
+    slow = AppTheme.stateConnecting,
+    fail = AppTheme.stateError,
+)
+
+/** 非组合期调用（MainActivity 组装 UiState、按文本反解等场景）。 */
+fun latencyColor(ms: Long?, idle: Color, ok: Color, slow: Color, fail: Color): Color = when {
+    ms == null -> idle
+    ms < 0 -> fail
+    ms < LATENCY_SLOW_MS -> ok
+    else -> slow
+}
+
+private const val LATENCY_SLOW_MS = 600L
+
 /** 把项目色板映射到完整的 Material 3 colorScheme 角色（浅色）。 */
 private fun ourplayLightScheme(p: OurplayPalette): ColorScheme = lightColorScheme(
     // 浅色下 primary 用于小号文字/图标，用深蓝保证 4.5:1

@@ -678,12 +678,13 @@ private fun NodeCard(
         text == "未测速" || text == "…" -> mutedColor
         else -> {
             val ms = text.removeSuffix("ms").toLongOrNull()
-            when {
-                ms == null -> mutedColor
-                ms < 120 -> okColor
-                ms < 300 -> warnColor
-                else -> errColor
-            }
+            com.callacat.ourplay.ui.theme.latencyColor(
+                ms,
+                idle = mutedColor,
+                ok = okColor,
+                slow = warnColor,
+                fail = errColor,
+            )
         }
     }
     val pulseTransition = rememberInfiniteTransition(label = "latency-pulse")
