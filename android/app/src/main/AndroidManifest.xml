@@ -90,6 +90,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".UsageActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".OpenSourceActivity"
             android:exported="false" />
 

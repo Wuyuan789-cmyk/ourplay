@@ -160,6 +160,7 @@ class OurplayVpnService : VpnService() {
                 // CMP-513：VPN 模式也要数据面看门狗——内核活着不代表经隧道能取到数据。
                 healthWake = watchdogWake
                 startCoreWatchdog(OurplayRuntime.VPN_PORT, vpn = true)
+                startUsageSampler()
                 registerNetworkCallback()
             }
         }, "ourplay-vpn-boot").start()
@@ -240,6 +241,7 @@ class OurplayVpnService : VpnService() {
         registerNetworkCallback()
         healthWake = watchdogWake
         startMihomoWatchdog()
+        startUsageSampler()
     }
 
     /** 建立 TUN 并把 fd 的所有权交给调用方（detachFd）。 */
@@ -385,6 +387,67 @@ class OurplayVpnService : VpnService() {
                 // 不自动断开：误判后断开一个其实能用的隧道，比误报有害得多。
             }
         }, "ourplay-mihomo-watchdog").apply { isDaemon = true }.start()
+    }
+
+    // ---------------------------------------------------------------- 每日流量统计
+
+    @Volatile
+    private var usageRunning = false
+
+    @Volatile
+    private var usageThread: Thread? = null
+
+    @Volatile
+    private var usageLastUp = -1L
+
+    @Volatile
+    private var usageLastDown = -1L
+
+    /** 隧道运行期间每 2s 差分一次累计字节，记到 [UsageStore]（只在 VPN 模式启动）。 */
+    private fun startUsageSampler() {
+        if (usageRunning) return
+        usageRunning = true
+        usageLastUp = -1L
+        usageLastDown = -1L
+        val appCtx = applicationContext
+        val t = Thread({
+            while (usageRunning) {
+                runCatching {
+                    val totals = currentTunnelTotals()
+                    if (totals != null) {
+                        if (usageLastUp >= 0 && usageLastDown >= 0) {
+                            val du = (totals.first - usageLastUp).coerceAtLeast(0L)
+                            val dd = (totals.second - usageLastDown).coerceAtLeast(0L)
+                            if (du > 0 || dd > 0) UsageStore.add(appCtx, du, dd)
+                        }
+                        usageLastUp = totals.first
+                        usageLastDown = totals.second
+                    }
+                }
+                try {
+                    Thread.sleep(2000)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }, "ourplay-usage").apply { isDaemon = true }
+        usageThread = t
+        t.start()
+    }
+
+    private fun stopUsageSampler() {
+        usageRunning = false
+        usageThread?.interrupt()
+        usageThread = null
+    }
+
+    /** 当前隧道的累计上/下行字节；取不到返回 null。 */
+    private fun currentTunnelTotals(): Pair<Long, Long>? {
+        if (MihomoEngine.isRunning) return MihomoEngine.trafficPair()
+        if (!runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)) return null
+        val stats = runCatching { TProxyService.TProxyGetStats() }.getOrNull() ?: return null
+        if (stats.size < 4) return null
+        return stats[1] to stats[3]
     }
 
     /**
@@ -1081,6 +1144,7 @@ class OurplayVpnService : VpnService() {
     }
 
     private fun teardown() {
+        stopUsageSampler()
         // 无条件收引擎：状态标志一旦不同步（启动失败、进程重建）就会残留 TUN 和临时配置
         val hadMihomo = mihomoRunning || MihomoEngine.isRunning
         mihomoRunning = false

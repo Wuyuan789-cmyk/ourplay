@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.BuildConfig
 import com.callacat.ourplay.ConnectionsActivity
+import com.callacat.ourplay.UsageActivity
 import com.callacat.ourplay.DiagnosticLogsActivity
 import com.callacat.ourplay.OpenSourceActivity
 import com.callacat.ourplay.R
@@ -176,6 +177,13 @@ fun SettingsScreen(
 
         GroupLabel(stringResource(R.string.group_about))
         SettingsCard {
+                SettingRow(
+                    iconRes = R.drawable.ic_usage,
+                    title = "流量统计",
+                    value = "最近 7 天每日用量",
+                    onClick = { ctx.startActivity(Intent(ctx, UsageActivity::class.java)) },
+                )
+                RowDivider()
                 SettingRow(
                     iconRes = R.drawable.ic_globe,
                     title = "实时连接",
