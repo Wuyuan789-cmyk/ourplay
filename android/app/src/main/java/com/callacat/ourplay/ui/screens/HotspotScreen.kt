@@ -151,7 +151,7 @@ fun HotspotScreen(
             } else if (wirelessOff) {
                 Hint("所有步骤都依赖无线调试，先分屏把它打开")
                 ActionButton("分屏打开无线调试") { openPairing() }
-                Hint("开关在下半屏的无线调试页里；打开后回到本页自动继续")
+                Hint("开关在设置页的无线调试里；打开后回到本页自动继续")
             } else when {
                 pairingStage -> {
                     val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
@@ -167,7 +167,7 @@ fun HotspotScreen(
                         null -> Hint("分屏需允许「后台弹出界面」，否则会全屏打开设置页")
                         false -> Unit
                     }
-                    Hint("上半屏点「使用配对码配对设备」，配对码弹窗留在上边，下边在这里输码。")
+                    Hint("在设置页点「使用配对码配对设备」，配对码弹窗留在设置那边，在配对页输码。")
                 }
                 !adb.connected -> {
                     if (adb.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))

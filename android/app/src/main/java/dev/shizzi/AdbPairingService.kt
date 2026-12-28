@@ -99,7 +99,7 @@ class AdbPairingService : Service() {
         update(ui.value.copy(port = discovered, revision = endpoint.revision, status = if (pairing) ui.value.status
             else if (discovered == 0 && previous != 0) "配对窗口已关闭；请点「重新分屏」再输新码"
             else if (discovered == 0) "无线调试 →「使用配对码配对设备」"
-            else "已发现配对窗口：在下半屏输入 6 位配对码"),
+            else "已发现配对窗口：输入 6 位配对码"),
             alert = discovered != 0 && !pairing)
     }
 
@@ -185,7 +185,7 @@ class AdbPairingService : Service() {
             .setContentTitle(when { ui.value.finished -> "已配对"; ui.value.busy -> "配对中"; ready -> "等待输入配对码"; else -> "等待配对窗口" })
             .setContentText(status)
             .setStyle(Notification.BigTextStyle().bigText(
-                if (ready) status + "\n在本应用下半屏输入 6 位配对码" else status))
+                if (ready) status + "\n在本应用里输入 6 位配对码" else status))
             .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(!alert).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setLocalOnly(true).setAllowSystemGeneratedContextualActions(false)
         if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)

@@ -31,15 +31,17 @@ class PairingActivity : AppCompatActivity() {
         setContent {
             OurplayTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    // 配对成功后焦点在本页（刚输完码），用户习惯性按返回会先退出本窗格——
-                    // 分屏里本任务先走会让 MIUI 把别的任务拉进空槽位，主界面卡在半屏。
-                    // 分屏中拦截返回并引导先退设置页；非分屏（分屏被 ROM 拦截时）正常 finish。
+                    // Shizuku 式「成功即 startActivity(main)+finishAndRemoveTask」在本 ROM 实测会把
+                    // 主任务拉进分屏槽位（半屏卡死，用户退出设置后仍 multi-window 1280x1374）。
+                    // 正确顺序：配对成功后留在本页，用户退出设置页时系统把主任务全屏带回前台，
+                    // 本页 onPause 清理（finishAndRemoveTask）再清掉分屏根——已两轮验证干净。
+                    // 因此返回键必须拦住：焦点在本页时按返回若先退本窗格，主任务会被拉进槽位。
                     androidx.activity.compose.PredictiveBackHandler { progress ->
                         progress.collect { }
                         if (isInMultiWindowMode) {
                             android.widget.Toast.makeText(
                                 this@PairingActivity,
-                                "先在上半屏的设置页按返回退出，应用会自动回来",
+                                "配对完成后在设置页按返回退出，应用会自动回来",
                                 android.widget.Toast.LENGTH_SHORT,
                             ).show()
                         } else {

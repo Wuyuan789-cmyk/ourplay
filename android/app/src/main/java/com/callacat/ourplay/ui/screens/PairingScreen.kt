@@ -77,7 +77,7 @@ fun PairingScreen(onOpenSettings: () -> Unit) {
                     color = AppTheme.stateConnected,
                 )
                 if (pairing.status.isNotBlank()) Hint(pairing.status)
-                Hint("在上半屏的设置页按返回退出，应用自动回到全屏")
+                Hint("在设置页按返回退出，应用自动回到全屏")
             } else {
                 OutlinedTextField(
                     value = code,
@@ -105,7 +105,7 @@ fun PairingScreen(onOpenSettings: () -> Unit) {
                     null -> Hint("分屏需允许「后台弹出界面」，否则会全屏打开设置页")
                     false -> Unit
                 }
-                Hint("上半屏点「使用配对码配对设备」，配对码弹窗留在上边，下边在这里输码。")
+                Hint("在设置页点「使用配对码配对设备」，配对码弹窗留在设置那边，在这里输码。")
             Hint("分屏不可用时，下拉通知栏在「配对状态」里直接回复配对码")
                 TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
                     Text("打开无线调试设置")
