@@ -144,7 +144,11 @@ fun SettingsScreen(
                                     perm.optional -> MaterialTheme.colorScheme.onSurfaceVariant
                                     else -> AppTheme.stateConnecting
                                 },
-                                onClick = { actions.onPermissionClick(perm.key) },
+                                // 已授予的权限没有任何可操作的东西，点了只会把用户丢到设置页；
+                                // 只有未开启的才需要「去开启」
+                                onClick = if (perm.granted) null else {
+                                    { actions.onPermissionClick(perm.key) }
+                                },
                             )
                         }
                     }

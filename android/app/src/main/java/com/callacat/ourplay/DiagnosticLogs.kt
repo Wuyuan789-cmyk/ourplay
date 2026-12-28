@@ -122,16 +122,29 @@ object DiagnosticLogs {
         }
     }
 
-    /** 页面用：按 Tab 拆好的各段文本（设备信息 / vpn / core / crash / 会话 / logcat）。 */
+    /**
+     * 页面用：合并后的三段（内核与系统 / 运行与配对 / 应用日志）。
+     * 之前 6 个 tab（设备/vpn/core/crash/会话/logcat）一半是空的或两三行，
+     * 合并后不用翻页；空段自动隐藏。
+     */
     fun sections(ctx: Context): List<Pair<String, String>> {
         val dir = ctx.filesDir
+        val coreAndCrash = listOf(
+            "==== vpn.log ====" to tail(dir, "vpn.log", 200),
+            "==== core.log ====" to tail(dir, "core.log", 300),
+            "==== crash.log ====" to tail(dir, "crash.log", 200),
+        ).filter { it.second.isNotBlank() && !it.second.startsWith("（无") && !it.second.startsWith("（读取") }
+            .joinToString("\n\n") { it.first + "\n" + it.second }
+            .ifBlank { tail(dir, "vpn.log", 200) }
+        val session = sessionSection(ctx)
+        val runtime = listOf(
+            "==== 设备与运行状态 ====" to deviceInfo(ctx),
+            "==== 会话与配对 ====" to session,
+        ).joinToString("\n\n") { it.first + "\n" + it.second }
         return listOf(
-            "设备" to deviceInfo(ctx),
-            "vpn.log" to tail(dir, "vpn.log", 200),
-            "core.log" to tail(dir, "core.log", 300),
-            "crash.log" to tail(dir, "crash.log", 200),
-            "会话" to sessionSection(ctx),
-            "logcat" to logcatTail(300),
+            "内核" to coreAndCrash,
+            "运行" to runtime,
+            "应用日志" to logcatTail(300),
         )
     }
 
@@ -145,7 +158,46 @@ object DiagnosticLogs {
     }
 
     /** 分享诊断报告（系统分享面板）。 */
-    fun share(ctx: Context, text: String) {
+    /**
+     * 导出诊断包：完整日志 + 诊断报告打进 zip（cacheDir/exports/），经 FileProvider 分享。
+     * 文本分享（share()）会被 IM 压进聊天记录且超长截断，文件才能完整带给分析方。
+     */
+    fun exportBundle(ctx: Context): Boolean = runCatching {
+        val dir = File(ctx.cacheDir, "exports").apply { mkdirs() }
+        // 清掉旧包，避免堆积
+        dir.listFiles()?.forEach { it.delete() }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val out = File(dir, "haveplay-diag-$stamp.zip")
+        java.util.zip.ZipOutputStream(out.outputStream().buffered()).use { zip ->
+            fun put(name: String, content: String) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(content.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            val report = buildReport(ctx)
+            put("report.txt", report)
+            // 各日志原文（比报告里的截断版全）
+            put("vpn.log", tail(ctx.filesDir, "vpn.log", Int.MAX_VALUE))
+            put("core.log", tail(ctx.filesDir, "core.log", Int.MAX_VALUE))
+            put("crash.log", tail(ctx.filesDir, "crash.log", Int.MAX_VALUE))
+            put("session.log", tail(ctx.filesDir, "session.log", Int.MAX_VALUE))
+            val pair = File(ctx.noBackupFilesDir, "adb-pairing-diagnostic.txt")
+            if (pair.exists()) put("adb-pairing.txt", pair.readText())
+            put("logcat.txt", logcatTail(600))
+        }
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            ctx, ctx.packageName + ".files", out,
+        )
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ctx.startActivity(Intent.createChooser(send, "分享诊断包").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    }.getOrDefault(false)
+
+        fun share(ctx: Context, text: String) {
         runCatching {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"

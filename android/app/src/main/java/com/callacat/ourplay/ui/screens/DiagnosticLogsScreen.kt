@@ -152,8 +152,8 @@ fun DiagnosticLogsScreen(onBack: () -> Unit) {
                             contentDescription = "复制当前页",
                         )
                     }
-                    IconButton(onClick = { DiagnosticLogs.share(ctx, DiagnosticLogs.buildReport(ctx)) }) {
-                        Icon(Icons.Filled.Share, contentDescription = "分享")
+                    IconButton(onClick = { DiagnosticLogs.exportBundle(ctx) }) {
+                        Icon(Icons.Filled.Share, contentDescription = "导出诊断包")
                     }
                     IconButton(onClick = { confirmClear = true }) {
                         Icon(Icons.Filled.Delete, contentDescription = "清除日志")
