@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.BuildConfig
+import com.callacat.ourplay.ConnectionsActivity
 import com.callacat.ourplay.DiagnosticLogsActivity
 import com.callacat.ourplay.OpenSourceActivity
 import com.callacat.ourplay.R
@@ -175,6 +176,13 @@ fun SettingsScreen(
 
         GroupLabel(stringResource(R.string.group_about))
         SettingsCard {
+                SettingRow(
+                    iconRes = R.drawable.ic_globe,
+                    title = "实时连接",
+                    value = "当前经代理的连接（自定义节点）",
+                    onClick = { ctx.startActivity(Intent(ctx, ConnectionsActivity::class.java)) },
+                )
+                RowDivider()
                 SettingRow(
                     iconRes = R.drawable.ic_log,
                     title = "诊断日志",

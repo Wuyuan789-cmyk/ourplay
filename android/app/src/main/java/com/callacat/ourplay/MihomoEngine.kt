@@ -47,6 +47,14 @@ object MihomoEngine {
     /** 本地混合代理端口（HTTP+SOCKS）：App 自身在 TUN 外，连接卡探测走这里回到 mihomo。 */
     const val MIXED_PORT = 7890
 
+    /** external-controller 端口（REST API，只绑 127.0.0.1）。 */
+    const val API_PORT = 9091
+
+    /** 本次连接的 API 密钥（随机生成，Bearer 鉴权；不持久化）。 */
+    @Volatile
+    var apiSecret: String = ""
+        private set
+
     val isRunning: Boolean get() = running
 
     private var currentNodeName: String = ""
@@ -89,6 +97,7 @@ object MihomoEngine {
      */
     fun start(ctx: Context, vpn: VpnService, node: CustomNode, tunFd: Int): Boolean {
         currentNodeName = node.name
+        apiSecret = java.util.UUID.randomUUID().toString().replace("-", "")
         val configPath = try {
             writeConfig(ctx, node)
         } catch (e: Throwable) {
@@ -137,6 +146,9 @@ object MihomoEngine {
         sb.appendLine("mode: rule")
         // 混合端口只绑 127.0.0.1（allow-lan 默认 false），供 App 内探测（出口 IP/站点延迟）回到 mihomo 的路由
         sb.appendLine("mixed-port: $MIXED_PORT")
+        // REST API（实时连接 / 内存等）：只绑回环，随机 secret 鉴权
+        sb.appendLine("external-controller: 127.0.0.1:$API_PORT")
+        sb.appendLine("secret: ${yamlQuote(apiSecret)}")
         // info 级会为每条连接打一行，高频流量几秒就冲掉 logcat 环形缓冲，
         // 真出问题时反而看不到关键日志，只留 warning 以上。
         sb.appendLine("log-level: warning")

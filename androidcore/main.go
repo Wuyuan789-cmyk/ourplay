@@ -27,6 +27,7 @@ import (
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/config"
 	Cc "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/hub"
 	"github.com/metacubex/mihomo/hub/executor"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/sing_tun"
@@ -79,8 +80,10 @@ func MihomoStart(configPath, stack, address, dns *C.char, tunFd C.int) *C.char {
 	if err != nil {
 		return fail("解析配置失败: " + err.Error())
 	}
-	// 先加载分流/代理/DNS，再接管 TUN，顺序反了会拿到空路由表
-	executor.ApplyConfig(cfg, true)
+	// 先加载分流/代理/DNS，再接管 TUN，顺序反了会拿到空路由表。
+	// 用 hub.ApplyConfig 而不是 executor.ApplyConfig：后者不启动 external-controller
+	// （REST API：实时连接 / 内存等），hub 版本会额外 applyRoute → ReCreateServer。
+	hub.ApplyConfig(cfg)
 
 	tunStack, ok := Cc.StackTypeMapping[strings.ToLower(C.GoString(stack))]
 	if !ok {
