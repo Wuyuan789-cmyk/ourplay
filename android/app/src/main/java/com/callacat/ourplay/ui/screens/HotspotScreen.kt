@@ -172,25 +172,18 @@ fun HotspotScreen(
             if (portMode) {
                 Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
             } else if (wirelessOff) {
-                Hint("所有步骤都依赖无线调试，先分屏把它打开")
                 ActionButton("分屏打开无线调试") { openPairing() }
-                Hint("开关在设置页的无线调试里；打开后回到本页自动继续")
             } else when {
                 pairingStage -> {
                     val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
                     ActionButton("分屏配对") { openPairing() }
-                    when (blocked) {
-                        true -> {
-                            Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
-                            TextButton(
-                                onClick = { AdbSettings.openPermEditor(ctx) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("去开启后台弹出界面") }
-                        }
-                        null -> Hint("分屏需允许「后台弹出界面」，否则会全屏打开设置页")
-                        false -> Unit
+                    if (blocked == true) {
+                        Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
+                        TextButton(
+                            onClick = { AdbSettings.openPermEditor(ctx) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("去开启后台弹出界面") }
                     }
-                    Hint("在设置页点「使用配对码配对设备」，配对码弹窗留在设置那边，在配对页输码。")
                 }
                 !adb.connected -> {
                     if (adb.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
@@ -289,11 +282,6 @@ fun HotspotScreen(
         if (!portMode && adb.connected && session.clients.isNotEmpty()) {
             Spacer(Modifier.height(D.gap))
             SectionCard(title = "连接的设备", icon = com.callacat.ourplay.R.drawable.ic_devices) {
-                Text(
-                    text = "流量为本次共享累计；速率每秒刷新",
-                    color = scheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
                 session.clients.forEach { client -> ClientRow(client) }
             }
         }

@@ -191,7 +191,7 @@ fun CustomNodesScreen(
                 },
             ) {
                 if (subscriptions.isEmpty()) {
-                    EmptyHint("还没有订阅 · 添加机场订阅链接后可一键更新节点")
+                    // 空态不加说明：标题「订阅」+「＋订阅」chip 已经说明一切
                 } else {
                     subscriptions.forEachIndexed { index, profile ->
                         if (index > 0) Spacer(Modifier.height(D.gap))
@@ -244,8 +244,7 @@ fun CustomNodesScreen(
                 )
 
                 if (nodes.isEmpty()) {
-                    Spacer(Modifier.height(D.gap))
-                    EmptyHint("暂无自定义节点 · 添加订阅或添加节点后开始测速")
+                    // 空态不加说明：官方节点卡常驻，添加入口在订阅卡
                 } else {
                     Spacer(Modifier.height(D.gap))
                     nodes.chunked(2).forEach { rowNodes ->
@@ -284,21 +283,6 @@ fun CustomNodesScreen(
 }
 
 /** 空状态占位：卡内的浅色提示块，避免裸文字直接浮在卡片里。 */
-@Composable
-private fun EmptyHint(text: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = D.s12, vertical = D.s12),
-        )
-    }
-}
 
 /**
  * 订阅卡片：名称 / 节点数 / 上次更新 / 流量配额 / 到期时间 / 自动更新开关。

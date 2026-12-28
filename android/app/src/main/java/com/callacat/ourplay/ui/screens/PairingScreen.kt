@@ -94,19 +94,14 @@ fun PairingScreen(onOpenSettings: () -> Unit) {
                 if (pairing.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
                 Hint(pairing.status)
                 val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
-                when (blocked) {
-                    true -> {
-                        Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
-                        TextButton(
-                            onClick = { AdbSettings.openPermEditor(ctx) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("去开启后台弹出界面") }
-                    }
-                    null -> Hint("分屏需允许「后台弹出界面」，否则会全屏打开设置页")
-                    false -> Unit
+                if (blocked == true) {
+                    Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
+                    TextButton(
+                        onClick = { AdbSettings.openPermEditor(ctx) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("去开启后台弹出界面") }
                 }
                 Hint("在设置页点「使用配对码配对设备」，配对码弹窗留在设置那边，在这里输码。")
-            Hint("分屏不可用时，下拉通知栏在「配对状态」里直接回复配对码")
                 TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
                     Text("打开无线调试设置")
                 }
