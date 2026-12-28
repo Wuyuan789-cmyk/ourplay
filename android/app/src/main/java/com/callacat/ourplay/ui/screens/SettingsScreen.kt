@@ -297,5 +297,6 @@ private fun permissionIcon(key: String): Int = when (key) {
     "battery" -> R.drawable.ic_perm_battery
     "vpn" -> R.drawable.ic_vpn_key
     "alarm" -> R.drawable.ic_perm_alarm
+    "popup" -> R.drawable.ic_style
     else -> R.drawable.ic_perm_admin
 }

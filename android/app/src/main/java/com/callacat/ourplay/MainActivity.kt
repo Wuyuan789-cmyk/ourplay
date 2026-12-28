@@ -1308,6 +1308,17 @@ class MainActivity : AppCompatActivity() {
             optional = mode != ConnMode.MODE_PORT,
         ),
         PermissionUi(
+            key = PERM_POPUP,
+            title = "后台弹出界面",
+            detail = when (dev.shizzi.AdbSettings.backgroundPopupBlocked(this)) {
+                true -> "被拦截：分屏配对/打开无线调试会被静默忽略"
+                false -> "分屏配对需要它把设置页拉进分屏"
+                // 查不到 appop（非 MIUI/HyperOS）：分屏按系统默认行为走
+                null -> "MIUI/HyperOS 分屏配对需要；其他系统可忽略"
+            },
+            granted = dev.shizzi.AdbSettings.backgroundPopupBlocked(this) != true,
+        ),
+        PermissionUi(
             key = PERM_INFO,
             title = "系统权限总览",
             detail = "在系统设置里查看/关闭",
@@ -1370,6 +1381,10 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     Toast.makeText(this, "VPN 授权已开启", Toast.LENGTH_SHORT).show()
                 }
+            }
+            PERM_POPUP -> {
+                // 复用共享页的分屏引导：MIUI 权限编辑器优先，失败退应用详情页
+                dev.shizzi.AdbSettings.openPermEditor(this)
             }
             PERM_ALARM -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1998,6 +2013,7 @@ class MainActivity : AppCompatActivity() {
         private const val PERM_BATTERY = "battery"
         private const val PERM_VPN = "vpn"
         private const val PERM_ALARM = "alarm"
+        private const val PERM_POPUP = "popup"
         private const val PERM_INFO = "info"
         /** 地区探测结果缓存（延迟/最优节点/时间戳），Activity 重建后恢复。 */
         private const val PREF_REDUCE_MOTION = "reduce_motion"
