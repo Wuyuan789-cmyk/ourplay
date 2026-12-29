@@ -37,6 +37,20 @@ object Appearance {
         MODE_NIGHT -> R.string.appearance_night
         else -> R.string.appearance_system
     }
+
+    // ---- 切页动画（FlClash TabAnimation）：slide 滑动 / fade 淡入淡出（默认 fade） ----
+    const val KEY_TAB_ANIM = "tab_anim"
+    const val TAB_SLIDE = "slide"
+    const val TAB_FADE = "fade"
+
+    fun tabAnim(ctx: Context): String =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TAB_ANIM, TAB_FADE)
+            ?: TAB_FADE
+
+    fun setTabAnim(ctx: Context, anim: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_TAB_ANIM, anim).apply()
+    }
 }
 
 class OurplayApp : Application() {

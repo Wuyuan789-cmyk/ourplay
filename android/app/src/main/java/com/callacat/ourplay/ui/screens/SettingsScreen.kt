@@ -168,6 +168,13 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 SettingRow(
+                    iconRes = R.drawable.ic_refresh,
+                    title = "页面切换",
+                    value = state.tabAnimText,
+                    onClick = actions.onTabAnimToggle,
+                )
+                RowDivider()
+                SettingRow(
                     iconRes = R.drawable.ic_style,
                     title = "减少动效",
                     value = if (state.reduceMotion) "已开启" else "关闭",

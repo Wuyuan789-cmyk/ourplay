@@ -520,24 +520,29 @@ private fun ConnectStatusCards(
 ) {
     val diagnostic = state.diagnostic
     val dataPlaneBad = state.buttonMode == ButtonMode.Connected && state.dataPlaneOk == false
-    if (diagnostic == null && !dataPlaneBad) return
-    Column(
+    AnimatedVisibility(
+        visible = diagnostic != null || dataPlaneBad,
+        enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+            expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+        exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+            shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(D.s8),
     ) {
-        if (dataPlaneBad) {
-            StatusBanner(
-                text = "数据面异常，正在自动重连…",
-                tone = AppTheme.stateConnecting,
-                iconRes = R.drawable.ic_info,
-            )
-        }
-        if (diagnostic != null) {
-            StatusBanner(
-                text = diagnostic,
-                tone = AppTheme.stateError,
-                iconRes = R.drawable.ic_info,
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(D.s8)) {
+            if (dataPlaneBad) {
+                StatusBanner(
+                    text = "数据面异常，正在自动重连…",
+                    tone = AppTheme.stateConnecting,
+                    iconRes = R.drawable.ic_info,
+                )
+            }
+            if (diagnostic != null) {
+                StatusBanner(
+                    text = diagnostic,
+                    tone = AppTheme.stateError,
+                    iconRes = R.drawable.ic_info,
+                )
+            }
         }
     }
 }

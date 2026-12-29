@@ -14,11 +14,11 @@
         <item name="android:windowAnimationStyle">@style/WindowAnim.Ourplay</item>
     </style>
 
-    <!-- Activity 进出场统一为短淡入淡出（220ms），跨 OEM 保持一致；跟随系统动画缩放设置 -->
+    <!-- Activity 转场照 FlClash/prism 卡片式 push：新页右滑入 300ms，旧页左移 30%；返回反向 -->
     <style name="WindowAnim.Ourplay" parent="@android:style/Animation.Activity">
-        <item name="android:activityOpenEnterAnimation">@anim/activity_fade_in</item>
-        <item name="android:activityOpenExitAnimation">@anim/activity_fade_out</item>
-        <item name="android:activityCloseEnterAnimation">@anim/activity_fade_in</item>
-        <item name="android:activityCloseExitAnimation">@anim/activity_fade_out</item>
+        <item name="android:activityOpenEnterAnimation">@anim/activity_push_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/activity_push_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/activity_pop_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/activity_pop_out</item>
     </style>
 </resources>

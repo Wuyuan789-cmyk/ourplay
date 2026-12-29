@@ -53,7 +53,7 @@ import com.callacat.ourplay.ui.screens.SettingsScreen
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
-import com.callacat.ourplay.ui.theme.pageTransition
+import com.callacat.ourplay.ui.theme.tabTransition
 
 /** 底栏四个目的地：连接 / 节点 / 共享 / 设置。 */
 enum class AppTab(@StringRes val labelRes: Int, @DrawableRes val iconRes: Int) {
@@ -79,6 +79,8 @@ fun AppScaffold(
     vpnConnected: Boolean,
     tab: AppTab,
     onTabSelected: (AppTab) -> Unit,
+    /** 切页动画：true=滑动（FlClash slide），false=淡入淡出（默认）。 */
+    tabSlide: Boolean = false,
     customNodes: List<CustomNode>,
     customSelected: String?,
     /** 自动选优（url-test 组）是否开启。 */
@@ -103,10 +105,12 @@ fun AppScaffold(
         val compact = maxWidth < 600.dp
 
         val content: @Composable (Modifier) -> Unit = { contentModifier ->
-            val transition = pageTransition()
+            val reduce = AppReduceMotion
             AnimatedContent(
                 targetState = tab,
-                transitionSpec = { transition },
+                transitionSpec = {
+                    tabTransition(initialState.ordinal, targetState.ordinal, tabSlide, reduce)
+                },
                 label = "tab-pages",
                 modifier = contentModifier,
             ) { targetTab ->

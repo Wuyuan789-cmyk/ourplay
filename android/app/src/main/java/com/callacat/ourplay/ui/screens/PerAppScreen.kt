@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -29,7 +30,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -56,6 +56,7 @@ import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.EmptyState
 import com.callacat.ourplay.ui.components.GroupLabel
 import com.callacat.ourplay.ui.components.PageHeader
+import com.callacat.ourplay.ui.components.ShimmerBlock
 
 /**
  * 分应用代理页。
@@ -192,16 +193,8 @@ fun PerAppScreen(
                 }
             }
             if (loading) {
-                item(key = "loading") {
-                    LinearProgressIndicator(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = D.s8),
-                    )
-                }
-            }
-
-            if (filtered.isEmpty() && !loading) {
+                items(6, key = { "skel-$it" }) { AppRowSkeleton() }
+            } else if (filtered.isEmpty()) {
                 item(key = "empty") {
                     Box(
                         modifier = Modifier
@@ -374,6 +367,33 @@ private fun AppItemRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 68.dp),
                 color = scheme.outlineVariant,
+            )
+        }
+    }
+}
+
+/** 加载中的骨架行：40dp 图标位 + 两行文字位（shimmer 高光扫过）。 */
+@Composable
+private fun AppRowSkeleton() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = D.s16, vertical = D.s8),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ShimmerBlock(Modifier.size(40.dp))
+        Spacer(Modifier.width(D.s12))
+        Column(Modifier.weight(1f)) {
+            ShimmerBlock(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(16.dp),
+            )
+            Spacer(Modifier.height(D.s8))
+            ShimmerBlock(
+                modifier = Modifier
+                    .fillMaxWidth(0.35f)
+                    .height(12.dp),
             )
         }
     }

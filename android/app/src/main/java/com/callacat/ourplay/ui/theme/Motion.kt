@@ -2,6 +2,7 @@ package com.callacat.ourplay.ui.theme
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -10,6 +11,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.LocalTextStyle
@@ -22,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,21 +61,35 @@ object Motion {
 
     /** 小元素弹出 spring：极轻微回弹，用于图标切换等。 */
     val POP_SPRING = spring<Float>(dampingRatio = 0.68f, stiffness = 620f)
+
+    /** FlClash TabAnimation 参数：slide 300ms（Curves.easeOut）/ fade 220ms（Curves.easeInOut）。 */
+    const val TAB_SLIDE = 300
+    const val TAB_FADE = 220
+    val TAB_EASE: Easing = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+    val TAB_FADE_EASE: Easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 }
 
 /**
- * 页面切换过渡：fade-through（Material 对底栏切页的推荐模式）——
- * 新页淡入、旧页淡出，两层叠加。开启「减少动效」时缩短为短暂淡入淡出。
+ * 切页过渡（FlClash TabAnimation 的 Compose 版，AppScaffold 底栏切页用）：
+ * - slide：新页从侧边滑入、旧页滑出（方向按 tab 顺序），300ms easeOut（同 PageView 翻页）；
+ * - fade：交叉淡入淡出 220ms easeInOut（FlClash 默认）；
+ * - 减少动效：固定短淡入淡出。
  */
-@Composable
-fun pageTransition(): ContentTransform {
-    val reduce = AppReduceMotion
-    return if (reduce) {
-        fadeIn(tween(120)) togetherWith fadeOut(tween(90))
-    } else {
-        fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) togetherWith
-            fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT))
+fun tabTransition(
+    initialOrdinal: Int,
+    targetOrdinal: Int,
+    slide: Boolean,
+    reduce: Boolean,
+): ContentTransform {
+    if (reduce) return fadeIn(tween(120)) togetherWith fadeOut(tween(90))
+    if (!slide) {
+        val spec = tween<Float>(Motion.TAB_FADE, easing = Motion.TAB_FADE_EASE)
+        return fadeIn(spec) togetherWith fadeOut(spec)
     }
+    val forward = targetOrdinal > initialOrdinal
+    val spec = tween<IntOffset>(Motion.TAB_SLIDE, easing = Motion.TAB_EASE)
+    return (slideInHorizontally(spec) { w -> if (forward) w else -w }) togetherWith
+        slideOutHorizontally(spec) { w -> if (forward) -w else w }
 }
 
 /**

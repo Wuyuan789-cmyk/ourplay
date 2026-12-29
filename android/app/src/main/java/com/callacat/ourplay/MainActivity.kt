@@ -144,6 +144,11 @@ class MainActivity : AppCompatActivity() {
             prefs().edit().putBoolean(PREF_REDUCE_MOTION, reduceMotion).apply()
             render()
         },
+        onTabAnimToggle = {
+            tabSlide = !tabSlide
+            Appearance.setTabAnim(this, if (tabSlide) Appearance.TAB_SLIDE else Appearance.TAB_FADE)
+            render()
+        },
         onNodeRescan = {
             // 自定义节点下「刷新」重测该节点延迟，而不是重扫官方地区
             val custom = CustomNodeStore.selected(this)
@@ -238,6 +243,9 @@ class MainActivity : AppCompatActivity() {
 
     /** 减少动效：关闭呼吸/旋转等持续动画（无障碍与省电）。 */
     private var reduceMotion by mutableStateOf(false)
+
+    /** 底栏切页动画：FlClash TabAnimation——滑动（slide）/ 淡入淡出（fade，默认）。 */
+    private var tabSlide by mutableStateOf(false)
     /** 首次安装的免责声明是否已接受：接受后写入 prefs，之后不再弹。 */
     private var termsAccepted by mutableStateOf(false)
 
@@ -312,6 +320,7 @@ class MainActivity : AppCompatActivity() {
         // 后台被回收后重建：先把上次的地区延迟读回来，避免宫格瞬间变回「全部地区、无延迟」
         restoreProbeCache()
         reduceMotion = prefs().getBoolean(PREF_REDUCE_MOTION, false)
+        tabSlide = Appearance.tabAnim(this) == Appearance.TAB_SLIDE
         reloadCustomNodes()
         subscriptions = SubscriptionStore.load(this)
         nodeStats = NodeStatsStore.load(this)
@@ -351,6 +360,7 @@ class MainActivity : AppCompatActivity() {
                     vpnConnected = isOn() && mode == ConnMode.MODE_VPN,
                     tab = tab,
                     onTabSelected = { tab = it },
+                    tabSlide = tabSlide,
                     customNodes = customNodes,
                     customSelected = customSelected,
                     customAuto = CustomNodeStore.autoEnabled(this),
@@ -698,6 +708,7 @@ class MainActivity : AppCompatActivity() {
 
         settingsState = settingsState.copy(
             reduceMotion = reduceMotion,
+            tabAnimText = if (tabSlide) "滑动" else "淡入淡出",
             routeText = RouteConfig.mode(this).label,
             permissions = buildPermissions(),
             perAppText = PerAppConfig.detail(this),
