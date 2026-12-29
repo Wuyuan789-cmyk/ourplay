@@ -594,9 +594,10 @@ private fun StatusBanner(
 }
 
 /**
- * 实时速度块：内嵌圆角底（surfaceContainerHigh）把速度从下面的 IP/站点行里分出来；
- * 下行 primary / 上行 tertiary 两条指标左对齐成组、折线 30 秒。
- * 无流量时（全 0）不画两条重合的彩线，只留一条 outlineVariant 基线，避免看成突兀的紫色分隔线。
+ * 实时速度块（FlClash NetworkSpeedCard 样式）：两块并列 tile —— 箭头着色 + 标签（下行/上行）、
+ * 大号数值（onSurface，等宽数字）+ 小号单位；下方 30 秒双线火花线。
+ * 配色照 FlClash DashboardColors：下行 primary，上行 = primary 45% 混入底块（同色系淡一档，
+ * 不再用第三色紫）；箭头：下行 primary / 上行 onSurfaceVariant；数值本身不上色。
  */
 @Composable
 private fun TrafficSparkline(
@@ -606,27 +607,34 @@ private fun TrafficSparkline(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // 底块颜色用 primary 7% 混入卡片底，日/夜模式都能看出内嵌块（夜间纯黑卡上 surfaceContainerHigh 不可见）
+    val blockColor = lerp(scheme.surface, scheme.primary, 0.07f)
     val downColor = scheme.primary
-    val upColor = scheme.tertiary
+    val upColor = lerp(blockColor, scheme.primary, 0.45f)
     val peak = series.maxOfOrNull { maxOf(it.up, it.down) } ?: 0L
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = scheme.surfaceContainerHigh,
+        color = blockColor,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = D.s12, vertical = D.s8),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(D.s16)) {
-                Text(
-                    text = "↓ ${formatSpeed(down)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = downColor,
+        Column(modifier = Modifier.padding(horizontal = D.s12, vertical = D.s8)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(D.s12),
+            ) {
+                SpeedTile(
+                    arrow = "↓",
+                    arrowColor = downColor,
+                    label = "下行",
+                    bytesPerSec = down,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = "↑ ${formatSpeed(up)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = upColor,
+                SpeedTile(
+                    arrow = "↑",
+                    arrowColor = scheme.onSurfaceVariant,
+                    label = "上行",
+                    bytesPerSec = up,
+                    modifier = Modifier.weight(1f),
                 )
             }
             Spacer(Modifier.height(D.s4))
@@ -672,12 +680,59 @@ private fun TrafficSparkline(
     }
 }
 
-private fun formatSpeed(bytesPerSec: Long): String = when {
+/** 速度 tile：箭头（着色）+ 标签一行；数值（titleLarge、等宽数字）+ 单位（bodySmall）基线对齐。 */
+@Composable
+private fun SpeedTile(
+    arrow: String,
+    arrowColor: Color,
+    label: String,
+    bytesPerSec: Long,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val labelStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+            Text(
+                text = arrow,
+                style = labelStyle,
+                color = arrowColor,
+            )
+            Spacer(Modifier.width(D.s4))
+            Text(
+                text = label,
+                style = labelStyle,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(D.s4))
+        val (value, unit) = speedParts(bytesPerSec)
+        Row {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                color = scheme.onSurface,
+                maxLines = 1,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Spacer(Modifier.width(D.s4))
+            Text(
+                text = unit,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
+    }
+}
+
+private fun speedParts(bytesPerSec: Long): Pair<String, String> = when {
     bytesPerSec >= 1024L * 1024L ->
-        String.format(java.util.Locale.US, "%.1f MB/s", bytesPerSec / 1024.0 / 1024.0)
+        String.format(java.util.Locale.US, "%.1f", bytesPerSec / 1024.0 / 1024.0) to "MB/s"
     bytesPerSec >= 1024L ->
-        String.format(java.util.Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
-    else -> "$bytesPerSec B/s"
+        String.format(java.util.Locale.US, "%.0f", bytesPerSec / 1024.0) to "KB/s"
+    else -> "$bytesPerSec" to "B/s"
 }
 
 /** 站点连通性：2 列小格，每格一站名 + 延迟（超时红色）。 */
