@@ -480,9 +480,10 @@ private fun ConnectCard(
             exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
                 shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
         ) {
+            // 三层：实时速度块 → 出口 IP → 站点连通性，块间 12dp 拉开层级
             Column(
                 modifier = Modifier.padding(top = D.s12),
-                verticalArrangement = Arrangement.spacedBy(D.s4),
+                verticalArrangement = Arrangement.spacedBy(D.s12),
             ) {
                 // IP 结果比连接状态晚到：数值滑动淡入，避免「—」直接跳成 IP
                 val reveal = if (reduce) {
@@ -501,8 +502,10 @@ private fun ConnectCard(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                DetailRow("站内 IP", state.localIp.ifBlank { "—" }, valueTransition = reveal)
-                DetailRow("站外 IP", state.exitIp.ifBlank { "—" }, valueTransition = reveal)
+                Column(verticalArrangement = Arrangement.spacedBy(D.s4)) {
+                    DetailRow("站内 IP", state.localIp.ifBlank { "—" }, valueTransition = reveal)
+                    DetailRow("站外 IP", state.exitIp.ifBlank { "—" }, valueTransition = reveal)
+                }
                 // 站点格由探测结果决定是否出现：整块淡入并撑开，不能凭空插入
                 AnimatedVisibility(
                     visible = state.serviceProbes.isNotEmpty(),
@@ -515,7 +518,6 @@ private fun ConnectCard(
                         ServiceProbeGrid(
                             probes = state.serviceProbes,
                             probing = state.siteProbing,
-                            modifier = Modifier.padding(top = D.s4),
                         )
                     }
                 }
@@ -591,7 +593,11 @@ private fun StatusBanner(
     }
 }
 
-/** 实时速度火花线：最近 30 秒下行（primary）与上行（tertiary）两条折线。 */
+/**
+ * 实时速度块：内嵌圆角底（surfaceContainerHigh）把速度从下面的 IP/站点行里分出来；
+ * 下行 primary / 上行 tertiary 两条指标左对齐成组、折线 30 秒。
+ * 无流量时（全 0）不画两条重合的彩线，只留一条 outlineVariant 基线，避免看成突兀的紫色分隔线。
+ */
 @Composable
 private fun TrafficSparkline(
     series: List<SpeedPoint>,
@@ -602,52 +608,66 @@ private fun TrafficSparkline(
     val scheme = MaterialTheme.colorScheme
     val downColor = scheme.primary
     val upColor = scheme.tertiary
-    val peak = series.maxOfOrNull { maxOf(it.up, it.down) }?.coerceAtLeast(1L) ?: 1L
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+    val peak = series.maxOfOrNull { maxOf(it.up, it.down) } ?: 0L
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = scheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = D.s12, vertical = D.s8),
         ) {
-            Text(
-                text = "↓ ${formatSpeed(down)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = downColor,
-            )
-            Text(
-                text = "↑ ${formatSpeed(up)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = upColor,
-            )
-        }
-        Spacer(Modifier.height(D.s4))
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(36.dp),
-        ) {
-            val n = series.size
-            if (n < 2) return@Canvas
-            val w = size.width
-            val h = size.height
-            fun pathOf(pick: (SpeedPoint) -> Long): Path {
-                val path = Path()
-                series.forEachIndexed { i, pt ->
-                    val x = w * i / (n - 1)
-                    val y = h - (pick(pt).toFloat() / peak) * h
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                return path
+            Row(horizontalArrangement = Arrangement.spacedBy(D.s16)) {
+                Text(
+                    text = "↓ ${formatSpeed(down)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = downColor,
+                )
+                Text(
+                    text = "↑ ${formatSpeed(up)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = upColor,
+                )
             }
-            drawPath(
-                path = pathOf { it.down },
-                color = downColor,
-                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
-            )
-            drawPath(
-                path = pathOf { it.up },
-                color = upColor,
-                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
-            )
+            Spacer(Modifier.height(D.s4))
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp),
+            ) {
+                val n = series.size
+                if (n < 2) return@Canvas
+                val w = size.width
+                val h = size.height
+                if (peak <= 0L) {
+                    drawLine(
+                        color = scheme.outlineVariant,
+                        start = Offset(0f, h - 1.dp.toPx() / 2),
+                        end = Offset(w, h - 1.dp.toPx() / 2),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                    return@Canvas
+                }
+                fun pathOf(pick: (SpeedPoint) -> Long): Path {
+                    val path = Path()
+                    series.forEachIndexed { i, pt ->
+                        val x = w * i / (n - 1)
+                        val y = h - (pick(pt).toFloat() / peak) * h
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    return path
+                }
+                drawPath(
+                    path = pathOf { it.down },
+                    color = downColor,
+                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawPath(
+                    path = pathOf { it.up },
+                    color = upColor,
+                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
         }
     }
 }
