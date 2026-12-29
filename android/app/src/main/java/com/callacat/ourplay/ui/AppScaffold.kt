@@ -21,8 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -50,6 +48,8 @@ import com.callacat.ourplay.ui.screens.ConnectScreen
 import com.callacat.ourplay.ui.screens.CustomNodesScreen
 import com.callacat.ourplay.ui.screens.HotspotScreen
 import com.callacat.ourplay.ui.screens.SettingsScreen
+import com.callacat.ourplay.ui.components.DockDestination
+import com.callacat.ourplay.ui.components.NavigationDock
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
@@ -151,21 +151,13 @@ fun AppScaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 topBar = { AppTopBar(connect) },
                 bottomBar = {
-                    NavigationBar {
-                        AppTab.entries.forEach { item ->
-                            NavigationBarItem(
-                                selected = item == tab,
-                                onClick = { onTabSelected(item) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(item.iconRes),
-                                        contentDescription = stringResource(item.labelRes),
-                                    )
-                                },
-                                label = { Text(stringResource(item.labelRes), maxLines = 1) },
-                            )
-                        }
-                    }
+                    NavigationDock(
+                        destinations = AppTab.entries.map {
+                            DockDestination(it.iconRes, stringResource(it.labelRes))
+                        },
+                        selectedIndex = AppTab.entries.indexOf(tab),
+                        onSelected = { onTabSelected(AppTab.entries[it]) },
+                    )
                 },
             ) { inner ->
                 content(Modifier.padding(inner).fillMaxSize())
