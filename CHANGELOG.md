@@ -52,6 +52,9 @@
 - 延迟着色统一为 FlClash 规范（<600 绿 / ≥600 橙 / 失败红 / 未测灰）
 - 全项目清理复述性次要说明（让布局自己说话）；共享页移除省电策略引导；共享页补动画；
   订阅卡显示用量与到期；共享设备真实名（mDNS 监听解析）
+- 开源许可页更新：移除并不存在的 Shizuku API 依赖条目；补 Material Icons；
+  新增「设计参考（不含其代码）」列出 FlClash / prism_ui / Shizuku；
+  NOTICE.md 与 README 同步补齐 mihomo、hev-socks5-tunnel 等条目
 
 ### Fixed
 

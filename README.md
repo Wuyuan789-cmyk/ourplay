@@ -171,8 +171,10 @@ APK 由 CI 构建，push main 时覆盖发布到 **ci-latest**（滚动预览 pr
 
 热点共享移植自 [VPN-share](https://github.com/yufenghub/VPN-share)（MIT，Copyright (c) 2026 yufenghub），
 上游基于 carlelieser 的 Shizzi v0.4.0-rc.3；ADB 模块来自 LibADB Android 3.1.1（Apache-2.0）
-与 SPAKE2（LGPL-3.0-or-later）。完整声明见 `NOTICE.md`，许可证文本见
-`android/app/src/main/assets/licenses/` 与 `android/adb/NOTICE.md`。
+与 SPAKE2（LGPL-3.0-or-later）；自定义节点内核为 mihomo（GPL-3.0），TUN 隧道为
+hev-socks5-tunnel（GPL-3.0）。界面规范参考 FlClash / prism_ui（仅参考，未包含其代码）。
+完整声明见 `NOTICE.md`，许可证文本见 `android/app/src/main/assets/licenses/` 与
+`android/adb/NOTICE.md`。
 
 ## 免责
 

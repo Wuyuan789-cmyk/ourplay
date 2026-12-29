@@ -134,11 +134,6 @@ private val OSS_SECTIONS = listOf(
                 url = "https://github.com/MuntashirAkon/spake2-c",
             ),
             OssEntry(
-                name = "Shizuku API",
-                note = "调用系统级 shell 能力的接口（Rikka）",
-                license = "Apache-2.0",
-            ),
-            OssEntry(
                 name = "HiddenApiBypass",
                 note = "解除隐藏 API 调用限制（LSPosed contributors）",
                 license = "Apache-2.0",
@@ -164,6 +159,31 @@ private val OSS_SECTIONS = listOf(
             OssEntry("Kotlin / kotlinx.coroutines", "语言运行时与协程", "Apache-2.0"),
             OssEntry("SnakeYAML 2.2", "订阅与 Clash 配置的 YAML 解析", "Apache-2.0"),
             OssEntry("material-color-utilities", "Material You 配色计算", "Apache-2.0"),
+            OssEntry("Material Icons", "界面图标的官方矢量路径（Material Icons round）", "Apache-2.0"),
+        ),
+    ),
+    OssSection(
+        title = "设计参考（不含其代码）",
+        entries = listOf(
+            OssEntry(
+                name = "FlClash",
+                note = "界面规范与交互设计参考（延迟配色阈值、流量卡与列表版式、自动选优思路等）；" +
+                    "仅参考，未包含其源码",
+                license = "GPL-3.0",
+                url = "https://github.com/chen08209/FlClash",
+            ),
+            OssEntry(
+                name = "prism_ui",
+                note = "FlClash 的 UI 设计库：字号刻度、间距、形状与动效规范参考；仅参考，未包含其源码",
+                license = "GPL-3.0",
+                url = "https://github.com/chen08209/prism_ui",
+            ),
+            OssEntry(
+                name = "Shizuku",
+                note = "分屏配对与 ADB 配对流程的设计参考（PR #2726）；仅参考，未包含其代码或依赖",
+                license = "Apache-2.0",
+                url = "https://github.com/RikkaApps/Shizuku",
+            ),
         ),
     ),
 )
@@ -210,7 +230,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                     Text(
                         text = "本应用在下列开源项目的基础上构建，并基于 https://github.com/callacat/ 的" +
                             "开源项目二次打包修改（详见下方声明）。感谢所有作者与贡献者；每个条目的许可证原文" +
-                            "可在页面底部查看，带链接的条目会跳转到系统浏览器。",
+                            "可在页面底部查看，带链接的条目会跳转到系统浏览器；界面规范另有设计参考（未包含其代码），一并列出。",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
