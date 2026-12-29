@@ -1017,7 +1017,11 @@ private fun RegionCell(
             containerColor = if (region.selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
             contentColor = if (region.selected) scheme.onSecondaryContainer else scheme.onSurface,
         ),
-        border = BorderStroke(1.dp, scheme.outlineVariant),
+        // 选中态与节点 chip 对齐：primary 描边加粗 + 文字 SemiBold（此前只有填充色，没有描边变化）
+        border = BorderStroke(
+            if (region.selected) 1.5.dp else 1.dp,
+            if (region.selected) scheme.primary else scheme.outlineVariant,
+        ),
     ) {
         Column(
             modifier = Modifier
@@ -1031,6 +1035,7 @@ private fun RegionCell(
                 Text(
                     text = region.name,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (region.selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = D.s4),
