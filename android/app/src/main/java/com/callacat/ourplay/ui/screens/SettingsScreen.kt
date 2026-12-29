@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.screens
 
+import com.callacat.ourplay.ui.components.LocalTopBarInset
 import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -70,7 +71,12 @@ fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = D.screenH, vertical = D.gap),
+            .padding(
+                start = D.screenH,
+                end = D.screenH,
+                top = D.gap + LocalTopBarInset.current,
+                bottom = D.gap,
+            ),
     ) {
         // 横屏两栏：网络 + 权限 → 左栏，外观 + 关于 → 右栏；竖屏按顺序堆叠
         AdaptiveTwoPane(

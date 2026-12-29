@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.screens
 
+import com.callacat.ourplay.ui.components.LocalTopBarInset
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -132,7 +133,7 @@ fun HotspotScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = D.screenH),
     ) {
-        Spacer(Modifier.height(D.gap))
+        Spacer(Modifier.height(D.gap + LocalTopBarInset.current))
 
         SectionCard(title = "无线共享", icon = com.callacat.ourplay.R.drawable.ic_tile_tethering) {
             ShareSteps(

@@ -1,5 +1,21 @@
 package com.callacat.ourplay.ui
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import com.callacat.ourplay.ui.components.LocalTopBarInset
+import com.callacat.ourplay.ui.components.TopBarHeight
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -26,8 +42,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,25 +161,40 @@ fun AppScaffold(
         }
 
         if (compact) {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                topBar = { AppTopBar(connect) },
-                bottomBar = {
-                    NavigationDock(
-                        destinations = AppTab.entries.map {
-                            DockDestination(it.iconRes, stringResource(it.labelRes))
-                        },
-                        selectedIndex = AppTab.entries.indexOf(tab),
-                        onSelected = { onTabSelected(AppTab.entries[it]) },
+            // 顶栏浮在内容上（FlClash FloatingHeader）：内容不消费 inner 顶部，
+            // 各页按 LocalTopBarInset 在滚动内容里留白，滚动时内容从栏下穿过
+            val topBarInset = WindowInsets.statusBars
+                .asPaddingValues()
+                .calculateTopPadding() + TopBarHeight
+            CompositionLocalProvider(LocalTopBarInset provides topBarInset) {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    topBar = { AppTopBar(title = stringResource(tab.labelRes), connect = connect) },
+                    bottomBar = {
+                        NavigationDock(
+                            destinations = AppTab.entries.map {
+                                DockDestination(it.iconRes, stringResource(it.labelRes))
+                            },
+                            selectedIndex = AppTab.entries.indexOf(tab),
+                            onSelected = { onTabSelected(AppTab.entries[it]) },
+                        )
+                    },
+                ) { inner ->
+                    content(
+                        Modifier
+                            .padding(
+                                start = inner.calculateStartPadding(LocalLayoutDirection.current),
+                                end = inner.calculateEndPadding(LocalLayoutDirection.current),
+                                bottom = inner.calculateBottomPadding(),
+                            )
+                            .fillMaxSize(),
                     )
-                },
-            ) { inner ->
-                content(Modifier.padding(inner).fillMaxSize())
+                }
             }
         } else {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
-                topBar = { AppTopBar(connect) },
+                topBar = { AppTopBar(title = stringResource(tab.labelRes), connect = connect) },
             ) { inner ->
                 Row(Modifier.padding(inner).fillMaxSize()) {
                     NavigationRail {
@@ -190,29 +219,51 @@ fun AppScaffold(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * FlClash 顶栏（prism ScaffoldBar / FloatingHeader 的 Compose 版）：
+ * 72dp 高、24/600 标题（当前页名）+ 状态药丸；底部用页面底色 90%→0 的渐变遮罩，
+ * 浮在内容上让滚动内容从栏下淡出。
+ */
 @Composable
-private fun AppTopBar(connect: ConnectUiState) {
-    TopAppBar(
-        title = {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
+private fun AppTopBar(title: String, connect: ConnectUiState) {
+    val scheme = MaterialTheme.colorScheme
+    val bg = scheme.background
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to bg.copy(alpha = 0.9f),
+                    0.55f to bg.copy(alpha = 0.9f),
+                    1f to bg.copy(alpha = 0f),
+                ),
             )
-        },
-        actions = {
+            .statusBarsPadding()
+            .height(TopBarHeight),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = D.s16, end = D.s12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             StatusPill(
                 text = connect.statusText,
                 dotColor = connect.statusDotColor,
                 textColor = connect.statusTextColor,
                 emphasized = connect.buttonMode == ButtonMode.Connected,
             )
-            Spacer(Modifier.width(D.s12))
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-        ),
-    )
+        }
+    }
 }
 
 @Composable

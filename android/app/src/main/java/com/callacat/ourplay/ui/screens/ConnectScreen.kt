@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.screens
 
+import com.callacat.ourplay.ui.components.LocalTopBarInset
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
@@ -127,7 +128,7 @@ private fun ConnectScreenBody(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = D.screenH),
         ) {
-            Spacer(Modifier.height(D.gap))
+            Spacer(Modifier.height(D.gap + LocalTopBarInset.current))
             // 连接卡 → 左栏；节点/详情/端口 → 右栏；竖屏按顺序堆叠
             AdaptiveTwoPane(
                 left = {
@@ -397,7 +398,7 @@ private fun ConnectCard(
         label = "connect-btn-content",
     )
     SectionCard(
-        title = "连接",
+        title = "连接开关",
         icon = R.drawable.ic_power,
         modifier = modifier,
         actions = {

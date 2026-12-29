@@ -45,6 +45,15 @@ import androidx.compose.ui.unit.dp
  * 全应用统一间距令牌（Material 3 基线：16dp 页边距 / 12dp 区块间距）。
  * 间距不是 M3 的 colorScheme/typography/shapes 角色，保留为项目命名令牌供各屏幕引用。
  */
+/** FlClash 页面顶栏高度（prism pageToolbarHeight = 72dp）。 */
+val TopBarHeight = 72.dp
+
+/**
+ * 紧凑布局下顶栏浮在内容上（FlClash FloatingHeader）：滚动内容顶部要补的留白
+ * （状态栏 + 顶栏高度），由 AppScaffold 提供；宽屏 Scaffold 正常占位时为 0。
+ */
+val LocalTopBarInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 object D {
     /** 间距刻度：4 / 8 / 12 / 16 / 24 / 32dp，页面里只用这几档。 */
     val s4: Dp = 4.dp

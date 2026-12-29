@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.screens
 
+import com.callacat.ourplay.ui.components.LocalTopBarInset
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -172,7 +173,12 @@ fun CustomNodesScreen(
                 .fillMaxWidth()
                 .heightIn(min = minH)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = D.screenH, vertical = D.gap),
+                .padding(
+                    start = D.screenH,
+                    end = D.screenH,
+                    top = D.gap + LocalTopBarInset.current,
+                    bottom = D.gap,
+                ),
         ) {
             // 横屏两栏：订阅 → 左栏，节点 → 右栏；竖屏按顺序堆叠
             AdaptiveTwoPane(
