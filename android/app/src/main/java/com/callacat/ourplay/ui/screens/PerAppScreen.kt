@@ -250,7 +250,7 @@ private fun AppListCard(
                     )
                 },
                 singleLine = true,
-                shape = MaterialTheme.shapes.large,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = D.cardPad)

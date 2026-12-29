@@ -222,13 +222,14 @@ private fun ourplayDarkScheme(p: OurplayPalette): ColorScheme = darkColorScheme(
 /**
  * 字号阶梯对齐 FlClash（prism_ui 的 AppTextStyle，即 Apple Dynamic Type 默认档）：
  * 层级靠字号不靠字重，字重只有 w400 / w600 两档；letterSpacing 归零、行高 = leading/size。
- * 对应关系：titleLarge=pageTitle(24/600)、titleMedium=headline(17/600)、titleSmall=小节标题(15/600)、
+ * 对应关系：headlineLarge=title1(28/600，流量页大数字)、titleLarge=pageTitle(24/600)、titleMedium=headline(17/600)、titleSmall=小节标题(15/600)、
  * bodyLarge=body(17/400，列表行标题)、bodyMedium=subheadline(15/400，节点名/详情值)、
  * bodySmall=footnote(13/400，副标题)、labelMedium=caption1(12/400，宫格小字)、
  * labelSmall=caption2(11/400，徽章底字；强调处组件内加 w600)。
  * 未覆盖的档位（labelLarge 等）保持 M3 默认，按钮/chip 等组件内部样式不受影响。
  */
 private val OurplayTypography = Typography(
+    headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
     titleLarge = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
     titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
     titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),

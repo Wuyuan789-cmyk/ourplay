@@ -1,6 +1,8 @@
 package com.callacat.ourplay.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -25,37 +30,47 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.callacat.ourplay.R
 import com.callacat.ourplay.UsageStore
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.PageHeader
-import com.callacat.ourplay.ui.components.SectionCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
 
-/** 流量统计页：最近 7 天每日用量（柱状图 + 明细）。数据由 VPN 服务的采样线程写入。 */
+/**
+ * 流量统计页（FlClash usage 页版式）：
+ * 汇总卡（大数字 + 上/下行分解）+ 7 天堆叠柱状图（下行 primary、上行同色系淡一档，
+ * 点击柱子可切换成当日数据）+ 每日明细分组列表（选中行高亮）。
+ */
 @Composable
 fun UsageScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     var days by remember { mutableStateOf(UsageStore.recent(ctx, 7)) }
+    var selected by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
         while (isActive) {
             days = UsageStore.recent(ctx, 7)
             delay(2000)
         }
     }
-    val today = days.lastOrNull()
+    val sel = selected?.takeIf { it in days.indices }
+    val sumUp = if (sel != null) days[sel].up else days.sumOf { it.up }
+    val sumDown = if (sel != null) days[sel].down else days.sumOf { it.down }
+    val total = sumUp + sumDown
     Scaffold(
         containerColor = scheme.background,
         topBar = {
             PageHeader(
                 title = "流量统计",
-                subtitle = "今日 ${formatBytes(today?.total ?: 0L)}",
+                subtitle = "今日 ${formatBytes(days.lastOrNull()?.total ?: 0L)}",
                 onBack = onBack,
             )
         },
@@ -68,34 +83,117 @@ fun UsageScreen(onBack: () -> Unit) {
                 .padding(horizontal = D.screenH, vertical = D.gap),
             verticalArrangement = Arrangement.spacedBy(D.gap),
         ) {
-            SectionCard(title = "最近 7 天", icon = R.drawable.ic_usage) {
-                UsageBarChart(days = days, modifier = Modifier.fillMaxWidth())
+            // ---- 汇总 + 柱状图（FlClash UsageSummary 卡） ----
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(D.cardPad),
+                ) {
+                    Text(
+                        text = if (sel != null) dayTitle(days[sel].date) else "最近 7 天",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (sel != null) "当日用量（点柱子可切换）" else {
+                            "${days.first().date.takeLast(5)} – ${days.last().date.takeLast(5)}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(D.s16))
+                    val (value, unit) = bytesParts(total)
+                    Row {
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = scheme.onSurface,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                        Spacer(Modifier.width(D.s4))
+                        Text(
+                            text = unit,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                    }
+                    Spacer(Modifier.height(D.s4))
+                    Row(horizontalArrangement = Arrangement.spacedBy(D.s12)) {
+                        val secondary = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                        Text(
+                            text = "↓ ${formatBytes(sumDown)}",
+                            style = secondary,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "↑ ${formatBytes(sumUp)}",
+                            style = secondary,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(D.s16))
+                    UsageBars(
+                        days = days,
+                        selected = sel,
+                        onSelect = { idx -> selected = if (sel == idx) null else idx },
+                    )
+                }
             }
-            SectionCard(title = "每日明细", icon = R.drawable.ic_usage) {
-                Column(verticalArrangement = Arrangement.spacedBy(D.s8)) {
-                    days.asReversed().forEachIndexed { idx, d ->
-                        val isToday = idx == 0
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+
+            // ---- 每日明细（FlClash 分组列表） ----
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+            ) {
+                Column {
+                    days.asReversed().forEachIndexed { i, d ->
+                        val idx = days.lastIndex - i
+                        val chosen = sel == idx
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (chosen) scheme.secondaryContainer else Color.Transparent)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { selected = if (chosen) null else idx }
+                                .padding(horizontal = D.s16, vertical = D.s12),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                text = if (isToday) "今天" else d.date.takeLast(5),
+                                text = if (idx == days.lastIndex) "今天" else d.date.takeLast(5),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = scheme.onSurface,
+                                color = if (chosen) scheme.onSecondaryContainer else scheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text(
-                                text = formatBytes(d.total),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (d.total > 0) scheme.onSurface else scheme.onSurfaceVariant,
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = formatBytes(d.total),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = if (chosen) scheme.onSecondaryContainer else scheme.onSurface,
+                                )
+                                Text(
+                                    text = "↑${formatBytes(d.up)} ↓${formatBytes(d.down)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (i != days.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = D.s16),
+                                color = scheme.outlineVariant,
                             )
-                            Spacer(Modifier.width(D.s8))
-                            Text(
-                                text = "↑${formatBytes(d.up)} ↓${formatBytes(d.down)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1.1f),
-                                textAlign = TextAlign.End,
-                            )
-                            Spacer(Modifier.width(D.s8))
                         }
                     }
                 }
@@ -104,54 +202,99 @@ fun UsageScreen(onBack: () -> Unit) {
     }
 }
 
+/** 7 天堆叠柱状图：下段下行（primary）、上段上行（同色系淡一档）；点柱子选中。 */
 @Composable
-private fun UsageBarChart(days: List<UsageStore.UsageDay>, modifier: Modifier = Modifier) {
+private fun UsageBars(
+    days: List<UsageStore.UsageDay>,
+    selected: Int?,
+    onSelect: (Int) -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val maxTotal = days.maxOfOrNull { it.total }?.coerceAtLeast(1L) ?: 1L
+    val downColor = scheme.primary
+    val upColor = lerp(scheme.surface, scheme.primary, 0.45f)
+    val track = scheme.surfaceContainerHighest
+    val chartHeight = 110.dp
+    val maxBarHeight = 100.dp
     Row(
-        modifier = modifier.height(120.dp),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(D.s4),
     ) {
         days.forEachIndexed { idx, d ->
             val isToday = idx == days.lastIndex
+            val chosen = selected == idx
+            val dim = selected != null && !chosen
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .width(36.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onSelect(idx) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(88.dp),
+                        .height(chartHeight)
+                        .fillMaxWidth(),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    val barH = if (d.total <= 0) 2.dp else {
-                        (88.dp * (d.total.toFloat() / maxTotal)).coerceAtLeast(4.dp)
+                    val barHeight = if (d.total == 0L) 3.dp else {
+                        (maxBarHeight * (d.total.toFloat() / maxTotal)).coerceAtLeast(4.dp)
                     }
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .height(barH)
-                            .background(
-                                color = if (isToday) scheme.primary else scheme.primary.copy(alpha = 0.35f),
-                                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
-                            ),
-                    )
+                            .width(24.dp)
+                            .height(barHeight)
+                            .clip(RoundedCornerShape(8.dp))
+                            .alpha(if (dim) 0.35f else 1f),
+                    ) {
+                        if (d.total == 0L) {
+                            Box(Modifier.fillMaxSize().background(track))
+                        } else {
+                            if (d.up > 0) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .weight(d.up.toFloat())
+                                        .background(upColor),
+                                )
+                            }
+                            if (d.down > 0) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .weight(d.down.toFloat())
+                                        .background(downColor),
+                                )
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(D.s4))
                 Text(
                     text = if (isToday) "今天" else d.date.takeLast(2),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    color = if (chosen) scheme.primary else scheme.onSurfaceVariant,
                 )
             }
         }
     }
 }
 
-private fun formatBytes(v: Long): String = when {
-    v >= 1024L * 1024L * 1024L -> String.format(Locale.US, "%.2f GB", v / 1024.0 / 1024.0 / 1024.0)
-    v >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", v / 1024.0 / 1024.0)
-    v >= 1024L -> String.format(Locale.US, "%.0f KB", v / 1024.0)
-    else -> "$v B"
+private fun dayTitle(date: String): String = date.takeLast(5)
+
+private fun bytesParts(v: Long): Pair<String, String> = when {
+    v >= 1024L * 1024L * 1024L ->
+        String.format(Locale.US, "%.2f", v / 1073741824.0) to "GB"
+    v >= 1024L * 1024L ->
+        String.format(Locale.US, "%.1f", v / 1048576.0) to "MB"
+    v >= 1024L ->
+        String.format(Locale.US, "%.0f", v / 1024.0) to "KB"
+    else -> "$v" to "B"
 }
+
+private fun formatBytes(v: Long): String = bytesParts(v).let { (a, b) -> "$a $b" }

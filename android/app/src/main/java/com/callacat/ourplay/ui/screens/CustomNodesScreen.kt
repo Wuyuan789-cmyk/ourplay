@@ -17,6 +17,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -335,7 +335,7 @@ private fun SubscriptionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 订阅名首字头像：比纯色块更快建立识别
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = scheme.primaryContainer,
                     contentColor = scheme.onPrimaryContainer,
                     modifier = Modifier.size(38.dp),
@@ -464,13 +464,13 @@ private fun SubscriptionCard(
                     Modifier
                         .fillMaxWidth()
                         .height(6.dp)
-                        .background(scheme.surfaceContainerHighest, RoundedCornerShape(percent = 50)),
+                        .background(scheme.surfaceContainerHighest, CircleShape),
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(ratio.toFloat())
                             .height(6.dp)
-                            .background(scheme.primary, RoundedCornerShape(percent = 50)),
+                            .background(scheme.primary, CircleShape),
                     )
                 }
                 Spacer(Modifier.height(D.s4))
@@ -555,6 +555,7 @@ private fun AddSubscriptionDialog(
                     onValueChange = { name = it },
                     label = { Text("名称（可空）") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(D.s8))
@@ -563,6 +564,7 @@ private fun AddSubscriptionDialog(
                     onValueChange = { url = it },
                     label = { Text("订阅链接") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(D.s8))
@@ -571,6 +573,7 @@ private fun AddSubscriptionDialog(
                     onValueChange = { hours = it.filter(Char::isDigit).take(3) },
                     label = { Text("自动更新间隔（小时）") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -729,7 +732,7 @@ private fun NodeCard(
             Spacer(Modifier.height(D.s4))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     color = if (selected) scheme.onSecondaryContainer.copy(alpha = 0.10f)
                     else scheme.surfaceContainerHighest,
                     contentColor = scheme.onSurface,

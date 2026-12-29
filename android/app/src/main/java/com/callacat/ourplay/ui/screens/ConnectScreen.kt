@@ -15,7 +15,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -58,11 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -80,7 +75,6 @@ import com.callacat.ourplay.ui.ConnectUiState
 import com.callacat.ourplay.ui.NodeItemUi
 import com.callacat.ourplay.ui.RegionUi
 import com.callacat.ourplay.ui.ServiceProbeUi
-import com.callacat.ourplay.ui.SpeedPoint
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.DelayBadge
 import com.callacat.ourplay.ui.components.AdaptiveTwoPane
@@ -494,14 +488,6 @@ private fun ConnectCard(
                         (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
                             slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 3 })
                 }
-                if (state.speedSeries.size >= 2) {
-                    TrafficSparkline(
-                        series = state.speedSeries,
-                        up = state.speedUp,
-                        down = state.speedDown,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
                 Column(verticalArrangement = Arrangement.spacedBy(D.s4)) {
                     DetailRow("站内 IP", state.localIp.ifBlank { "—" }, valueTransition = reveal)
                     DetailRow("站外 IP", state.exitIp.ifBlank { "—" }, valueTransition = reveal)
@@ -591,148 +577,6 @@ private fun StatusBanner(
             )
         }
     }
-}
-
-/**
- * 实时速度块（FlClash NetworkSpeedCard 样式）：两块并列 tile —— 箭头着色 + 标签（下行/上行）、
- * 大号数值（onSurface，等宽数字）+ 小号单位；下方 30 秒双线火花线。
- * 配色照 FlClash DashboardColors：下行 primary，上行 = primary 45% 混入底块（同色系淡一档，
- * 不再用第三色紫）；箭头：下行 primary / 上行 onSurfaceVariant；数值本身不上色。
- */
-@Composable
-private fun TrafficSparkline(
-    series: List<SpeedPoint>,
-    up: Long,
-    down: Long,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    // 底块颜色用 primary 7% 混入卡片底，日/夜模式都能看出内嵌块（夜间纯黑卡上 surfaceContainerHigh 不可见）
-    val blockColor = lerp(scheme.surface, scheme.primary, 0.07f)
-    val downColor = scheme.primary
-    val upColor = lerp(blockColor, scheme.primary, 0.45f)
-    val peak = series.maxOfOrNull { maxOf(it.up, it.down) } ?: 0L
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = blockColor,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = D.s12, vertical = D.s8)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(D.s12),
-            ) {
-                SpeedTile(
-                    arrow = "↓",
-                    arrowColor = downColor,
-                    label = "下行",
-                    bytesPerSec = down,
-                    modifier = Modifier.weight(1f),
-                )
-                SpeedTile(
-                    arrow = "↑",
-                    arrowColor = scheme.onSurfaceVariant,
-                    label = "上行",
-                    bytesPerSec = up,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(D.s4))
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(32.dp),
-            ) {
-                val n = series.size
-                if (n < 2) return@Canvas
-                val w = size.width
-                val h = size.height
-                if (peak <= 0L) {
-                    drawLine(
-                        color = scheme.outlineVariant,
-                        start = Offset(0f, h - 1.dp.toPx() / 2),
-                        end = Offset(w, h - 1.dp.toPx() / 2),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                    return@Canvas
-                }
-                fun pathOf(pick: (SpeedPoint) -> Long): Path {
-                    val path = Path()
-                    series.forEachIndexed { i, pt ->
-                        val x = w * i / (n - 1)
-                        val y = h - (pick(pt).toFloat() / peak) * h
-                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                    }
-                    return path
-                }
-                drawPath(
-                    path = pathOf { it.down },
-                    color = downColor,
-                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
-                )
-                drawPath(
-                    path = pathOf { it.up },
-                    color = upColor,
-                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-        }
-    }
-}
-
-/** 速度 tile：箭头（着色）+ 标签一行；数值（titleLarge、等宽数字）+ 单位（bodySmall）基线对齐。 */
-@Composable
-private fun SpeedTile(
-    arrow: String,
-    arrowColor: Color,
-    label: String,
-    bytesPerSec: Long,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val labelStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
-            Text(
-                text = arrow,
-                style = labelStyle,
-                color = arrowColor,
-            )
-            Spacer(Modifier.width(D.s4))
-            Text(
-                text = label,
-                style = labelStyle,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(D.s4))
-        val (value, unit) = speedParts(bytesPerSec)
-        Row {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                color = scheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.alignByBaseline(),
-            )
-            Spacer(Modifier.width(D.s4))
-            Text(
-                text = unit,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.alignByBaseline(),
-            )
-        }
-    }
-}
-
-private fun speedParts(bytesPerSec: Long): Pair<String, String> = when {
-    bytesPerSec >= 1024L * 1024L ->
-        String.format(java.util.Locale.US, "%.1f", bytesPerSec / 1024.0 / 1024.0) to "MB/s"
-    bytesPerSec >= 1024L ->
-        String.format(java.util.Locale.US, "%.0f", bytesPerSec / 1024.0) to "KB/s"
-    else -> "$bytesPerSec" to "B/s"
 }
 
 /** 站点连通性：2 列小格，每格一站名 + 延迟（超时红色）。 */

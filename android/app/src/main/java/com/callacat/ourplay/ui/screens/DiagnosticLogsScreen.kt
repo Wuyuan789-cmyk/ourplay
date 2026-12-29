@@ -34,8 +34,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.DiagnosticLogs
+import com.callacat.ourplay.ui.components.EmptyState
 import com.callacat.ourplay.ui.components.PageHeader
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.theme.AppReduceMotion
@@ -163,18 +165,19 @@ fun DiagnosticLogsScreen(onBack: () -> Unit) {
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
-            ScrollableTabRow(
-                selectedTabIndex = safeTab,
-                edgePadding = D.screenH,
-                containerColor = scheme.background,
-                divider = {},
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = D.screenH, vertical = D.s8),
             ) {
                 sections.forEachIndexed { i, (title, _) ->
-                    Tab(
+                    SegmentedButton(
                         selected = safeTab == i,
                         onClick = { tab = i },
-                        text = { Text(title, maxLines = 1) },
-                    )
+                        shape = SegmentedButtonDefaults.itemShape(index = i, count = sections.size),
+                    ) {
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             val tabTransition = if (reduce) {
@@ -271,26 +274,12 @@ private fun LogSectionCard(title: String, body: String) {
             }
             HorizontalDivider(color = scheme.outlineVariant)
             if (body.isBlank()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(D.cardPad),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "暂无内容",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "日志产生后会显示在这里",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.padding(top = D.s4),
-                        )
-                    }
-                }
+                EmptyState(
+                    iconRes = com.callacat.ourplay.R.drawable.ic_log,
+                    title = "暂无内容",
+                    subtitle = "日志产生后会显示在这里",
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 val errorColor = scheme.error
                 val warnColor = AppTheme.stateConnecting

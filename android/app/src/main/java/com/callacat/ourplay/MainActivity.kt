@@ -35,7 +35,6 @@ import com.callacat.ourplay.ui.ConnectUiState
 import com.callacat.ourplay.ui.NodeItemUi
 import com.callacat.ourplay.ui.PermissionUi
 import com.callacat.ourplay.ui.RegionUi
-import com.callacat.ourplay.ui.SpeedPoint
 import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.SettingsUiState
 import com.callacat.ourplay.ui.SubscriptionQuotaUi
@@ -1425,8 +1424,6 @@ class MainActivity : AppCompatActivity() {
     private fun startTicker() {
         lifecycleScope.launch {
             var tickCount = 0L
-            var lastTotals: Pair<Long, Long>? = null
-            var speedHistory: List<SpeedPoint> = emptyList()
             while (isActive) {
                 val core = OurplayRuntime.coreFlow.value
                 val duration: String
@@ -1446,49 +1443,10 @@ class MainActivity : AppCompatActivity() {
                 if (core.ready && tickCount % 5 == 0L) {
                     sampleCurrentNode(core.node)
                 }
-                // 实时速度：每秒读一次累计字节并差分（mihomo / hev 各走自己的计数）
-                val tunnelUp = OurplayRuntime.running || MihomoEngine.isRunning
-                if (tunnelUp) {
-                    val totals = readTrafficTotals()
-                    if (totals != null) {
-                        val prev = lastTotals
-                        if (prev != null) {
-                            val up = (totals.first - prev.first).coerceAtLeast(0L)
-                            val down = (totals.second - prev.second).coerceAtLeast(0L)
-                            speedHistory = (speedHistory + SpeedPoint(up, down)).takeLast(30)
-                            connectState = connectState.copy(
-                                speedUp = up,
-                                speedDown = down,
-                                speedSeries = speedHistory,
-                            )
-                        }
-                        lastTotals = totals
-                    }
-                } else if (lastTotals != null || speedHistory.isNotEmpty()) {
-                    lastTotals = null
-                    speedHistory = emptyList()
-                    connectState = connectState.copy(
-                        speedUp = 0,
-                        speedDown = 0,
-                        speedSeries = emptyList(),
-                    )
-                }
                 tickCount++
                 delay(1000)
             }
         }
-    }
-
-    /**
-     * 当前隧道的累计上/下行字节：mihomo 走 native 计数；
-     * 官方（hev）走 TProxyGetStats —— 数组顺序 [tx_packets, tx_bytes, rx_packets, rx_bytes]。
-     */
-    private fun readTrafficTotals(): Pair<Long, Long>? {
-        if (MihomoEngine.isRunning) return MihomoEngine.trafficPair()
-        if (!OurplayRuntime.running) return null
-        val stats = runCatching { hev.htproxy.TProxyService.TProxyGetStats() }.getOrNull() ?: return null
-        if (stats.size < 4) return null
-        return stats[1] to stats[3]
     }
 
     // ---------------------------------------------------------------- 地区 / 节点
