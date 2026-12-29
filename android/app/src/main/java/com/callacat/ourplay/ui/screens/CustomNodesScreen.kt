@@ -716,7 +716,7 @@ private fun NodeCard(
             ),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        border = BorderStroke(1.dp, if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant),
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) scheme.primary else scheme.outlineVariant),
     ) {
         Column(
             Modifier
@@ -726,6 +726,7 @@ private fun NodeCard(
             Text(
                 text = node.name,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -813,7 +814,7 @@ private fun OfficialNodeCard(
             .clickable(onClick = onSelect),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        border = BorderStroke(1.dp, if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant),
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) scheme.primary else scheme.outlineVariant),
     ) {
         Row(
             Modifier
@@ -825,6 +826,7 @@ private fun OfficialNodeCard(
                 Text(
                     text = "官方节点",
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 )
                 Spacer(Modifier.height(D.s4))
                 Text(
@@ -869,7 +871,7 @@ private fun AutoNodeCard(
             .clickable(onClick = onSelect),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        border = BorderStroke(1.dp, if (selected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant),
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) scheme.primary else scheme.outlineVariant),
     ) {
         Row(
             Modifier
@@ -881,6 +883,7 @@ private fun AutoNodeCard(
                 Text(
                     text = "自动选优",
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 )
                 Spacer(Modifier.height(D.s4))
                 Text(
