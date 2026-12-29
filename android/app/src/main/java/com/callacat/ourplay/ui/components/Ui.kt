@@ -297,8 +297,9 @@ fun PageHeader(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .heightIn(min = 56.dp)
-            .padding(start = D.s4, end = D.s8, top = D.s4, bottom = D.s4),
+            // 与主界面顶栏同高（TopBarHeight = 72dp）；之前 heightIn(56) 标题位置偏高
+            .height(TopBarHeight)
+            .padding(start = D.s4, end = D.s8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
