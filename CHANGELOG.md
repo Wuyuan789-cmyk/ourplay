@@ -58,6 +58,12 @@
 - 开源许可页更新：移除并不存在的 Shizuku API 依赖条目；补 Material Icons；
   新增「设计参考（不含其代码）」列出 FlClash / prism_ui / Shizuku；
   NOTICE.md 与 README 同步补齐 mihomo、hev-socks5-tunnel 等条目
+- 分应用代理页重做：整页单列表（模式分段 → 分组 chips → 应用行），头部随列表滚走；
+  搜索条默认收起（顶栏图标切换），全选/清空移到顶栏，应用行按段首尾圆角分组
+- 底部导航换 FlClash 胶囊 Dock（悬浮胶囊 + 弹簧滑动 lens）；顶栏换 FlClash
+  ScaffoldBar 样式（页名标题、72dp、页面底色渐变遮罩浮在内容上）；二级页
+  PageHeader 统一 72dp 与主顶栏同高
+- 全应用卡片选中态统一：secondaryContainer + primary 1.5dp 描边 + 名称 SemiBold
 
 ### Fixed
 
