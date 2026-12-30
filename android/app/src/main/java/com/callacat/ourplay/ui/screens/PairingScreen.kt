@@ -38,7 +38,7 @@ import dev.shizzi.AdbSettings
  * 本页在下半屏输 6 位配对码。输入框和确认按钮放最上面——分屏时本页只剩半屏高。
  */
 @Composable
-fun PairingScreen(onOpenSettings: () -> Unit) {
+fun PairingScreen() {
     val ctx = LocalContext.current
     val pairing by AdbPairingService.state.collectAsState()
     var code by remember { mutableStateOf("") }
@@ -102,9 +102,6 @@ fun PairingScreen(onOpenSettings: () -> Unit) {
                     ) { Text("去开启后台弹出界面") }
                 }
                 Hint("在设置页点「使用配对码配对设备」，配对码弹窗留在设置那边，在这里输码。")
-                TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-                    Text("打开无线调试设置")
-                }
             }
         }
         Spacer(Modifier.height(D.gap))

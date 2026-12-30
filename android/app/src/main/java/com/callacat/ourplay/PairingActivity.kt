@@ -48,7 +48,7 @@ class PairingActivity : AppCompatActivity() {
                             finish()
                         }
                     }
-                    PairingScreen(onOpenSettings = { AdbSettings.open(this@PairingActivity, adjacent = true) })
+                    PairingScreen()
                 }
             }
         }

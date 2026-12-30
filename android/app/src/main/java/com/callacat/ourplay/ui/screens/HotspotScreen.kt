@@ -460,21 +460,26 @@ private fun ClientRow(client: ClientInfo) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(min = 40.dp, max = 96.dp),
         )
+        // 设备名（OUI 猜测或主机名）+ IP；MAC 在本机热点下通常拿不到，也不再占用一行
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = client.ip.ifBlank { "未知 IP" },
                 color = scheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text(
-                text = client.mac.takeIf { it.isNotBlank() } ?: "MAC 不可见",
-                color = scheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val kind = client.hostname.ifBlank { deviceKind(client.mac) }
+            if (kind != "设备") {
+                Text(
+                    text = kind,
+                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
+            // 总量 + 速率合并成两行：有流量时显示速率，空闲时显示空闲
             AnimatedValueText(
                 text = "↓ ${Traffic.format(client.down)}  ↑ ${Traffic.format(client.up)}",
                 color = scheme.onSurfaceVariant,
@@ -486,8 +491,7 @@ private fun ClientRow(client: ClientInfo) {
                     color = scheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
-            }
-            if (client.idleMs > 0) {
+            } else if (client.idleMs > 0) {
                 Text(
                     text = "空闲 ${client.idleMs / 1000}s",
                     color = scheme.onSurfaceVariant,
