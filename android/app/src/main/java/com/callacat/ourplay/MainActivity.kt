@@ -1735,6 +1735,12 @@ class MainActivity : AppCompatActivity() {
     private var preflightingCustom = false
 
     private fun onStartClicked() {
+        // 无网络时不要去连：官方路径内核的 SOCKS5 仍会监听但永远取不到节点（UI 会出现
+        // 「已连接」假象）；自定义路径的 TCP 预检也必然失败，会被误报成「节点不可用」。
+        if (mode != ConnMode.MODE_PORT && !hasInternet()) {
+            Toast.makeText(this, "当前无网络连接，无法连接", Toast.LENGTH_SHORT).show()
+            return
+        }
         // 自定义/推荐节点先做连通性预检：公共免费节点寿命很短，
         // 死了还去连会得到满屏「出口代理 ERR timeout」，用户完全不知道原因。
         val custom = CustomNodeStore.selected(this)
@@ -1764,11 +1770,6 @@ class MainActivity : AppCompatActivity() {
             startAfterPreflight()
             return
         }
-        // 无网络时不要去连：内核的 SOCKS5 仍会监听，但永远取不到节点，UI 会出现「已连接」假象
-        if (mode != ConnMode.MODE_PORT && !hasInternet()) {
-            Toast.makeText(this, "当前无网络连接，无法连接", Toast.LENGTH_SHORT).show()
-            return
-        }
         startAfterPreflight()
     }
 
@@ -1795,15 +1796,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 节点不可达：明确告知，并提供一键切回官方节点。 */
+    /** 节点不可达：明确告知，并提供一键切回官方节点。本机无网络时如实说网络问题。 */
     private fun onCustomNodeDead(node: CustomNode) {
         wantVpn = false
         render()
+        // 预检失败 ≠ 节点死了：本机没网时任何 TCP 都连不上，不能把锅甩给节点
+        val offline = !hasInternet()
         AlertDialog.Builder(this)
-            .setTitle("节点不可用")
+            .setTitle(if (offline) "无网络连接" else "节点不可用")
             .setMessage(
-                "「${node.name}」(${node.addr}) 已经连不上了。\n" +
-                    "公共免费节点寿命通常只有几分钟到几小时。",
+                if (offline) {
+                    "当前设备没有可用的网络连接，无法连上「${node.name}」。\n请检查网络后再试。"
+                } else {
+                    "「${node.name}」(${node.addr}) 已经连不上了。\n" +
+                        "公共免费节点寿命通常只有几分钟到几小时。"
+                },
             )
             .setPositiveButton("切回官方节点") { _, _ ->
                 CustomNodeStore.select(this, null)
