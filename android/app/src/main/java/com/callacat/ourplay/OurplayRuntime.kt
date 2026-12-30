@@ -155,6 +155,7 @@ object OurplayRuntime {
     ): Boolean {
         if (process?.alive() == true) return true
         appContext = ctx.applicationContext
+        startupFailed = false
         killStale()
         val bin = nativeBinary(ctx)
         if (!verifyBinary(bin)) return false
@@ -269,6 +270,17 @@ object OurplayRuntime {
 
     private val nodeRe = Regex("""节点 (\S+) region=(\S*) isp=(\S*)""")
     private val readyRe = Regex("""SOCKS5 监听""")
+
+    /**
+     * 内核启动失败标记：无网络时官方路径取不到节点，内核仍照常打印「SOCKS5 监听」，
+     * 但那不是可用的连接——此前直接把 ready 置真，UI 假装「已连接」。
+     * 见到「[startup] 初始取节点失败」即置位；之后必须等到任一「拿到节点」的日志
+     * （CC 源 / 自定义节点 / 固定节点 / 选定节点 / 换节点 / 启动成功）才放行 ready。
+     * 网络恢复时 refresh 成功会打印「换节点」，ready 随之放行。
+     */
+    @Volatile
+    var startupFailed: Boolean = false
+        private set
     private val pinFallbackRe = Regex("""\[node\] 固定节点 (\S+) .*回退自动""")
     private val zsApiRe = Regex("""\[zs\] api=([0-9a-fA-F:.]+):\d+""")
 
@@ -288,7 +300,17 @@ object OurplayRuntime {
                     lastLog = line
                     Log.i(TAG, line)
                     appendCoreLog(line)
-                    if (readyRe.containsMatchIn(line)) {
+                    when {
+                        line.contains("[startup] 初始取节点失败") -> startupFailed = true
+                        // 任一「拿到节点」的日志都解除失败标记
+                        line.contains("[node] 内置 CC 源") ||
+                            line.contains("[node] 自定义节点") ||
+                            line.contains("[node] 使用固定节点") ||
+                            line.contains("[resolve] 选定节点") ||
+                            line.contains("[refresh] 换节点") ||
+                            nodeRe.containsMatchIn(line) -> startupFailed = false
+                    }
+                    if (readyRe.containsMatchIn(line) && !startupFailed) {
                         val cur = _core.value
                         if (!cur.ready) _core.value = cur.copy(ready = true, since = System.currentTimeMillis())
                     }

@@ -1764,6 +1764,11 @@ class MainActivity : AppCompatActivity() {
             startAfterPreflight()
             return
         }
+        // 无网络时不要去连：内核的 SOCKS5 仍会监听，但永远取不到节点，UI 会出现「已连接」假象
+        if (mode != ConnMode.MODE_PORT && !hasInternet()) {
+            Toast.makeText(this, "当前无网络连接，无法连接", Toast.LENGTH_SHORT).show()
+            return
+        }
         startAfterPreflight()
     }
 
@@ -1841,6 +1846,13 @@ class MainActivity : AppCompatActivity() {
         // 不在这里引导电池白名单：换节点/重建隧道会反复走到这里，
         // 之前就是因此每次换节点都跳系统电池优化页（用户已授权也会跳）。
     }
+
+    private fun hasInternet(): Boolean = runCatching {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return@runCatching false
+        val net = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(net) ?: return@runCatching false
+        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(false)
 
     private fun startVpn() {
         seedBypassBeforeConnect()
