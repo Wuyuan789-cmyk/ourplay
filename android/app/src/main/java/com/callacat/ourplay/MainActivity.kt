@@ -452,6 +452,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 分屏配对退出、主任务全屏回到前台后，系统偶发把状态栏留在隐藏状态：回前台重申一次
+        applySystemBars()
         if (OurplayRuntime.running || OurplayVpnService.isRunning || MihomoEngine.isRunning) {
             wantVpn = true
         }
@@ -478,6 +480,12 @@ class MainActivity : AppCompatActivity() {
             probeRetriesLeft = 6
             probeConnectivity()
         }
+    }
+
+    /** 离开分屏/自由窗口回到全屏时补一次系统栏可见性（分屏退出后状态栏偶发消失）。 */
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        if (!isInMultiWindowMode) applySystemBars()
     }
 
     /** MainActivity 是 singleTask：磁贴等外部入口命中已有实例时这里更新 Intent 并刷新界面。 */

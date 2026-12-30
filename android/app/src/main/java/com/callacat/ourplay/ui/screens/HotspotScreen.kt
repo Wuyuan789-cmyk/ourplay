@@ -1,20 +1,22 @@
 package com.callacat.ourplay.ui.screens
 
-import com.callacat.ourplay.ui.components.LocalTopBarInset
 import android.content.Intent
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,18 +24,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,15 +55,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.callacat.ourplay.R
 import com.callacat.ourplay.ui.components.D
-import com.callacat.ourplay.ui.components.SectionCard
+import com.callacat.ourplay.ui.components.LocalTopBarInset
 import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
@@ -65,14 +79,18 @@ import dev.shizzi.AdbPairingService
 import dev.shizzi.AdbSettings
 import dev.shizzi.ClientInfo
 import dev.shizzi.SessionService
+import dev.shizzi.SessionUiState
 import dev.shizzi.Traffic
 import dev.shizzi.UiStatus
 import dev.shizzi.adb.AdbAccess
 
 /**
- * 共享页：FlClash 式状态卡。一张主卡承载当前阶段（配对 → 连接 → 共享）的
- * 步骤条、阶段标题和该阶段唯一的主操作；次要操作（重新配对/重新分屏/错误详情）
- * 收进底部一行安静的 TextButton。设备列表单独成卡。
+ * 共享页（FlClash 仪表盘卡版式）。
+ *
+ * 一张主卡：56dp 状态井 + 状态标题/说明 → 三步进度 → 当前阶段唯一的主操作；
+ * 共享中/暂停时在主卡内嵌双 tile 速率卡（↓/↑ 瞬时 + 累计）；设备列表单独成卡
+ * （FlClash 连接列表同款：设备类型井 + 名称/IP + 右侧流量）。次要操作（重新配对/
+ * 错误详情）收进底部一行安静的 TextButton。
  *
  * 配对只走一条路：LAUNCH_ADJACENT + 分区边界把系统无线调试页拉到上半屏，
  * 本应用留在下半屏；「分屏打开无线调试」同样走分屏，开完开关回来自动连。
@@ -100,7 +118,7 @@ fun HotspotScreen(
     // 点过「开始共享」后的短窗口内错误才算「这次尝试的失败」；更早的旧错误不再展示
     var lastShareClickAt by remember { mutableStateOf(0L) }
     val shareErrorFresh = lastShareClickAt > 0 &&
-        android.os.SystemClock.elapsedRealtime() - lastShareClickAt < 10_000L
+        SystemClock.elapsedRealtime() - lastShareClickAt < 10_000L
     val showShareError = session.lastError.isNotBlank() &&
         (shareBusy || session.status == UiStatus.ERROR || shareErrorFresh)
 
@@ -108,7 +126,7 @@ fun HotspotScreen(
     // 节流 15s：reconnect 失败→busy 翻转会重触发本 effect，不节流会无限循环。
     LaunchedEffect(adb.paired, adb.connected, adb.busy, adb.wirelessDebuggingEnabled) {
         if (portMode || pairingStage || adb.connected || adb.busy || !adb.wirelessDebuggingEnabled) return@LaunchedEffect
-        val now = android.os.SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
         if (now - lastAutoReconnectAt < 15_000L) return@LaunchedEffect
         lastAutoReconnectAt = now
         AdbAccess.reconnect()
@@ -125,6 +143,17 @@ fun HotspotScreen(
     }
 
     val wirelessOff = !portMode && !adb.wirelessDebuggingEnabled
+    val stage = when {
+        portMode -> HotspotStage.Port
+        wirelessOff -> HotspotStage.WirelessOff
+        pairingStage -> HotspotStage.Pair
+        !adb.connected -> HotspotStage.ConnectAdb
+        shareUp -> HotspotStage.Sharing
+        sharePaused -> HotspotStage.Paused
+        else -> HotspotStage.Ready
+    }
+
+    val nightStroke = if (AppTheme.isNight) BorderStroke(1.dp, scheme.outlineVariant) else null
 
     Column(
         modifier = modifier
@@ -132,179 +161,425 @@ fun HotspotScreen(
             // 分屏 + 键盘时窗口很矮：给输入法留出空间，别让输入框和按钮被压在键盘下
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = D.screenH),
+            .padding(horizontal = D.screenHFor(LocalConfiguration.current.screenWidthDp.dp)),
     ) {
         Spacer(Modifier.height(D.gap + LocalTopBarInset.current))
 
-        SectionCard(title = "无线共享", icon = com.callacat.ourplay.R.drawable.ic_tile_tethering) {
-            ShareSteps(
-                paired = adb.paired,
-                connected = adb.connected,
-                sharing = shareUp,
-                portMode = portMode,
-            )
-            Spacer(Modifier.height(D.s8))
-
-            val (headline, headlineColor) = when {
-                portMode -> "端口模式下没有 VPN 接口，共享不可用" to AppTheme.stateConnecting
-                wirelessOff -> "无线调试未开启" to scheme.error
-                pairingStage -> "第一步：分屏配对无线调试" to scheme.onSurface
-                !adb.connected -> "第二步：连接 ADB 服务" to scheme.onSurface
-                shareUp -> sessionStatusText(true, false, session.clientCount) to AppTheme.stateConnected
-                sharePaused -> "共享已暂停 · VPN 已断开" to AppTheme.stateConnecting
-                else -> "第三步：开始共享" to scheme.onSurface
-            }
-            val headlineColorState by animateColorAsState(
-                targetValue = headlineColor,
-                animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
-                label = "share-headline-color",
-            )
-            val headlineTransition = swapTransition()
-            AnimatedContent(
-                targetState = headline,
-                transitionSpec = { headlineTransition },
-                label = "share-headline",
-            ) { text ->
-                Text(
-                    text = text,
-                    color = headlineColorState,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-
-            if (portMode) {
-                Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
-            } else if (wirelessOff) {
-                ActionButton("分屏打开无线调试") { openPairing() }
-            } else when {
-                pairingStage -> {
-                    val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
-                    ActionButton("分屏配对") { openPairing() }
-                    if (blocked == true) {
-                        Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
-                        TextButton(
-                            onClick = { AdbSettings.openPermEditor(ctx) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("去开启后台弹出界面") }
-                    }
-                }
-                !adb.connected -> {
-                    if (adb.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
-                    ActionButton("连接 ADB 服务", enabled = !adb.busy) {
-                        AdbAccess.reconnect(force = true)
-                    }
-                    if (adb.error.isNotBlank()) {
-                        Text(
-                            text = adb.error,
-                            color = scheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = D.s4),
+        // ---------- 状态主卡 ----------
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+            border = nightStroke,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(D.cardPad)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HotspotBadge(stage, busy = shareBusy || adb.busy)
+                    Spacer(Modifier.width(D.s12))
+                    Column(Modifier.weight(1f)) {
+                        val title = when (stage) {
+                            HotspotStage.Port -> "端口模式"
+                            HotspotStage.WirelessOff -> "无线调试未开启"
+                            HotspotStage.Pair -> "分屏配对"
+                            HotspotStage.ConnectAdb -> "连接 ADB 服务"
+                            HotspotStage.Sharing -> "共享中"
+                            HotspotStage.Paused -> "共享已暂停"
+                            HotspotStage.Ready -> "准备共享"
+                        }
+                        val titleColor by animateColorAsState(
+                            targetValue = when (stage) {
+                                HotspotStage.Sharing -> AppTheme.stateConnected
+                                HotspotStage.Paused -> AppTheme.stateConnecting
+                                HotspotStage.WirelessOff -> scheme.error
+                                else -> scheme.onSurface
+                            },
+                            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+                            label = "share-headline-color",
                         )
-                    }
-                    Hint("无线调试打开后回本页会自动连接")
-                }
-                else -> {
-                    if (shareBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = D.s4))
-                    if (shareUp) {
-                        StatusRow("接口", session.interfaceName.ifBlank { "—" })
-                        StatusRow(
-                            label = "流量",
-                            value = "↑ ${Traffic.format(session.traffic.up)}  ↓ ${Traffic.format(session.traffic.down)}",
-                        )
-                        StatusRow(
-                            label = "速率",
-                            value = "↑ ${Traffic.formatSpeed(session.speed.up)}  ↓ ${Traffic.formatSpeed(session.speed.down)}",
-                        )
-                    }
-                    val shareTransition = swapTransition()
-                    AnimatedContent(
-                        targetState = shareUp || sharePaused,
-                        transitionSpec = { shareTransition },
-                        label = "share-action",
-                    ) { up ->
-                        Column {
-                            if (up) {
-                                ActionButton("停止共享") { SessionService.stop(ctx) }
-                                if (sharePaused) {
-                                    Hint("重新连接 VPN 后会自动恢复分享；热点保持开启")
-                                }
-                            } else {
-                                ActionButton(
-                                    text = if (shareBusy) "正在开启…" else "开始共享",
-                                    enabled = vpnConnected && !shareBusy && customNodeReady,
-                                ) {
-                                    lastShareClickAt = android.os.SystemClock.elapsedRealtime()
-                                    SessionService.start(ctx)
-                                }
-                                if (!vpnConnected) Hint("需要先在连接页连上 VPN")
-                                if (vpnConnected && !customNodeReady) {
-                                    Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
-                                }
+                        val textSwap = swapTransition()
+                        AnimatedContent(
+                            targetState = title,
+                            transitionSpec = { textSwap },
+                            label = "share-headline",
+                        ) { text ->
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = titleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val subtitle = when (stage) {
+                            HotspotStage.Port -> "端口模式没有 VPN 接口，共享不可用"
+                            HotspotStage.WirelessOff -> "分屏打开无线调试，开完回来自动连接"
+                            HotspotStage.Pair -> "第一步 · 分屏配对无线调试"
+                            HotspotStage.ConnectAdb -> "第二步 · 无线调试打开后会自动连接"
+                            HotspotStage.Sharing -> {
+                                val count = maxOf(session.clientCount, session.clients.size)
+                                val state = if (count > 0) "$count 台设备已连接" else "等待设备连接"
+                                val iface = session.interfaceName
+                                if (iface.isNotBlank()) "$state · $iface" else state
                             }
+                            HotspotStage.Paused -> "VPN 已断开，热点保持；重连后自动继续"
+                            HotspotStage.Ready -> "第三步 · 点下方开始共享"
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        AnimatedContent(
+                            targetState = subtitle,
+                            transitionSpec = { textSwap },
+                            label = "share-subtitle",
+                        ) { text ->
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
-            }
 
-            // lastError 是 TetherSession 异常停止后的终态：只在真正尝试共享或刚失败时展示
-            AnimatedVisibility(
-                visible = showShareError,
-                enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
-                    expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
-                exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
-                    shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
-            ) {
-                Text(
-                    text = shareErrorSummary(session.lastError),
-                    color = scheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = D.s4),
+                Spacer(Modifier.height(D.s16))
+
+                ShareSteps(
+                    paired = adb.paired,
+                    connected = adb.connected,
+                    sharing = shareUp || sharePaused,
+                    portMode = portMode,
                 )
-            }
 
-            // 次要操作收进一行安静的文字按钮（FlClash：主卡只留主操作）
-            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(D.s8)) {
-                if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !sharePaused && !adb.busy) {
-                    TextButton(onClick = rePair) { Text("重新配对") }
+                Spacer(Modifier.height(D.s16))
+
+                when (stage) {
+                    HotspotStage.Port -> Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
+                    HotspotStage.WirelessOff -> ActionButton("分屏打开无线调试") { openPairing() }
+                    HotspotStage.Pair -> {
+                        val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
+                        ActionButton("分屏配对") { openPairing() }
+                        if (blocked == true) {
+                            Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
+                            TextButton(
+                                onClick = { AdbSettings.openPermEditor(ctx) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("去开启后台弹出界面") }
+                        }
+                    }
+                    HotspotStage.ConnectAdb -> {
+                        if (adb.busy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
+                        }
+                        ActionButton("连接 ADB 服务", enabled = !adb.busy) {
+                            AdbAccess.reconnect(force = true)
+                        }
+                        if (adb.error.isNotBlank()) {
+                            Text(
+                                text = adb.error,
+                                color = scheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = D.s4),
+                            )
+                        }
+                        Hint("无线调试打开后回本页会自动连接")
+                    }
+                    HotspotStage.Sharing, HotspotStage.Paused -> {
+                        ShareStats(session)
+                        if (stage == HotspotStage.Paused) {
+                            Hint("重新连接 VPN 后会自动恢复分享；热点保持开启")
+                        }
+                        ActionButton("停止共享") { SessionService.stop(ctx) }
+                    }
+                    HotspotStage.Ready -> {
+                        if (shareBusy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
+                        }
+                        ActionButton(
+                            text = if (shareBusy) "正在开启…" else "开始共享",
+                            enabled = vpnConnected && !shareBusy && customNodeReady,
+                        ) {
+                            lastShareClickAt = SystemClock.elapsedRealtime()
+                            SessionService.start(ctx)
+                        }
+                        if (!vpnConnected) Hint("需要先在连接页连上 VPN")
+                        if (vpnConnected && !customNodeReady) {
+                            Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
+                        }
+                    }
                 }
-                if (showShareError || adb.error.isNotBlank()) {
-                    TextButton(onClick = { errorDetailOpen = !errorDetailOpen }) {
-                        Text(if (errorDetailOpen) "收起错误详情" else "错误详情")
+
+                // lastError 是 TetherSession 异常停止后的终态：只在真正尝试共享或刚失败时展示
+                AnimatedVisibility(
+                    visible = showShareError,
+                    enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                        expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+                    exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                        shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+                ) {
+                    ErrorNote(shareErrorSummary(session.lastError))
+                }
+
+                // 次要操作收进一行安静的文字按钮（FlClash：主卡只留主操作）
+                Row(horizontalArrangement = Arrangement.spacedBy(D.s8)) {
+                    if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !sharePaused && !adb.busy) {
+                        TextButton(onClick = rePair) { Text("重新配对") }
+                    }
+                    if (showShareError || adb.error.isNotBlank()) {
+                        TextButton(onClick = { errorDetailOpen = !errorDetailOpen }) {
+                            Text(if (errorDetailOpen) "收起错误详情" else "错误详情")
+                        }
+                    }
+                }
+                if (errorDetailOpen) {
+                    SelectionContainer {
+                        Text(
+                            text = listOf(session.lastError, adb.error)
+                                .firstOrNull { it.isNotBlank() } ?: "",
+                            color = scheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
             }
-            if (errorDetailOpen) {
-                SelectionContainer {
-                    Text(
-                        text = listOf(session.lastError, adb.error)
-                            .firstOrNull { it.isNotBlank() } ?: "",
-                        color = scheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
         }
 
-        if (!portMode && adb.connected && session.clients.isNotEmpty()) {
+        // ---------- 连接的设备（FlClash 连接列表卡） ----------
+        if (!portMode && adb.connected &&
+            (session.clients.isNotEmpty() || shareUp || sharePaused)
+        ) {
             Spacer(Modifier.height(D.gap))
-            // clientCount 来自 dumpsys tethering（真实已连设备数），clients 列表来自
-            // VPN 用户态 netstack（仅真正送过流量的设备），两者可能不一致。
-            SectionCard(
-                title = "连接的设备 · ${session.clientCount} 台",
-                icon = com.callacat.ourplay.R.drawable.ic_devices,
+            DevicesCard(session)
+        }
+
+        Spacer(Modifier.height(D.gap))
+    }
+}
+
+private enum class HotspotStage { Port, WirelessOff, Pair, ConnectAdb, Ready, Sharing, Paused }
+
+/** 56dp 状态井：按阶段着色；忙碌时换成转圈。 */
+@Composable
+private fun HotspotBadge(stage: HotspotStage, busy: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val (tint, container) = when (stage) {
+        HotspotStage.Sharing -> AppTheme.stateConnected to AppTheme.stateConnected.copy(alpha = 0.14f)
+        HotspotStage.Paused -> AppTheme.stateConnecting to AppTheme.stateConnecting.copy(alpha = 0.14f)
+        HotspotStage.WirelessOff -> scheme.error to scheme.error.copy(alpha = 0.12f)
+        else -> scheme.primary to scheme.secondaryContainer
+    }
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(container),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 2.5.dp,
+                color = tint,
+            )
+        } else {
+            Icon(
+                painter = painterResource(
+                    if (stage == HotspotStage.Pair) R.drawable.ic_vpn_key else R.drawable.ic_tab_tethering,
+                ),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+}
+
+/** FlClash 双 tile 速率卡：↓ / ↑ 各一块（瞬时速率 + 会话累计）。 */
+@Composable
+private fun ShareStats(session: SessionUiState) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = D.s4),
+        horizontalArrangement = Arrangement.spacedBy(D.s8),
+    ) {
+        StatTile(
+            label = "下载",
+            value = Traffic.formatSpeed(session.speed.down),
+            sub = "累计 ${Traffic.format(session.traffic.down)}",
+            modifier = Modifier.weight(1f),
+        )
+        StatTile(
+            label = "上传",
+            value = Traffic.formatSpeed(session.speed.up),
+            sub = "累计 ${Traffic.format(session.traffic.up)}",
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun StatTile(
+    label: String,
+    value: String,
+    sub: String,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(scheme.surfaceContainerHigh)
+            .padding(horizontal = D.s12, vertical = D.s12),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(D.s4))
+        AnimatedValueText(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        AnimatedValueText(
+            text = sub,
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ErrorNote(text: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = D.s12),
+        shape = MaterialTheme.shapes.small,
+        color = scheme.errorContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = D.s12, vertical = D.s8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_info),
+                contentDescription = null,
+                tint = scheme.onErrorContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(D.s8))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onErrorContainer,
+            )
+        }
+    }
+}
+
+/** 连接的设备卡：FlClash 连接列表（头部 + 48dp 行 + 68dp 缩进分隔线）。 */
+@Composable
+private fun DevicesCard(session: SessionUiState) {
+    val scheme = MaterialTheme.colorScheme
+    val nightStroke = if (AppTheme.isNight) BorderStroke(1.dp, scheme.outlineVariant) else null
+    val count = maxOf(session.clientCount, session.clients.size)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+        border = nightStroke,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = D.s16, end = D.s16, top = D.s16, bottom = D.s12),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                session.clients.forEach { client -> ClientRow(client) }
-                if (session.clients.size < session.clientCount) {
-                    Spacer(Modifier.height(D.s8))
-                    Text(
-                        text = "仅显示已产生流量的设备（共 ${session.clientCount} 台已连接）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Icon(
+                    painter = painterResource(R.drawable.ic_devices),
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(D.icon),
+                )
+                Spacer(Modifier.width(D.s8))
+                Text(
+                    text = "连接的设备",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onSurface,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "$count 台",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(color = scheme.outlineVariant)
+            if (session.clients.isEmpty()) {
+                WaitingDevices()
+            } else {
+                session.clients.forEachIndexed { idx, client ->
+                    ClientRow(client)
+                    if (idx != session.clients.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 68.dp),
+                            color = scheme.outlineVariant,
+                        )
+                    }
                 }
             }
+            if (session.clients.size < session.clientCount) {
+                Text(
+                    text = "仅显示已产生流量的设备（共 ${session.clientCount} 台已连接）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = D.s16, end = D.s16, top = D.s8, bottom = D.s12),
+                )
+            }
         }
-        Spacer(Modifier.height(D.gap))
+    }
+}
+
+/** 共享中但还没有设备产生流量：卡内空态（FlClash NullStatus 紧凑版）。 */
+@Composable
+private fun WaitingDevices() {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = D.s16, vertical = D.s24),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_devices),
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.height(D.s8))
+        Text(
+            text = "等待设备连接",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurface,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "把设备连到本机热点，流量会自动经 VPN 转发",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -326,15 +601,18 @@ private fun ShareSteps(paired: Boolean, connected: Boolean, sharing: Boolean, po
                 current = !portMode && i == current,
             )
             if (i < labels.lastIndex) {
+                val lineColor by animateColorAsState(
+                    targetValue = if (done[i] && !portMode) AppTheme.stateConnected
+                    else MaterialTheme.colorScheme.outlineVariant,
+                    animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+                    label = "step-line-$i",
+                )
                 Box(
                     Modifier
                         .padding(horizontal = D.s4)
                         .height(2.dp)
                         .weight(1f)
-                        .background(
-                            if (done[i] && !portMode) AppTheme.stateConnected
-                            else MaterialTheme.colorScheme.outlineVariant,
-                        ),
+                        .background(lineColor),
                 )
             }
         }
@@ -433,11 +711,7 @@ private fun deviceKind(mac: String): String {
         "001372" to "电脑", // Gigabyte
         "0013CE" to "电脑", // ASRock
     )
-    return vendors[oui] ?: when {
-        // 本地管理 MAC（第 2 字节第 2 位为 1）：随机 MAC，厂商不可知
-        normalized.length >= 2 && normalized.substring(1, 2).toInt(16) and 0x02 != 0 -> "设备"
-        else -> "设备"
-    }
+    return vendors[oui] ?: "设备"
 }
 
 @Composable
@@ -463,106 +737,72 @@ private fun ClientRow(client: ClientInfo) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = D.s4)
             .graphicsLayer {
                 this.alpha = alpha
                 translationY = rise
-            },
+            }
+            .padding(horizontal = D.s16, vertical = D.s12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = client.hostname.ifBlank { deviceKind(client.mac) },
-            color = scheme.primary,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(min = 40.dp, max = 96.dp),
-        )
-        // 设备名（OUI 猜测或主机名）+ IP；MAC 在本机热点下通常拿不到，也不再占用一行
-        Column(modifier = Modifier.weight(1f)) {
+        // 设备类型井（FlClash 连接行协议井同款：40dp 圆角方块）
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(scheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
-                text = client.ip.ifBlank { "未知 IP" },
-                color = scheme.onSurface,
-                style = MaterialTheme.typography.bodyMedium,
+                text = deviceKind(client.mac),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
             )
-            val kind = client.hostname.ifBlank { deviceKind(client.mac) }
-            if (kind != "设备") {
+        }
+        Spacer(Modifier.width(D.s12))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = client.hostname.ifBlank { client.ip.ifBlank { "未知设备" } },
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (client.hostname.isNotBlank() && client.ip.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = kind,
+                    text = client.ip,
+                    style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        Spacer(Modifier.width(D.s8))
         Column(horizontalAlignment = Alignment.End) {
-            // 总量 + 速率合并成两行：有流量时显示速率，空闲时显示空闲
             AnimatedValueText(
                 text = "↓ ${Traffic.format(client.down)}  ↑ ${Traffic.format(client.up)}",
                 color = scheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
             )
             if (client.speedDown > 0 || client.speedUp > 0) {
                 Text(
                     text = "↓ ${Traffic.formatSpeed(client.speedDown)}  ↑ ${Traffic.formatSpeed(client.speedUp)}",
-                    color = scheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurface,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
                 )
             } else if (client.idleMs > 0) {
                 Text(
                     text = "空闲 ${client.idleMs / 1000}s",
                     color = scheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
                 )
             }
         }
-    }
-    HorizontalDivider(
-        modifier = Modifier.fillMaxWidth(),
-        color = scheme.outlineVariant,
-        thickness = 0.5.dp,
-    )
-}
-
-private fun sessionStatusText(up: Boolean, busy: Boolean, clients: Int): String = when {
-    busy -> "正在开启…"
-    up -> if (clients > 0) "共享中 · $clients 台设备" else "共享中 · 等待设备"
-    else -> "未开启"
-}
-
-/** 状态行：值随数据变化淡入淡出，颜色也做渐变（连接/告警/常态）。 */
-@Composable
-private fun StatusRow(label: String, value: String, valueColor: Color = Color.Unspecified) {
-    val scheme = MaterialTheme.colorScheme
-    val target = if (valueColor == Color.Unspecified) scheme.onSurface else valueColor
-    val color by animateColorAsState(
-        targetValue = target,
-        animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
-        label = "status-row-color",
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = D.s4),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = scheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.widthIn(min = 56.dp),
-        )
-        AnimatedValueText(
-            text = value,
-            color = color,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .padding(start = D.s8)
-                .weight(1f),
-        )
     }
 }
 
@@ -579,7 +819,7 @@ internal fun Hint(text: String) {
     )
 }
 
-/** 整行操作按钮：M3 FilledTonalButton，禁用时自动降透明度并取消点击；按压缩放反馈。 */
+/** 整行主操作按钮：M3 FilledTonalButton，禁用时自动降透明度并取消点击；按压缩放反馈。 */
 @Composable
 internal fun ActionButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val (source, press) = rememberPressScale()
@@ -590,6 +830,7 @@ internal fun ActionButton(text: String, enabled: Boolean = true, onClick: () -> 
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = D.s8)
+            .heightIn(min = 48.dp)
             .then(press),
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge)
