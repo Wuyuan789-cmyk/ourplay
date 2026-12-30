@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import dev.shizzi.adb.AdbAccess
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicLong
@@ -31,6 +33,7 @@ class SessionService : Service() {
 
     private var isStopping = false
     private var startJob: Job? = null
+    private var recoveryJob: Job? = null
     private var generation = 0
     private val sessionLock = Mutex()
 
@@ -45,7 +48,8 @@ class SessionService : Service() {
         val stopping = intent?.action == ACTION_STOP
         val current = internalState.value
         val initialState = when {
-            current.isStopping || current.isBusy || current.status == UiStatus.CONNECTED -> current
+            current.isStopping || current.isBusy ||
+                current.status == UiStatus.CONNECTED || current.status == UiStatus.PAUSED -> current
             else -> SessionUiState(status = UiStatus.LOADING, isBusy = true, isStopping = stopping)
         }
         startForeground(
@@ -69,6 +73,8 @@ class SessionService : Service() {
 
     private fun startSession() {
         if (internalState.value.isBusy) return
+        recoveryJob?.cancel()
+        recoveryJob = null
         val attempt = ++generation
         internalState.update {
             it.copy(isBusy = true, isStopping = false, status = UiStatus.LOADING, lastError = "", detail = "")
@@ -102,7 +108,12 @@ class SessionService : Service() {
         var lastSampleMs = android.os.SystemClock.elapsedRealtime()
         var lastClients: Map<String, ClientInfo> = emptyMap()
         statusPoller.follow(
-            isConnected = { attempt == generation && internalState.value.status == UiStatus.CONNECTED },
+            // 暂停（VPN 掉线）期间继续轮询：等状态回到 CONNECTED 自动恢复
+            isConnected = {
+                attempt == generation &&
+                    (internalState.value.status == UiStatus.CONNECTED ||
+                        internalState.value.status == UiStatus.PAUSED)
+            },
             onStatus = onStatus@ { outcome ->
                 if (attempt != generation) return@onStatus
                 val nowMs = android.os.SystemClock.elapsedRealtime()
@@ -149,6 +160,8 @@ class SessionService : Service() {
 
     private fun stopSession() {
         val stopped = ++generation
+        recoveryJob?.cancel()
+        recoveryJob = null
 
         val abandoned = startJob
         startJob = null
@@ -180,31 +193,77 @@ class SessionService : Service() {
         }
     }
 
+    /**
+     * shell 进程 / 无线 ADB 链路意外断开：先尝试自动恢复（重新拉起 ADB shell 服务后再次
+     * start 共享，对应 V4War 的 ShizukuWatchdog + tryRestoreSessionOnReboundService），
+     * 恢复成功无缝回到 CONNECTED；连续失败才走原来的「收尾并报错」。
+     */
     private fun handleSessionLost() {
+        if (isStopping) return
+        if (recoveryJob?.isActive == true) return
         generation++
         startJob?.cancel()
         startJob = null
         statusPoller.stop()
-
         isStopping = false
-        SessionLog.error("shell process died; recovering any downstream it left up")
+        SessionLog.error("shell process died; attempting automatic recovery")
 
         internalState.update {
             it.copy(
-                isBusy = false,
+                isBusy = true,
                 isStopping = false,
-                status = UiStatus.ERROR,
-                interfaceName = "",
-                isVpnBound = false,
-                isVpnBypassed = false,
-                clientCount = 0,
-                traffic = Traffic(),
-                lastError = "Session ended unexpectedly — dropping the hotspot…",
+                status = UiStatus.LOADING,
+                lastError = "",
+                detail = "连接中断，正在自动恢复…",
             )
         }
         publishState()
 
-        scope.launch {
+        recoveryJob?.cancel()
+        recoveryJob = scope.launch {
+            val attempt = generation
+            var recovered = false
+            for (round in 1..RECOVERY_ROUNDS) {
+                if (attempt != generation) return@launch
+                delay(if (round == 1) 600L else 2000L)
+                if (attempt != generation) return@launch
+                val outcome = runCatching {
+                    AdbAccess.ensureService()
+                    controller.start(logging = true)
+                }
+                if (attempt != generation) return@launch
+                internalState.update { current -> current.applyOutcome(outcome).copy(speed = Traffic()) }
+                if (internalState.value.status == UiStatus.CONNECTED) {
+                    recovered = true
+                    break
+                }
+                SessionLog.warn(
+                    "session recovery round $round failed: " +
+                        (outcome.exceptionOrNull()?.message ?: internalState.value.lastError),
+                )
+            }
+            if (recovered) {
+                publishState()
+                followStatus()
+                SessionLog.info("session recovered automatically")
+                return@launch
+            }
+
+            SessionLog.error("session recovery failed; dropping the hotspot")
+            internalState.update {
+                it.copy(
+                    isBusy = false,
+                    isStopping = false,
+                    status = UiStatus.ERROR,
+                    interfaceName = "",
+                    isVpnBound = false,
+                    isVpnBypassed = false,
+                    clientCount = 0,
+                    traffic = Traffic(),
+                    lastError = "Session ended unexpectedly — dropping the hotspot…",
+                )
+            }
+            publishState()
             val problem = runCatching { controller.releaseOrphanedDownstream() }
                 .getOrElse { failure -> "teardown failed: ${failure.message}" }
 
@@ -240,6 +299,7 @@ class SessionService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 1
+        private const val RECOVERY_ROUNDS = 3
         const val ACTION_STOP = "dev.shizzi.STOP_SESSION"
 
         private val commandSeq = AtomicLong(0)

@@ -55,6 +55,8 @@
 - 借鉴 FlClash 动画：底栏切页可选 滑动（300ms easeOut，按 tab 方向滑入滑出）/ 淡入淡出
   （220ms easeInOut，默认，FlClash TabAnimation 同款）；二级页 Activity 转场改为卡片式 push
   （新页右滑入、旧页左移 30%，返回反向）；应用列表加载改骨架屏 shimmer；连接页状态卡淡入展开
+- 热点共享：VPN 断线改为 fail-closed 暂停（停 datapath 进黑洞、热点与 test network 保留，
+  VPN 回来自动 resume）；shell/ADB 链路意外断开时自动重连并重起共享（3 轮），失败才收尾报错
 - 开源许可页更新：移除并不存在的 Shizuku API 依赖条目；补 Material Icons；
   新增「设计参考（不含其代码）」列出 FlClash / prism_ui / Shizuku；
   NOTICE.md 与 README 同步补齐 mihomo、hev-socks5-tunnel 等条目

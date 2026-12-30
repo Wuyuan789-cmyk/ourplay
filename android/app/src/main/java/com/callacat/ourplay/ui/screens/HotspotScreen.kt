@@ -94,6 +94,7 @@ fun HotspotScreen(
     var errorDetailOpen by rememberSaveable { mutableStateOf(false) }
 
     val shareUp = session.status == UiStatus.CONNECTED
+    val sharePaused = session.status == UiStatus.PAUSED
     val shareBusy = session.status == UiStatus.LOADING
     val pairingStage = !adb.paired || pairing.active
     // 点过「开始共享」后的短窗口内错误才算「这次尝试的失败」；更早的旧错误不再展示
@@ -150,6 +151,7 @@ fun HotspotScreen(
                 pairingStage -> "第一步：分屏配对无线调试" to scheme.onSurface
                 !adb.connected -> "第二步：连接 ADB 服务" to scheme.onSurface
                 shareUp -> sessionStatusText(true, false, session.clientCount) to AppTheme.stateConnected
+                sharePaused -> "共享已暂停 · VPN 已断开" to AppTheme.stateConnecting
                 else -> "第三步：开始共享" to scheme.onSurface
             }
             val headlineColorState by animateColorAsState(
@@ -216,13 +218,16 @@ fun HotspotScreen(
                     }
                     val shareTransition = swapTransition()
                     AnimatedContent(
-                        targetState = shareUp,
+                        targetState = shareUp || sharePaused,
                         transitionSpec = { shareTransition },
                         label = "share-action",
                     ) { up ->
                         Column {
                             if (up) {
                                 ActionButton("停止共享") { SessionService.stop(ctx) }
+                                if (sharePaused) {
+                                    Hint("重新连接 VPN 后会自动恢复分享；热点保持开启")
+                                }
                             } else {
                                 ActionButton(
                                     text = if (shareBusy) "正在开启…" else "开始共享",
@@ -259,7 +264,7 @@ fun HotspotScreen(
 
             // 次要操作收进一行安静的文字按钮（FlClash：主卡只留主操作）
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(D.s8)) {
-                if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !adb.busy) {
+                if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !sharePaused && !adb.busy) {
                     TextButton(onClick = rePair) { Text("重新配对") }
                 }
                 if (showShareError || adb.error.isNotBlank()) {

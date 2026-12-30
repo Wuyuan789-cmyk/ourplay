@@ -75,6 +75,16 @@ class SessionResources(
             }
     }
 
+    /**
+     * 暂停数据面：停掉用户态 netstack，但不释放 TUN / test network / preferTestNetworks。
+     * VPN 掉线时用——客户端流量进 TUN 无人读，成为黑洞（零泄漏），热点保持不断。
+     * 恢复时再 [startDatapath] 重新挂 gVisor。
+     */
+    fun pauseDatapath() {
+        datapathSession?.let { session -> runCatching { session.stop() } }
+        datapathSession = null
+    }
+
     /** 每台热点客户端的累计上下行字节（datapath 侧按来源 IP 统计的 JSON 数组）。 */
     fun datapathStatsJSON(): String =
         datapathSession?.let { runCatching { it.statsJSON() }.getOrDefault("[]") } ?: "[]"

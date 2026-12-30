@@ -7,7 +7,7 @@ import android.util.Log
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
-enum class SessionState { IDLE, STARTING, ACTIVE, ERROR }
+enum class SessionState { IDLE, STARTING, ACTIVE, PAUSED, ERROR }
 
 class TetherSession(private val context: Context) {
 
@@ -22,6 +22,7 @@ class TetherSession(private val context: Context) {
     private var activeSince: Long = 0
     private var vpnMode = VpnMode.AUTO
     private var watchdog: SessionWatchdog? = null
+    private var vpnReturnWatch: Thread? = null
     private var hotspotWatchdog: HotspotWatchdog? = null
     private var upstreamMonitor: TetheringUpstreamMonitor? = null
     private var generation = 0L
@@ -34,6 +35,7 @@ class TetherSession(private val context: Context) {
     private var vpn = createVpnMonitor(0)
 
     val isActive: Boolean get() = state == SessionState.ACTIVE
+    private val isLive: Boolean get() = state == SessionState.ACTIVE || state == SessionState.PAUSED
 
     fun requestStop() {
         startCancelled.set(true)
@@ -42,6 +44,10 @@ class TetherSession(private val context: Context) {
     @Synchronized
     fun start(mode: VpnMode = VpnMode.AUTO): String {
         if (isActive) return status()
+        if (state == SessionState.PAUSED) {
+            // 暂停中再次请求开始（如用户改了 VPN 节点后重连）：收掉旧会话（不动热点）后完整重建
+            finishSession(closeHotspot = false)
+        }
 
         generation++
         hotspotClosed = AtomicBoolean(false)
@@ -170,11 +176,93 @@ class TetherSession(private val context: Context) {
 
     private fun createVpnMonitor(attempt: Long) = VpnUpstream(context) { problem ->
         synchronized(this) {
-            if (attempt == generation && state != SessionState.IDLE) {
-                val hotspot = control.wifiHotspotState()
-                if (hotspot.isStopped) onHotspotStopped(hotspot) else tearDownAfter(problem)
+            if (attempt != generation) return@synchronized
+            val hotspot = control.wifiHotspotState()
+            if (hotspot.isStopped) {
+                onHotspotStopped(hotspot)
+                return@synchronized
+            }
+            when (state) {
+                // VPN 掉线：fail-closed 暂停（V4War pauseForVpnDrop 思路）——停 datapath 让
+                // 客户端流量进黑洞不泄漏，热点与 test network 保留，VPN 回来自动恢复
+                SessionState.ACTIVE -> pauseForVpnDrop(problem)
+                SessionState.PAUSED, SessionState.IDLE -> Unit
+                else -> tearDownAfter(problem)
             }
         }
+    }
+
+    /** VPN 掉线：停 datapath（黑洞），保留热点与 test network，等 VPN 回来再恢复。 */
+    private fun pauseForVpnDrop(problem: String) {
+        SessionLog.warn("vpn lost: $problem; pausing sharing (datapath stopped, hotspot kept)")
+        runCatching { resources?.pauseDatapath() }
+            .onFailure { SessionLog.warn("pause datapath failed: ${it.message}") }
+        state = SessionState.PAUSED
+        detail = "VPN 已断开，共享已暂停（热点保留，恢复 VPN 后自动继续）"
+        startVpnReturnWatch(generation)
+    }
+
+    /** 暂停期间每 2s 查一次 VPN 是否回来；回来则 [resumeAfterVpnDrop]。 */
+    private fun startVpnReturnWatch(attempt: Long) {
+        vpnReturnWatch?.interrupt()
+        vpnReturnWatch = Thread({
+            while (true) {
+                try {
+                    Thread.sleep(VPN_RETURN_POLL_MS)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+                synchronized(this@TetherSession) {
+                    if (attempt != generation || state != SessionState.PAUSED) return@Thread
+                    if (vpn.isVpnPresent()) resumeAfterVpnDrop()
+                }
+            }
+        }, "vpn-return-watch").apply { isDaemon = true; start() }
+    }
+
+    /** VPN 恢复：重新挂 datapath、重新绑定 VPN handle、确认上游仍是 test network。 */
+    private fun resumeAfterVpnDrop() {
+        val group = resources ?: return
+        val name = interfaceName ?: return
+        val hotspot = control.wifiHotspotState()
+        if (hotspot.isStopped) {
+            onHotspotStopped(hotspot)
+            return
+        }
+        val ok = runCatching {
+            group.startDatapath(TUN_MTU)
+            vpn.follow(group, requireVpn = true)
+            true
+        }.getOrElse { failure ->
+            SessionLog.warn("resume after vpn return failed: ${failure.message}")
+            false
+        }
+        if (!ok) {
+            runCatching { resources?.pauseDatapath() }
+            return
+        }
+        val upstreamOk = runCatching { awaitUpstream(name) }.getOrDefault(false)
+        if (!upstreamOk) {
+            SessionLog.warn("resume: test network not upstream; re-confirming handover")
+            var verified = false
+            for (attempt in 1..2) {
+                verified = runCatching {
+                    restartAndConfirmTetheringUpstream(
+                        restartHotspot = { restartHotspotForHandover() },
+                        checkSelected = { awaitUpstream(name) },
+                    )
+                }.getOrDefault(false)
+                if (verified) break
+            }
+            if (!verified) {
+                SessionLog.warn("resume: handover re-confirm failed; staying paused")
+                runCatching { resources?.pauseDatapath() }
+                return
+            }
+        }
+        state = SessionState.ACTIVE
+        detail = "tethered clients routing through $name"
+        SessionLog.info("vpn restored; sharing resumed on $name")
     }
 
     private fun startHotspotWatchdog(attempt: Long, closed: AtomicBoolean) {
@@ -311,6 +399,9 @@ class TetherSession(private val context: Context) {
 
     private fun finishSession(closeHotspot: Boolean) {
         generation++
+        val returnWatch = vpnReturnWatch
+        vpnReturnWatch = null
+        if (returnWatch != null && returnWatch != Thread.currentThread()) returnWatch.interrupt()
         MdnsPeerNames.stop()
         hotspotWatchdog?.stop()
         hotspotWatchdog = null
@@ -373,7 +464,7 @@ class TetherSession(private val context: Context) {
 
     @Synchronized
     fun status(): String {
-        if (isActive) {
+        if (isLive) {
             val observed = control.wifiHotspotState()
             if (observed.isStopped || hotspotClosed.get()) onHotspotStopped(observed)
         }
@@ -454,5 +545,7 @@ class TetherSession(private val context: Context) {
 
         const val DOWNSTREAM_SETTLE_MS = 20_000L
         const val DOWNSTREAM_POLL_MS = 200L
+
+        const val VPN_RETURN_POLL_MS = 2_000L
     }
 }

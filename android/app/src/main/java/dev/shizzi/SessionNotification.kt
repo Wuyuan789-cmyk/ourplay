@@ -24,7 +24,9 @@ class SessionNotification(private val context: Context) {
             .setSmallIcon(R.drawable.ic_tile_tethering)
             .setContentIntent(openAppIntent())
             .setOngoing(state.status != UiStatus.ERROR)
-        if (state.status == UiStatus.CONNECTED || (state.status == UiStatus.LOADING && !isStopping && !state.isStopping)) {
+        if (state.status == UiStatus.CONNECTED || state.status == UiStatus.PAUSED ||
+            (state.status == UiStatus.LOADING && !isStopping && !state.isStopping)
+        ) {
             builder.addAction(stopAction())
         }
         return builder.build()
@@ -33,6 +35,7 @@ class SessionNotification(private val context: Context) {
     private fun titleFor(state: SessionUiState, isStopping: Boolean): String =
         when (state.status) {
             UiStatus.CONNECTED -> connectedTitle(state)
+            UiStatus.PAUSED -> "共享已暂停 · VPN 已断开"
             UiStatus.LOADING -> if (isStopping) "正在停止…" else "正在准备…"
             UiStatus.ERROR -> "共享已停止"
             UiStatus.READY -> "共享已停止"
@@ -48,6 +51,7 @@ class SessionNotification(private val context: Context) {
         state.lastError.isNotEmpty() -> userFacingError(state.lastError)
         state.status == UiStatus.LOADING -> loadingBody(isStopping)
         state.status == UiStatus.CONNECTED -> connectedBody(state)
+        state.status == UiStatus.PAUSED -> "VPN 已断开，热点保持；恢复 VPN 后自动继续"
         else -> "未开启共享"
     }
 

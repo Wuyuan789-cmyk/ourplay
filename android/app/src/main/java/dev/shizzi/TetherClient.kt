@@ -5,7 +5,7 @@ import dev.shizzi.adb.ShellRpc
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
-enum class UiStatus { READY, LOADING, CONNECTED, ERROR }
+enum class UiStatus { READY, LOADING, CONNECTED, PAUSED, ERROR }
 
 /** 一台接入热点的客户端：datapath 统计的流量 + ARP 表里的 MAC。 */
 data class ClientInfo(
@@ -104,6 +104,7 @@ fun SessionUiState.applyOutcome(outcome: Result<String>): SessionUiState {
 
 private fun statusFor(sessionState: String): UiStatus = when (sessionState) {
     "ACTIVE" -> UiStatus.CONNECTED
+    "PAUSED" -> UiStatus.PAUSED
     "ERROR" -> UiStatus.ERROR
     "STARTING" -> UiStatus.LOADING
     else -> UiStatus.READY
