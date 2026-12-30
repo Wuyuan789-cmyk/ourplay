@@ -282,8 +282,21 @@ fun HotspotScreen(
 
         if (!portMode && adb.connected && session.clients.isNotEmpty()) {
             Spacer(Modifier.height(D.gap))
-            SectionCard(title = "连接的设备", icon = com.callacat.ourplay.R.drawable.ic_devices) {
+            // clientCount 来自 dumpsys tethering（真实已连设备数），clients 列表来自
+            // VPN 用户态 netstack（仅真正送过流量的设备），两者可能不一致。
+            SectionCard(
+                title = "连接的设备 · ${session.clientCount} 台",
+                icon = com.callacat.ourplay.R.drawable.ic_devices,
+            ) {
                 session.clients.forEach { client -> ClientRow(client) }
+                if (session.clients.size < session.clientCount) {
+                    Spacer(Modifier.height(D.s8))
+                    Text(
+                        text = "仅显示已产生流量的设备（共 ${session.clientCount} 台已连接）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(D.gap))
