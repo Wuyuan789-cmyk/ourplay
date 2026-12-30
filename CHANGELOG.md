@@ -25,6 +25,12 @@
 - 共享设备表显示真实设备名：shell 进程内 mDNS 监听（224.0.0.251:5353）解析
   「<名字>.local」按报文源 IP 映射；MIUI/HyperOS 热点 dnsmasq 带 --dhcp-ignore-names
   且无租约文件，DHCP 路线拿不到主机名；Android 客户端不播 mDNS 时回退 MAC OUI 猜测
+
+### Fixed
+
+- 连接卡偶尔测试两次：Global 模式（默认）不查站内 IP、localIp 恒空，使「结果未完成」条件
+  恒真，连接后 2.5s 补测 / 数据面广播 / 回前台补测都会再跑一轮；改以站外 IP 为准，
+  只有规则分流才要求站内 IP
 ## [1.5.5] - 2026-12-29
 
 ### Added

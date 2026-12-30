@@ -223,10 +223,16 @@ class MainActivity : AppCompatActivity() {
     /** 数据面是否真的能出网（由 Service 的 diag 回传；null=还没测）。 */
     private var dataPlaneOk by mutableStateOf<Boolean?>(null)
 
+    /** 连接卡探测是否还缺结果。Global（默认）模式下 App 直连也被 TUN 接走，站内 IP 不查、
+     * localIp 恒空：不能拿它判断未完成，否则 Global 下这个条件恒真，数据面广播、回前台、
+     * 连接后的 2.5s 补测都会再测一遍（表现就是连接卡片偶尔测试两次）。 */
+    private fun probeResultIncomplete(): Boolean =
+        exitIp.isBlank() || (RouteConfig.mode(this) != RouteMode.Global && localIp.isBlank())
+
     private val dataPlaneReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
             dataPlaneOk = intent?.getBooleanExtra("ok", true)
-            if (dataPlaneOk == true && (exitIp.isBlank() || localIp.isBlank()) && isOn()) {
+            if (dataPlaneOk == true && probeResultIncomplete() && isOn()) {
                 if (siteProbing) {
                     probeAfterCurrent = true
                 } else if (probeRetriesLeft > 0) {
@@ -284,10 +290,11 @@ class MainActivity : AppCompatActivity() {
                         probeAfterCurrent = false
                     } else {
                         probeRetriesLeft = 6
-                        // 隧道刚建立时 DNS/分流还没稳，等 2.5s 再测一轮
+                        // 隧道刚建立时 DNS/分流还没稳，等 2.5s 再测一轮；期间已被数据面广播
+                        // 触发过首测的直接跳过，别测第二遍
                         lifecycleScope.launch {
                             delay(2500)
-                            if (isOn() && !siteProbing) probeConnectivity()
+                            if (isOn() && !siteProbing && probeResultIncomplete()) probeConnectivity()
                         }
                     }
                     render()
@@ -480,7 +487,7 @@ class MainActivity : AppCompatActivity() {
         // 条款未同意（首启弹窗期间）：不探测、不发网络请求，页面在弹窗后面保持静止
         // 连接中回到前台但 IP / 站点结果仍为空（Activity 重建、或上次探测撞在建连窗口里）：补测一轮。
         // 只限 VPN 模式：端口模式监听端口可被用户改，而 localProxy() 固定走 1080。
-        if (mode == ConnMode.MODE_VPN && isOn() && (exitIp.isBlank() || localIp.isBlank()) && !siteProbing) {
+        if (mode == ConnMode.MODE_VPN && isOn() && probeResultIncomplete() && !siteProbing) {
             probeRetriesLeft = 6
             probeConnectivity()
         }
@@ -948,7 +955,7 @@ class MainActivity : AppCompatActivity() {
             render()
             if (probeAfterCurrent) {
                 probeAfterCurrent = false
-                if ((exitIp.isBlank() || localIp.isBlank()) && isOn() && probeRetriesLeft > 0) {
+                if (probeResultIncomplete() && isOn() && probeRetriesLeft > 0) {
                     probeRetriesLeft--
                     probeConnectivity()
                 }
