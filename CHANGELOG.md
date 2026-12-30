@@ -60,8 +60,9 @@
 - 热点共享页按 FlClash 仪表盘卡重做：56dp 状态井 + 状态标题/说明、三步进度、
   ↓/↑ 双 tile 速率卡（瞬时 + 累计）、设备列表改 FlClash 连接行（设备类型井 + 名称/IP +
   右侧流量）、空态「等待设备连接」、错误提示改 errorContainer 条；宽屏页边距按屏宽取
-- 分屏配对返回后状态栏偶发不显示：applySystemBars 补 show(systemBars)，
-  MainActivity onResume / 退出分屏时重申
+- 分屏配对返回后状态栏不显示：HyperOS 退出分屏不清 DynamicIsland 的
+  STATUS_BAR_DISAPPEARANCE 临时隐藏（状态栏窗口留在屏幕外），回到主界面约 1.2s 后
+  hide→show 切换一次 statusBars 可见请求强制 WMS 重算（未受理则重试）
 - 热点共享：VPN 断线改为 fail-closed 暂停（停 datapath 进黑洞、热点与 test network 保留，
   VPN 回来自动 resume）；shell/ADB 链路意外断开时自动重连并重起共享（3 轮），失败才收尾报错
 - 开源许可页更新：移除并不存在的 Shizuku API 依赖条目；补 Material Icons；

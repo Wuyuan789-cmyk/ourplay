@@ -65,6 +65,11 @@ class PairingActivity : AppCompatActivity() {
         closeStaleSplit()
     }
 
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        if (isInMultiWindowMode) splitUsed = true
+    }
+
     /**
      * 分屏对端（系统无线调试页）被返回键退出后，MIUI/HyperOS 偶尔不把本窗口收回全屏：
      * 桌面/上个应用被拉到前台，本 Activity 停在 PAUSED、窗口留在上半屏（multi-window 半屏高）。
@@ -91,5 +96,11 @@ class PairingActivity : AppCompatActivity() {
     override fun onDestroy() {
         AdbPairingService.cancel(this)
         super.onDestroy()
+    }
+
+    companion object {
+        /** 本 Activity 进过分屏：主界面回来时系统可能把状态栏留在隐藏态，需要补一次恢复。 */
+        @Volatile
+        var splitUsed = false
     }
 }

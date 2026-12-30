@@ -454,6 +454,10 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // 分屏配对退出、主任务全屏回到前台后，系统偶发把状态栏留在隐藏状态：回前台重申一次
         applySystemBars()
+        if (PairingActivity.splitUsed) {
+            PairingActivity.splitUsed = false
+            com.callacat.ourplay.ui.theme.restoreStatusBarAfterSplit(this)
+        }
         if (OurplayRuntime.running || OurplayVpnService.isRunning || MihomoEngine.isRunning) {
             wantVpn = true
         }
