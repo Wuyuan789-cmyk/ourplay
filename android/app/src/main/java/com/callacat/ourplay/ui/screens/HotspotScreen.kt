@@ -87,7 +87,7 @@ import dev.shizzi.adb.AdbAccess
 /**
  * 共享页（FlClash 仪表盘卡版式）。
  *
- * 一张主卡：56dp 状态井 + 状态标题/说明 → 三步进度 → 当前阶段唯一的主操作；
+ * 一张主卡：24dp 状态图标 + 状态标题/说明 → 三步进度 → 当前阶段唯一的主操作；
  * 共享中/暂停时在主卡内嵌双 tile 速率卡（↓/↑ 瞬时 + 累计）；设备列表单独成卡
  * （FlClash 连接列表同款：设备类型井 + 名称/IP + 右侧流量）。次要操作（重新配对/
  * 错误详情）收进底部一行安静的 TextButton。
@@ -175,7 +175,7 @@ fun HotspotScreen(
             Column(Modifier.fillMaxWidth().padding(D.cardPad)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HotspotBadge(stage, busy = shareBusy || adb.busy)
-                    Spacer(Modifier.width(D.s12))
+                    Spacer(Modifier.width(D.s8))
                     Column(Modifier.weight(1f)) {
                         val title = when (stage) {
                             HotspotStage.Port -> "端口模式"
@@ -357,39 +357,31 @@ fun HotspotScreen(
 
 private enum class HotspotStage { Port, WirelessOff, Pair, ConnectAdb, Ready, Sharing, Paused }
 
-/** 56dp 状态井：按阶段着色；忙碌时换成转圈。 */
+/** 状态图标：与其它页面同款 24dp 图标（状态色）；忙碌时换成 20dp 转圈。 */
 @Composable
 private fun HotspotBadge(stage: HotspotStage, busy: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    val (tint, container) = when (stage) {
-        HotspotStage.Sharing -> AppTheme.stateConnected to AppTheme.stateConnected.copy(alpha = 0.14f)
-        HotspotStage.Paused -> AppTheme.stateConnecting to AppTheme.stateConnecting.copy(alpha = 0.14f)
-        HotspotStage.WirelessOff -> scheme.error to scheme.error.copy(alpha = 0.12f)
-        else -> scheme.primary to scheme.secondaryContainer
+    val tint = when (stage) {
+        HotspotStage.Sharing -> AppTheme.stateConnected
+        HotspotStage.Paused -> AppTheme.stateConnecting
+        HotspotStage.WirelessOff -> scheme.error
+        else -> scheme.primary
     }
-    Box(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(CircleShape)
-            .background(container),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (busy) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.5.dp,
-                color = tint,
-            )
-        } else {
-            Icon(
-                painter = painterResource(
-                    if (stage == HotspotStage.Pair) R.drawable.ic_vpn_key else R.drawable.ic_tab_tethering,
-                ),
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(26.dp),
-            )
-        }
+    if (busy) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(20.dp),
+            strokeWidth = 2.dp,
+            color = tint,
+        )
+    } else {
+        Icon(
+            painter = painterResource(
+                if (stage == HotspotStage.Pair) R.drawable.ic_vpn_key else R.drawable.ic_tab_tethering,
+            ),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(D.icon),
+        )
     }
 }
 
@@ -555,7 +547,7 @@ private fun WaitingDevices() {
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
@@ -564,7 +556,7 @@ private fun WaitingDevices() {
                 painter = painterResource(R.drawable.ic_devices),
                 contentDescription = null,
                 tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
         Spacer(Modifier.height(D.s8))
