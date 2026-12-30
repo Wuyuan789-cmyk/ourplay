@@ -80,6 +80,7 @@ object ShellServerMain {
                         "stop" -> service.stop()
                         "status" -> service.getStatus()
                         "compatibility" -> service.checkCompatibility()
+                        "wireless_debugging" -> service.enableWirelessDebugging()
                         "shutdown" -> { val stopped = service.stop(); shutdown(); stopped }
                         else -> error("Operation")
                     }

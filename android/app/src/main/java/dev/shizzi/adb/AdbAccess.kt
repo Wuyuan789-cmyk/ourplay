@@ -94,8 +94,35 @@ object AdbAccess {
             if (paired) reconnect()
         } else {
             markDisconnected()
-            Toast.makeText(App.instance, "无线调试已关闭，共享将中断", Toast.LENGTH_LONG).show()
+            if (reEnableWirelessDebuggingDuringSession()) {
+                Toast.makeText(
+                    App.instance,
+                    "无线调试被系统关闭（Wi-Fi 网络变化），正在自动重新打开…",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } else {
+                Toast.makeText(App.instance, "无线调试已关闭，共享将中断", Toast.LENGTH_LONG).show()
+            }
         }
+    }
+
+    /**
+     * 系统 AdbDebuggingManager 检测到 Wi-Fi 网络变化（STA 重连/换频段）会自动关闭无线调试。
+     * 共享会话（CONNECTED/PAUSED/LOADING）进行中时，shell 进程仍存活且 RPC 走 loopback，
+     * 让它把 adb_wifi_enabled 写回 1；随后本类的 setting 观察者会走 enabled 分支自动重连。
+     */
+    private fun reEnableWirelessDebuggingDuringSession(): Boolean {
+        val status = dev.shizzi.SessionService.liveState.value.status
+        if (status != dev.shizzi.UiStatus.CONNECTED &&
+            status != dev.shizzi.UiStatus.PAUSED &&
+            status != dev.shizzi.UiStatus.LOADING
+        ) return false
+        scope.launch {
+            runCatching { ShellRpc.callCancellable("wireless_debugging", timeout = 5000) }
+                .onSuccess { android.util.Log.i("VPNShareAdb", "wireless debugging re-enabled: $it") }
+                .onFailure { android.util.Log.w("VPNShareAdb", "re-enable wireless debugging failed", it) }
+        }
+        return true
     }
 
     internal fun shouldRestoreConnected(

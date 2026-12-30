@@ -55,6 +55,8 @@
 - 借鉴 FlClash 动画：底栏切页可选 滑动（300ms easeOut，按 tab 方向滑入滑出）/ 淡入淡出
   （220ms easeInOut，默认，FlClash TabAnimation 同款）；二级页 Activity 转场改为卡片式 push
   （新页右滑入、旧页左移 30%，返回反向）；应用列表加载改骨架屏 shimmer；连接页状态卡淡入展开
+- 无线调试被系统因 Wi-Fi 网络变化自动关闭时（AdbDebuggingManager），共享会话中由
+  shell 进程把 adb_wifi_enabled 写回 1，系统重启 adbd wifi 后自动重连恢复共享
 - 热点共享页按 FlClash 仪表盘卡重做：56dp 状态井 + 状态标题/说明、三步进度、
   ↓/↑ 双 tile 速率卡（瞬时 + 累计）、设备列表改 FlClash 连接行（设备类型井 + 名称/IP +
   右侧流量）、空态「等待设备连接」、错误提示改 errorContainer 条；宽屏页边距按屏宽取

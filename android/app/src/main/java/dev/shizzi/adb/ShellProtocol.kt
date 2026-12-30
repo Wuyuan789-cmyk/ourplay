@@ -9,7 +9,7 @@ import java.security.MessageDigest
 /** Framed local RPC. No command execution or unbounded packet allocations. */
 object ShellProtocol {
     const val MAX_FRAME = 262144
-    val operations = setOf("ping", "start", "stop", "status", "compatibility", "shutdown")
+    val operations = setOf("ping", "start", "stop", "status", "compatibility", "shutdown", "wireless_debugging")
 
     fun write(output: OutputStream, message: String) {
         val bytes = message.toByteArray(Charsets.UTF_8)

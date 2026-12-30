@@ -36,6 +36,20 @@ class TetherService(private val context: Context) {
         runCatching { session.status() }
             .getOrElse { failure -> sessionError("getStatus", failure) }
 
+    /**
+     * 系统在 Wi-Fi 网络变化（STA 重连/换频段）时会自动关闭无线调试
+     * （AdbDebuggingManager: "Detected wifi network change. Disabling adbwifi."）。
+     * 共享会话进行中 shell 进程还活着（RPC 走 loopback，不依赖 ADB），把开关写回 1，
+     * 系统 AdbSettingsObserver 会重新拉起 adbd wifi；app 侧观察者随后自动重连。
+     */
+    fun enableWirelessDebugging(): String =
+        runCatching {
+            val resolver = shellContext.contentResolver
+            val already = android.provider.Settings.Global.getInt(resolver, "adb_wifi_enabled", 0) == 1
+            val ok = already || android.provider.Settings.Global.putInt(resolver, "adb_wifi_enabled", 1)
+            org.json.JSONObject().put("enabled", ok).toString()
+        }.getOrElse { failure -> errorReport("enableWirelessDebugging", failure) }
+
     fun checkCompatibility(): String =
         runCatching { compatibility.run().toJson() }
             .getOrElse { failure -> errorReport("checkCompatibility", failure) }
