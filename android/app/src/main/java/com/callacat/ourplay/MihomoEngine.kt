@@ -212,13 +212,6 @@ object MihomoEngine {
         sb.appendLine("    url: http://cp.cloudflare.com/generate_204")
         sb.appendLine("    interval: 300")
         sb.appendLine("    tolerance: 50")
-        // mihomo 的 url-test 默认 lazy=true：组没被用到就不测速。VPN 刚启动时组里没有
-        // 任何结果，内核会直接拿第一个节点（列表里可能是死的）去拨，直到底层失败多次
-        // 才触发健康检查 —— 这段时间内所有流量都打空，iOS 会直接把热点判成"无互联网"。
-        // lazy: false 让内核启动即测速，选好节点后才开始拨号。
-        sb.appendLine("    lazy: false")
-        sb.appendLine("    timeout: 5000")
-        sb.appendLine("    max-failed-times: 3")
         sb.appendLine("    proxies:")
         proxies.forEach { sb.appendLine("      - ${yamlQuote(it.name)}") }
         appendRules(sb, ctx)
