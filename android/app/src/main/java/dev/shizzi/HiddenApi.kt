@@ -12,8 +12,12 @@ import android.os.ParcelFileDescriptor
 import java.lang.reflect.Method
 import java.net.InetAddress
 
+/**
+ * 测试网络下发给热点客户端的 DNS。只给 IPv4：
+ * VPN 隧道没有 IPv6，给客户端 IPv6 DNS 会让 iPhone 把解析打到不可达地址上。
+ */
 val TEST_NETWORK_DNS_SERVERS: List<InetAddress>
-    get() = listOf("2001:4860:4860::8888", "8.8.8.8").map(InetAddress::getByName)
+    get() = listOf("8.8.8.8").map(InetAddress::getByName)
 
 fun buildLinkAddress(address: InetAddress, prefixLength: Int): LinkAddress {
     val constructor = LinkAddress::class.java

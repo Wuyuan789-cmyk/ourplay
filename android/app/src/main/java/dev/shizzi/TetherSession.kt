@@ -105,7 +105,7 @@ class TetherSession(private val context: Context) {
 
         val name = group.acquire(tunAddresses(), TEST_NETWORK_DNS_SERVERS, AVAILABILITY_TIMEOUT_MS)
         interfaceName = name
-        SessionLog.info("tun up: $name (mtu $TUN_MTU, $TUN_ADDRESS, $TUN_ADDRESS_V6)")
+        SessionLog.info("tun up: $name (mtu $TUN_MTU, $TUN_ADDRESS; IPv4-only: VPN 隧道无 IPv6)")
         checkNotCancelled()
 
         group.startDatapath(TUN_MTU)
@@ -673,18 +673,22 @@ class TetherSession(private val context: Context) {
         return vpn.isVpnPresent()
     }
 
+    /**
+     * 测试 TUN 只配 IPv4。
+     *
+     * VPN 隧道（mihomo / 官方 Go 内核）都只有 IPv4：tun0 没有 IPv6 地址，IPv6 路由是
+     * unreachable；而 tethering 的 IPv6 协调器只要上游有 IPv6 就会给热点客户端发 RA + 编
+     * IPv6 DNS。iPhone 优先用 IPv6（含 IPv6 DNS），于是解析/连接全部失败，表现「连着但不
+     * 能用」；安卓机回退 IPv4 快，才看起来正常。上游不给 IPv6 → 下游自动退回纯 IPv4。
+     */
     private fun tunAddresses() = listOf(
         buildLinkAddress(java.net.InetAddress.getByName(TUN_ADDRESS), TUN_PREFIX_LENGTH),
-        buildLinkAddress(java.net.InetAddress.getByName(TUN_ADDRESS_V6), TUN_PREFIX_LENGTH_V6),
     )
 
     private companion object {
         const val TAG = "TetherSession"
         const val TUN_ADDRESS = "192.0.2.2"
         const val TUN_PREFIX_LENGTH = 24
-
-        const val TUN_ADDRESS_V6 = "2001:db8::2"
-        const val TUN_PREFIX_LENGTH_V6 = 64
 
         const val TUN_MTU = 1500
         const val AVAILABILITY_TIMEOUT_MS = 10_000

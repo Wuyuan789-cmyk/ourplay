@@ -35,6 +35,11 @@
   Information 取客户端 IP/MAC，流量用 iw station dump 的 rx/tx（rx=上传，tx=下载），
   空闲时间用 inactive time
 
+- 热点共享改为 IPv4-only 下发：VPN 隧道（mihomo / 官方内核）只有 IPv4，而测试 TUN 上
+  配了 IPv6 地址 + IPv6 DNS，热点会给客户端发 RA/DNS；iPhone 优先走 IPv6（含 IPv6 DNS）
+  于是解析/连接全失败「连着但用不了」，安卓回退快才正常。去掉测试 TUN 的 IPv6 地址与
+  IPv6 DNS（8.8.8.8），tethering 自动不再给下游发 IPv6
+
 - 订阅卡显示流量用量与到期（subscription-userinfo 响应头）：FlClash 式进度条 +
   「已用 X / 总量 Y · 剩余 N 天」；用量 ≥90% 变红；机场没回该头时整段不显示
 ### Changed
