@@ -256,7 +256,20 @@ fun HotspotScreen(
                     HotspotStage.Port -> Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
                     HotspotStage.WirelessOff -> ActionButton("分屏打开无线调试") { openPairing() }
                     HotspotStage.Pair -> {
-                        val blocked = remember { AdbSettings.backgroundPopupBlocked(ctx) }
+                        // 每次回到前台重查：用户去权限页授权后返回，提示要立即消失
+                        var blocked by remember { mutableStateOf<Boolean?>(AdbSettings.backgroundPopupBlocked(ctx)) }
+                        val lifecycleOwner = ctx as? androidx.lifecycle.LifecycleOwner
+                        if (lifecycleOwner != null) {
+                            androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+                                val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                        blocked = AdbSettings.backgroundPopupBlocked(ctx)
+                                    }
+                                }
+                                lifecycleOwner.lifecycle.addObserver(obs)
+                                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                            }
+                        }
                         ActionButton("分屏配对") { openPairing() }
                         if (blocked == true) {
                             Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
@@ -678,10 +691,7 @@ private fun shareErrorSummary(raw: String): String = when {
     else -> "共享失败"
 }
 
-private fun deviceKind(mac: String): String {
-    val normalized = mac.uppercase().replace(":", "")
-    val oui = normalized.take(6)
-    val vendors = mapOf(
+private val OUI_KINDS = mapOf(
         "F01898" to "手机", // Xiaomi/Redmi
         "640980" to "手机",
         "002564" to "手机", // Samsung
@@ -702,8 +712,11 @@ private fun deviceKind(mac: String): String {
         "001B24" to "电脑", // ASUS
         "001372" to "电脑", // Gigabyte
         "0013CE" to "电脑", // ASRock
-    )
-    return vendors[oui] ?: "设备"
+)
+
+private fun deviceKind(mac: String): String {
+    val normalized = mac.uppercase().replace(":", "")
+    return OUI_KINDS[normalized.take(6)] ?: "设备"
 }
 
 @Composable

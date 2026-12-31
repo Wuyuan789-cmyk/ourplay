@@ -67,6 +67,10 @@ import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
 
 /**
  * 诊断日志页：顶栏（返回 / 刷新 / 复制 / 分享 / 清除）+ Tab 分页。
@@ -84,17 +88,28 @@ fun DiagnosticLogsScreen(onBack: () -> Unit) {
     var confirmClear by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
-    val sections = remember(refresh) { DiagnosticLogs.sections(ctx) }
+    // 日志读取（4 个文件 + logcat 子进程）放 IO 线程：组合期同步读在日志变大后会让进页卡顿。
+    var sections by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(refresh) {
+        refreshing = true
+        sections = withContext(Dispatchers.IO) { DiagnosticLogs.sections(ctx) }
+        refreshing = false
+    }
     val scheme = MaterialTheme.colorScheme
     val reduce = AppReduceMotion
     val safeTab = tab.coerceIn(0, (sections.size - 1).coerceAtLeast(0))
     val currentBody = sections.getOrNull(safeTab)?.second.orEmpty()
+    var exporting by remember { mutableStateOf(false) }
 
-    LaunchedEffect(refresh) {
-        if (refresh > 0) {
-            refreshing = true
-            delay(500)
-            refreshing = false
+    val scope = rememberCoroutineScope()
+    fun exportBundleAsync() {
+        if (exporting) return
+        exporting = true
+        scope.launch {
+            // 打包 + logcat 采集是纯 IO；Activity 的 startActivityForResult 已换成 FileProvider
+            // + ACTION_SEND chooser（内部 addFlags(NEW_TASK)），后台线程启动没有限制。
+            withContext(Dispatchers.IO) { DiagnosticLogs.exportBundle(ctx) }
+            exporting = false
         }
     }
     LaunchedEffect(copied) {
@@ -154,7 +169,7 @@ fun DiagnosticLogsScreen(onBack: () -> Unit) {
                             contentDescription = "复制当前页",
                         )
                     }
-                    IconButton(onClick = { DiagnosticLogs.exportBundle(ctx) }) {
+                    IconButton(onClick = { exportBundleAsync() }, enabled = !exporting) {
                         Icon(Icons.Filled.Share, contentDescription = "导出诊断包")
                     }
                     IconButton(onClick = { confirmClear = true }) {

@@ -138,6 +138,8 @@ class OurplayVpnService : VpnService() {
                 started = OurplayRuntime.start(
                     this, region, node,
                     protectSocket = PROTECT_SOCKET,
+                    rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
+                    directAll = RouteConfig.mode(this) == RouteMode.Direct,
                     cc = ccSource(),
                 )
                 ready = started && waitCoreReady(CORE_READY_TIMEOUT_MS)
@@ -236,12 +238,16 @@ class OurplayVpnService : VpnService() {
         }
         if (!ok) {
             isRunning = false
+            // fd 已 detach 出 ParcelFileDescriptor，native 又没接走它（start 失败），
+            // 不关会一直泄漏 TUN（系统仍显示 VPN 已连接，流量进黑洞）。
+            runCatching { ParcelFileDescriptor.adoptFd(raw).close() }
             sendBroadcast(Intent(ACTION_CORE_FAILED).setPackage(packageName))
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
             return
         }
         mihomoRunning = true
+        vpnWatchdog = true
         registerNetworkCallback()
         healthWake = watchdogWake
         startMihomoWatchdog()
@@ -280,12 +286,15 @@ class OurplayVpnService : VpnService() {
         }
         if (!ok) {
             isRunning = false
+            // 同上：mihomo 没接走的 TUN fd 必须关闭，否则泄漏。
+            runCatching { ParcelFileDescriptor.adoptFd(raw).close() }
             sendBroadcast(Intent(ACTION_CORE_FAILED).setPackage(packageName))
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
             return
         }
         mihomoRunning = true
+        vpnWatchdog = true
         registerNetworkCallback()
         healthWake = watchdogWake
         startMihomoWatchdog()
@@ -406,7 +415,11 @@ class OurplayVpnService : VpnService() {
     private var lastReportedHealthy: Boolean = true
 
     private fun startMihomoWatchdog() {
-        Thread({
+        // 切节点会重复 START：先把旧线程停掉再起，否则每切一次多一条常驻轮询线程。
+        stopCoreWatchdog()
+        watchdogRunning = true
+        vpnWatchdog = true
+        val thread = Thread({
             var fails = 0
             while (watchdogRunning) {
                 runCatching { watchdogWake.tryAcquire(15, TimeUnit.SECONDS) }
@@ -434,7 +447,11 @@ class OurplayVpnService : VpnService() {
                 }
                 // 不自动断开：误判后断开一个其实能用的隧道，比误报有害得多。
             }
-        }, "ourplay-mihomo-watchdog").apply { isDaemon = true }.start()
+        }, "ourplay-mihomo-watchdog").apply { isDaemon = true }
+        // stopCoreWatchdog() 清空了 healthWake，重新指回本实例的唤醒信号量
+        healthWake = watchdogWake
+        watchdogThread = thread
+        thread.start()
     }
 
     // ---------------------------------------------------------------- 每日流量统计
@@ -531,14 +548,7 @@ class OurplayVpnService : VpnService() {
                         startProtectBridge()
                         vpnLog("watchdog: 保护通道失效 -> 重建并重启内核")
                         runCatching { OurplayRuntime.stop() }
-                        OurplayRuntime.start(
-                            this,
-                            prefs().getString(PREF_REGION, "hk") ?: "hk",
-                            prefs().getString(PREF_NODE, "").orEmpty(),
-                            protectSocket = PROTECT_SOCKET,
-                            rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
-                            directAll = RouteConfig.mode(this) == RouteMode.Direct,
-                        )
+                        startVpnCore()
                     }
 
                     val wasHealthy = OurplayRuntime.healthy
@@ -847,14 +857,34 @@ class OurplayVpnService : VpnService() {
     }
 
     /**
+     * VPN 模式内核启动参数唯一构造入口：分流规则 / directAll / CC 源 / 保护通道必须每次一致，
+     * 否则 watchdog 重建、diag 重启会静默丢掉某个参数（行为改变）。
+     */
+    private fun startVpnCore(): Boolean = OurplayRuntime.start(
+        this,
+        prefs().getString(PREF_REGION, "hk") ?: "hk",
+        prefs().getString(PREF_NODE, "").orEmpty(),
+        protectSocket = PROTECT_SOCKET,
+        rulesPath = RouteConfig.prepareRulesFile(this, RouteConfig.mode(this)),
+        directAll = RouteConfig.mode(this) == RouteMode.Direct,
+        cc = ccSource(),
+    )
+
+    /**
      * 网络变化回调：VPN 生效时默认网络恒为 VPN 自身，底层 WiFi↔蜂窝切换不一定触发
      * registerDefaultNetworkCallback，所以再注册一条全量 INTERNET 网络回调兜底。
      */
     private fun registerNetworkCallback() {
-        if (netCallbackDefault != null) return
+        if (netCallbackDefault != null || netCallbackAll != null) return
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                // VPN 自身（TRANSPORT_VPN）也会以 INTERNET 能力出现在网络列表里，
+                // 设成底层等于自环（establish 后 activeNetwork 已是本 VPN），一律跳过。
+                val isVpn = runCatching {
+                    cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                }.getOrDefault(false)
+                if (isVpn) return
                 setUnderlying(network)
                 wakeWatchdog("available")
             }
@@ -931,6 +961,9 @@ class OurplayVpnService : VpnService() {
     override fun onDestroy() {
         stopCoreWatchdog()
         unregisterNetworkCallback()
+        // 保护通道不释放的话，抽象命名空间 socket 会残留，下次 startProtectBridge
+        // 因 EADDRINUSE 失败（被 runCatching 吞掉），watchdog 会每轮重建并重启内核。
+        stopProtectBridge()
         stopForeground(true)
         teardown()
         OurplayRuntime.stop()
@@ -1044,13 +1077,9 @@ class OurplayVpnService : VpnService() {
 
         val fd = runCatching { builder.establish() }.getOrNull()
         vpnLog("tun: establish=${fd != null}")
-        if (fd != null) {
-            // 回调可能在 establish 之前就跑过了（那时 tun 还是 null 被跳过），这里补一次
-            runCatching {
-                val cm = getSystemService(ConnectivityManager::class.java)
-                cm?.activeNetwork?.let { setUnderlyingNetworks(arrayOf(it)) }
-            }
-        }
+        // 不在这里用 activeNetwork 设底层网络：establish 之后 activeNetwork 已是本 VPN 自己，
+        // 把「底层网络」指成 VPN 自身等于自环（mihomo 路径实测全部 dial 超时）。
+        // 交给 onAvailable 回调维护，且那里已过滤 TRANSPORT_VPN。
         if (fd == null) {
             Log.e(TAG, "establish() null —— 授权被拒或接口冲突（如其他 VPN 占用）")
             if (announce) {
@@ -1113,12 +1142,7 @@ class OurplayVpnService : VpnService() {
                                 if (!watchdogRunning) return@post
                                 startProtectBridge()
                                 runCatching { OurplayRuntime.stop() }
-                                OurplayRuntime.start(
-                                    this,
-                                    prefs().getString(PREF_REGION, "hk") ?: "hk",
-                                    prefs().getString(PREF_NODE, "").orEmpty(),
-                                    protectSocket = PROTECT_SOCKET,
-                                )
+                                startVpnCore()
                             }
                         } else {
                             // 代理活着但隧道不通：如果用的是自定义节点，多半是节点本身死了

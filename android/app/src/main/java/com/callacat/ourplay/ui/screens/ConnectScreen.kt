@@ -961,7 +961,7 @@ private fun RegionGrid(
     val cellH = CellHeight * fontScale.coerceAtLeast(1f)
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val cellW = (maxWidth - GridGap * (columns - 1)) / columns
-        val rows = (regions.size + columns - 1) / columns
+        val rows = ((regions.size + columns - 1) / columns).coerceAtLeast(1)
         val pitchX = with(LocalDensity.current) { (cellW + GridGap).toPx() }
         val pitchY = with(LocalDensity.current) { (cellH + GridGap).toPx() }
         val spec: AnimationSpec<Float> = if (reduce) snap() else tween(Motion.ENTER, easing = Motion.EASE)

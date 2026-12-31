@@ -597,7 +597,7 @@ func TestUDPInTCPFraming(t *testing.T) {
 	p := &pool{}
 	_, portStr, _ := net.SplitHostPort(nodeConn.LocalAddr().String())
 	port, _ := strconv.Atoi(portStr)
-	p.setCustom(node{Host: "127.0.0.1", Port: port, Password: password})
+	p.setCustom(node{Host: "127.0.0.1", Port: port, Password: password, Protocol: "ss"})
 
 	srv := &socksServer{pool: p, handshakeTimeout: time.Second, dialTimeout: time.Second}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

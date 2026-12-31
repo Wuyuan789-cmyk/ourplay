@@ -202,7 +202,9 @@ class TetherSession(private val context: Context) {
         startVpnReturnWatch(generation)
     }
 
-    /** 暂停期间每 2s 查一次 VPN 是否回来；回来则 [resumeAfterVpnDrop]。 */
+    /** 暂停期间每 2s 查一次 VPN 是否回来；回来则 [resumeAfterVpnDrop]。
+     *  重配（awaitUpstream / 热点重启确认）最长可阻塞 30s+，必须在对象锁外执行：
+     *  否则 status()/stop()（都 @Synchronized）会被拖死。锁只用于状态迁移与校验。 */
     private fun startVpnReturnWatch(attempt: Long) {
         vpnReturnWatch?.interrupt()
         vpnReturnWatch = Thread({
@@ -214,21 +216,26 @@ class TetherSession(private val context: Context) {
                 }
                 synchronized(this@TetherSession) {
                     if (attempt != generation || state != SessionState.PAUSED) return@Thread
-                    if (vpn.isVpnPresent()) resumeAfterVpnDrop()
                 }
+                if (vpn.isVpnPresent()) resumeAfterVpnDrop(attempt)
             }
         }, "vpn-return-watch").apply { isDaemon = true; start() }
     }
 
-    /** VPN 恢复：重新挂 datapath、重新绑定 VPN handle、确认上游仍是 test network。 */
-    private fun resumeAfterVpnDrop() {
+    /** VPN 恢复：重新挂 datapath、重新绑定 VPN handle、确认上游仍是 test network。
+     *  在锁外执行（见 startVpnReturnWatch），每步之前用 generation 校验会话是否仍有效。 */
+    private fun resumeAfterVpnDrop(attempt: Long) {
+        synchronized(this) {
+            if (attempt != generation || state != SessionState.PAUSED) return
+        }
         val group = resources ?: return
         val name = interfaceName ?: return
         val hotspot = control.wifiHotspotState()
         if (hotspot.isStopped) {
-            onHotspotStopped(hotspot)
+            synchronized(this) { if (attempt == generation) onHotspotStopped(hotspot) }
             return
         }
+        synchronized(this) { if (attempt != generation || state != SessionState.PAUSED) return }
         val ok = runCatching {
             group.startDatapath(TUN_MTU)
             vpn.follow(group, requireVpn = true)
@@ -245,7 +252,8 @@ class TetherSession(private val context: Context) {
         if (!upstreamOk) {
             SessionLog.warn("resume: test network not upstream; re-confirming handover")
             var verified = false
-            for (attempt in 1..2) {
+            for (round in 1..2) {
+                synchronized(this) { if (attempt != generation || state != SessionState.PAUSED) return }
                 verified = runCatching {
                     restartAndConfirmTetheringUpstream(
                         restartHotspot = { restartHotspotForHandover() },
@@ -260,8 +268,11 @@ class TetherSession(private val context: Context) {
                 return
             }
         }
-        state = SessionState.ACTIVE
-        detail = "tethered clients routing through $name"
+        synchronized(this) {
+            if (attempt != generation) return
+            state = SessionState.ACTIVE
+            detail = "tethered clients routing through $name"
+        }
         SessionLog.info("vpn restored; sharing resumed on $name")
     }
 
@@ -464,10 +475,9 @@ class TetherSession(private val context: Context) {
 
     @Synchronized
     fun status(): String {
-        if (isLive) {
-            val observed = control.wifiHotspotState()
-            if (observed.isStopped || hotspotClosed.get()) onHotspotStopped(observed)
-        }
+        // 热点关闭检测交给 HotspotWatchdog 的独立线程（这里曾直接 onHotspotStopped：
+        // finishSession 含停热点重试 + dumpsys，全程在本锁内，1s 轮询会把 RPC 拖死数秒，
+        // 用户点「停止」也要排队等锁）。
         return JSONObject().apply {
         put("state", state.name)
         put("detail", detail)
@@ -507,16 +517,26 @@ class TetherSession(private val context: Context) {
         return out.toString()
     }
 
-    /** ARP 表：IP → MAC。热点客户端连上后才会出现条目。 */
-    private fun arpTable(): Map<String, String> = runCatching {
-        val process = ProcessBuilder("ip", "neigh", "show").start()
-        val output = process.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-        process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
-        val pattern = Regex("""^(\S+)\s+dev\s+\S+\s+lladdr\s+([0-9a-fA-F:]+)""")
-        output.lineSequence().mapNotNull { line ->
-            pattern.find(line)?.let { it.groupValues[1] to it.groupValues[2].uppercase() }
-        }.toMap()
-    }.getOrDefault(emptyMap())
+    private var arpCache: Pair<Long, Map<String, String>>? = null
+    private var arpCacheLock = Object()
+    /** ARP 表：IP → MAC。热点客户端连上后才会出现条目。每 2s 缓存，避免每秒 status() 都起进程。 */
+    private fun arpTable(): Map<String, String> {
+        synchronized(arpCacheLock) {
+            val cached = arpCache
+            if (cached != null && System.currentTimeMillis() - cached.first < 2_000L) return cached.second
+        }
+        val fresh = runCatching {
+            val process = ProcessBuilder("ip", "neigh", "show").start()
+            val output = process.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+            val pattern = Regex("""^(\S+)\s+dev\s+\S+\s+lladdr\s+([0-9a-fA-F:]+)""")
+            output.lineSequence().mapNotNull { line ->
+                pattern.find(line)?.let { it.groupValues[1] to it.groupValues[2].uppercase() }
+            }.toMap()
+        }.getOrDefault(emptyMap())
+        synchronized(arpCacheLock) { arpCache = System.currentTimeMillis() to fresh }
+        return fresh
+    }
 
     private fun isVpnBypassed(): Boolean {
         if (vpnMode != VpnMode.NEVER) return false

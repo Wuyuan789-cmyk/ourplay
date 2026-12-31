@@ -270,7 +270,7 @@ func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]
 		if err != nil {
 			return nil, err
 		}
-		conn, err := net.DialUDP("udp", nil, raddr)
+		conn, err := newDialer(3 * time.Second).DialContext(context.Background(), "udp", raddr.String())
 		if err != nil {
 			return nil, err
 		}
@@ -291,6 +291,11 @@ func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]
 		return dec, nil
 	}
 	n, _ := s.pool.snapshot()
+	// 自定义节点按协议分支：trojan/vless/vmess 的 UDP 不走 Shadowsocks UDP 加密，
+	// 直接发 SS UDP 密文会被服务端拒收并卡 3s；明确不支持而非静默失败。
+	if s.pool.custom != nil && s.pool.custom.Protocol != "ss" {
+		return nil, fmt.Errorf("该协议（%s）不支持 UDP 转发", s.pool.custom.Protocol)
+	}
 	if n.Password == "" {
 		return nil, errors.New("无节点密码")
 	}
@@ -317,7 +322,7 @@ func (s *socksServer) udpRoundTrip(target string, data []byte, verbose bool) ([]
 	if err != nil {
 		return nil, err
 	}
-	conn, err := net.DialUDP("udp", nil, raddr)
+	conn, err := newDialer(3 * time.Second).DialContext(context.Background(), "udp", raddr.String())
 	if err != nil {
 		return nil, err
 	}

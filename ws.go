@@ -77,7 +77,7 @@ func (c *wsConn) Write(p []byte) (int, error) {
 		if n > 32*1024 {
 			n = 32 * 1024
 		}
-		if err := c.writeFrame(0x2, p[:n]); err != nil {
+		if err := c.writeFrameLocked(0x2, p[:n]); err != nil {
 			return written, err
 		}
 		written += n
@@ -86,7 +86,17 @@ func (c *wsConn) Write(p []byte) (int, error) {
 	return written, nil
 }
 
-func (c *wsConn) writeFrame(op byte, data []byte) error {
+// writeControlFrame 控制帧（pong）写入口：与数据帧共用同一把写锁，
+// 否则 Read 侧回 pong 会插入 relay 正在写的数据帧中间，整条流失步。
+func (c *wsConn) writeControlFrame(op byte, data []byte) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	return c.writeFrameLocked(op, data)
+}
+
+// writeFrameLocked 调用方必须已持有 wmu；帧头与掩码载荷合并为一次 Write，
+// 避免两段写之间被其它 goroutine 插帧。
+func (c *wsConn) writeFrameLocked(op byte, data []byte) error {
 	hdr := make([]byte, 0, 14)
 	hdr = append(hdr, 0x80|op)
 	n := len(data)
@@ -110,10 +120,7 @@ func (c *wsConn) writeFrame(op byte, data []byte) error {
 	for i := 0; i < n; i++ {
 		masked[i] = data[i] ^ mk[i%4]
 	}
-	if _, err := c.Conn.Write(hdr); err != nil {
-		return err
-	}
-	_, err := c.Conn.Write(masked)
+	_, err := c.Conn.Write(append(hdr, masked...))
 	return err
 }
 
@@ -176,7 +183,7 @@ func (c *wsConn) Read(p []byte) (int, error) {
 		case 0x8: // close
 			return 0, io.EOF
 		case 0x9: // ping → pong
-			_ = c.writeFrame(0xA, payload)
+			_ = c.writeControlFrame(0xA, payload)
 		case 0xA: // pong
 		}
 	}

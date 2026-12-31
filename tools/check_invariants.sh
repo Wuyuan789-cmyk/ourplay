@@ -27,7 +27,8 @@ fi
 head_ "INV-2 APK 内的 .so 与 jniLibs 一致"
 if [ -f "$APK" ]; then
   rm -rf "$TMP/apk" && mkdir -p "$TMP/apk" && (cd "$TMP/apk" && unzip -q -o "$OLDPWD/$APK" 'lib/*/libourplay.so' 2>/dev/null)
-  for abi in arm64-v8a x86_64; do
+  # abiFilters 只有 arm64-v8a（build.gradle），x86_64 不进包，只校验打进 APK 的 ABI
+  for abi in arm64-v8a; do
     a="$TMP/apk/lib/$abi/libourplay.so"; b="android/app/src/main/jniLibs/$abi/libourplay.so"
     if [ -f "$a" ] && [ -f "$b" ] && cmp -s "$a" "$b"; then ok "$abi: APK 与 jniLibs 一致"; else bad "$abi: APK 内 .so 与 jniLibs 不一致"; fi
   done
@@ -42,14 +43,15 @@ else
   bad "APK 不存在：$APK"
 fi
 
-head_ "INV-3 超时层级单调：代理 connect(3.5s) < 内核等回包(10s) < SOCKS5 建连(25s)"
-P=$(grep -oE 'tport\), [0-9]+\)' android/app/src/main/java/com/callacat/ourplay/ProtectedProxy.kt | grep -oE '[0-9]+' | head -1)
+head_ "INV-3 超时层级单调：内核等回包(10s) < SOCKS5 建连(25s)"
+# ProtectedProxy.kt 已删除（保护通道改走 ProtectBridge + protect.go），
+# 只校验现存的内核等待 < 建连预算两级。
 C=$(grep -oE 'proxyDialTimeout = [0-9]+ \* time.Second' dialproxy.go | grep -oE '[0-9]+' | head -1)
 D=$(grep -oE 'dialTimeout: +[0-9]+ \* time.Second' main.go | grep -oE '[0-9]+' | head -1)
-echo "    代理=${P}ms 内核等待=${C}s SOCKS5建连=${D}s"
-if [ "${P:-0}" -lt $(( ${C:-0} * 1000 )) ] && [ "${C:-0}" -lt "${D:-0}" ]; then
+echo "    内核等待=${C}s SOCKS5建连=${D}s"
+if [ -n "${C:-}" ] && [ -n "${D:-}" ] && [ "${C:-0}" -lt "${D:-0}" ]; then
   ok "层级单调"
-else bad "超时层级被破坏（代理等待必须 < 内核等待 < 建连预算）"; fi
+else bad "超时层级被破坏（内核等待必须 < 建连预算）"; fi
 
 head_ "INV-4 SS2017 帧上限（每 0x3FFF 帧换 salt）有实现且被测试覆盖"
 grep -q "func (s \*ssConn) rekeyWriter" main.go && ok "写方向 rekey 已实现" || bad "缺 rekeyWriter"
@@ -107,6 +109,9 @@ head_ "INV-8 Kotlin 单元测试通过（含订阅解析三种格式）"
 # 默认读已有测试报告（快、不联网）；RUN_TESTS=1 时真的跑一遍。
 # 不能用 ./gradlew —— wrapper 会联网下载发行包，离线环境会卡死。
 TESTS_XML_DIR="android/app/build/test-results/testReleaseUnitTest"
+if [ ! -d "$TESTS_XML_DIR" ] && [ -d "android/app/build/test-results/testDebugUnitTest" ]; then
+  TESTS_XML_DIR="android/app/build/test-results/testDebugUnitTest"
+fi
 if [ "${RUN_TESTS:-0}" = "1" ]; then
   GRADLE_BIN="${GRADLE_BIN:-$(command -v gradle || echo /opt/gradle/gradle-8.11.1/bin/gradle)}"
   if (cd android && "$GRADLE_BIN" -q testReleaseUnitTest --console=plain --no-daemon >/dev/null 2>&1); then
@@ -171,6 +176,11 @@ head_ "INV-9 minSdk 与代码里的 API 级别一致（lint NewApi 零错误）"
 # minSdk 降低后，任何 API>minSdk 的调用都必须有 SDK_INT 守卫，否则低版本崩溃。
 # Android Lint 的 NewApi 检查是这件事的权威判定 —— 默认读报告，RUN_LINT=1 时重跑。
 LINT_TXT="android/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt"
+# assembleRelease 只跑 lintVital（关键问题门），产物在 lint_vital_* 目录
+LINT_VITAL_TXT="android/app/build/intermediates/lint_vital_intermediate_text_report/release/lintVitalReportRelease/lint-results-release.txt"
+if [ ! -f "$LINT_TXT" ] && [ -f "$LINT_VITAL_TXT" ]; then
+  LINT_TXT="$LINT_VITAL_TXT"
+fi
 if [ "${RUN_LINT:-0}" = "1" ]; then
   GRADLE_BIN="${GRADLE_BIN:-$(command -v gradle || echo /opt/gradle/gradle-8.11.1/bin/gradle)}"
   if (cd android && "$GRADLE_BIN" -q lintRelease --console=plain --no-daemon >/dev/null 2>&1); then

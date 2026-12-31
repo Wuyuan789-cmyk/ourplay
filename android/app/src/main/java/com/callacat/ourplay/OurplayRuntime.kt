@@ -378,11 +378,28 @@ object OurplayRuntime {
         Thread({
             runCatching { p.errorStream.bufferedReader().forEachLine { errBuf.appendLine(it) } }
         }, "ourplay-list-err").apply { isDaemon = true }.start()
-        val out = p.inputStream.bufferedReader().use { it.readText() }
-        if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) {
+        // stdout 读取必须放独立线程：readText() 阻塞到子进程关 stdout，
+        // 若子进程卡死不退出，后面的 waitFor 超时永远到不了（探测协程永久挂起）。
+        var out = ""
+        var readFailure: Throwable? = null
+        val outThread = Thread({
+            try {
+                out = p.inputStream.bufferedReader().use { it.readText() }
+            } catch (t: Throwable) {
+                readFailure = t
+            }
+        }, "ourplay-list-out").apply { isDaemon = true; start() }
+        val finished = p.waitFor(timeoutSec.toLong(), TimeUnit.SECONDS)
+        if (!finished) {
             p.destroy()
+            runCatching { p.waitFor(2, TimeUnit.SECONDS) }
+            if (p.isAlive) p.destroyForcibly()
+            runCatching { p.outputStream.close() }
+            runCatching { p.errorStream.close() }
+            outThread.join(2000)
             throw IllegalStateException("节点探测超时（${timeoutSec}s）")
         }
+        outThread.join(2000)
         if (p.exitValue() != 0) {
             val last = errBuf.lineSequence().lastOrNull { it.isNotBlank() } ?: "exit ${p.exitValue()}"
             throw IllegalStateException("节点探测失败：$last")

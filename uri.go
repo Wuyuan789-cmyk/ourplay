@@ -20,10 +20,11 @@ func parseSSURI(uri string) (node, error) {
 		name = decodePercentName(body[i+1:])
 		body = body[:i]
 	}
-	// 去掉 SIP002 的插件参数
+	// 去掉 SIP002 的插件参数；再剥掉尾部的 path 分隔符（部分客户端导出链接带尾 "/"）。
 	if i := strings.Index(body, "/?"); i >= 0 {
 		body = body[:i]
 	}
+	body = strings.TrimRight(body, "/")
 	var decoded string
 	if strings.Contains(body, "@") {
 		at := strings.LastIndex(body, "@")
@@ -66,6 +67,11 @@ func parseSSURI(uri string) (node, error) {
 	}
 	if host == "" || pass == "" {
 		return node{}, fmt.Errorf("ss host/password 为空")
+	}
+	// Method 仅 aes-256-gcm 有实现（newSSConn/evpBytesToKey 固定 32 字节密钥）；
+	// 其它 method 不报错会在握手时收到 AEAD 认证失败，难以定位，应在解析期明确拒绝。
+	if method != "" && method != "aes-256-gcm" {
+		return node{}, fmt.Errorf("ss 加密方式 %q 不支持（仅 aes-256-gcm）", method)
 	}
 	return node{
 		Host: host, Port: port, Password: pass, Method: method,

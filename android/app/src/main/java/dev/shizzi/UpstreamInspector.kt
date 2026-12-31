@@ -32,22 +32,25 @@ class UpstreamInspector(private val deadlineMs: Long = DEFAULT_DEADLINE_MS) {
 
     private fun run(service: String): UpstreamObservation {
         val process = ProcessBuilder("dumpsys", service).start()
-        val drainPool = Executors.newFixedThreadPool(2)
+        // 共享双线程池：observe() 被 SessionWatchdog（5s）/clientCount（10s）/status 多处调用，
+        // 每次新建线程池且异常路径不 shutdown 会持续泄漏线程。
+        val drainPool = SHARED_POOL
+        try {
+            val stdout = drainPool.submit<String> { process.inputStream.drain() }
+            val stderr = drainPool.submit<String> { process.errorStream.drain() }
 
-        val stdout = drainPool.submit<String> { process.inputStream.drain() }
-        val stderr = drainPool.submit<String> { process.errorStream.drain() }
+            val didExit = process.waitFor(deadlineMs, TimeUnit.MILLISECONDS)
+            if (!didExit) process.destroyForcibly()
 
-        val didExit = process.waitFor(deadlineMs, TimeUnit.MILLISECONDS)
-        if (!didExit) process.destroyForcibly()
-
-        val output = collectOutput(stdout, stderr)
-        drainPool.shutdownNow()
-
-        return UpstreamObservation(
-            rawOutput = output,
-            interfaceNames = parseUpstreamInterfaces(output),
-            didTimeout = !didExit,
-        )
+            val output = collectOutput(stdout, stderr)
+            return UpstreamObservation(
+                rawOutput = output,
+                interfaceNames = parseUpstreamInterfaces(output),
+                didTimeout = !didExit,
+            )
+        } finally {
+            process.runCatching { destroyForcibly() }
+        }
     }
 
     private fun collectOutput(
@@ -75,6 +78,11 @@ class UpstreamInspector(private val deadlineMs: Long = DEFAULT_DEADLINE_MS) {
 
     companion object {
         const val DEFAULT_DEADLINE_MS = 3_000L
+
+        /** dumpsys 输出排水线程池：全进程共享，避免每次探测新建/泄漏。 */
+        private val SHARED_POOL = Executors.newFixedThreadPool(2) { task ->
+            Thread(task, "dumpsys-drain").apply { isDaemon = true }
+        }
 
         private val UPSTREAM_HINTS = listOf(
             "current upstream interface(s):",

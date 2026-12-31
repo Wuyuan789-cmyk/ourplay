@@ -5,6 +5,19 @@
 
 ## [未发布]
 
+### Fixed
+
+- 全项目逻辑审查后的修复批次：订阅到期提醒/自动更新因 `termsAccepted` 读取顺序在每次
+  正常启动被跳过；分屏退出后状态栏不恢复（hide→show 重试）；CC 源拨号泄漏连接、
+  WebSocket pong 绕过写锁、VMess 计数器回绕复用 GCM nonce、protect 通道无超时阻塞、
+  pool 共享状态竞态、非 SS 节点 UDP 被当 SS 加密、CC 探活 DNS 失败判全节点死亡、
+  `ss://` method 未校验；内核 watchdog 线程重复、mihomo 启动失败 TUN fd 泄漏、
+  保护通道未释放导致的重启循环、重建路径丢分流/CC 参数、`listNodes` 超时失效、
+  底层网络可能指向 VPN 自身；连接卡在端口模式下探测错端口/无凭据；旋转重建触发
+  强制探测；诊断页主线程读日志与同步打包；节点删除动作被动画协程取消吞掉；
+  订阅卡重复渲染两套用量块；配对权限提示返回后不刷新；地区宫格空列表负高度；
+  `check_invariants.sh` 引用的已删除文件与测试/lint 报告路径失效
+
 - 订阅卡显示流量用量与到期（subscription-userinfo 响应头）：FlClash 式进度条 +
   「已用 X / 总量 Y · 剩余 N 天」；用量 ≥90% 变红；机场没回该头时整段不显示
 ### Changed

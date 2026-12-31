@@ -331,6 +331,7 @@ class MainActivity : AppCompatActivity() {
         reloadCustomNodes()
         subscriptions = SubscriptionStore.load(this)
         nodeStats = NodeStatsStore.load(this)
+        termsAccepted = prefs().getBoolean(PREF_TERMS_ACCEPTED, false)
         // 条款未同意前不启动任何网络活动（到期提醒、订阅自动更新都后置到同意后）
         if (termsAccepted) {
             SubscriptionExpiryNotifier.check(this, subscriptions)
@@ -351,8 +352,8 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
-        coldStartProbePending = true
-        termsAccepted = prefs().getBoolean(PREF_TERMS_ACCEPTED, false)
+        // 旋转/深色切换重建不是真冷启动：别重新置位强制探测（会绕过 10 分钟限频窗口）
+        if (savedInstanceState == null) coldStartProbePending = true
         // 旋转/深色切换重建：恢复重建前所在的页
         savedInstanceState?.getString(STATE_PAGE)?.let { saved ->
             runCatching { AppTab.valueOf(saved) }.getOrNull()?.let { tab = it }
@@ -963,17 +964,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 当前本地代理（null = 未连接）：mihomo 混合端口 / 旧内核 SOCKS5。 */
+    /** 当前本地代理（null = 未连接）：mihomo 混合端口（带鉴权）/ 旧内核 SOCKS5。
+     * 端口用 TunnelFetch.localSocksPort：仅端口模式监听的是用户配置的端口（可改），
+     * 固定 1080 会连到别人的服务或落空，表现为连接卡「测试中」全超时。 */
     private fun localProxy(): Proxy? = when {
         MihomoEngine.isRunning -> Proxy(
             Proxy.Type.HTTP,
             InetSocketAddress("127.0.0.1", MihomoEngine.MIXED_PORT),
         )
-        OurplayRuntime.running -> Proxy(
-            Proxy.Type.SOCKS,
-            InetSocketAddress("127.0.0.1", OurplayRuntime.VPN_PORT),
-        )
-        else -> null
+        else -> TunnelFetch.localSocksPort(this)?.let {
+            Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", it))
+        }
     }
 
     /** 国内 IP 服务返回「当前 IP：1.2.3.4 …」，取出地址。 */

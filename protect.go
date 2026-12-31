@@ -12,6 +12,7 @@ package main
 // 发一个 fd → App protect 后回一个字节 → 内核继续 connect。
 
 import (
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -76,12 +77,21 @@ func protectFd(fd int) {
 	}
 	var serr error
 	if err := rc.Control(func(cfd uintptr) {
+		// App 端一次卡顿/JNI 阻塞不应把所有出站拨号永久挂死，2s 内收不到 ack 就放弃这次保护。
+		_ = syscall.SetsockoptTimeval(int(cfd), syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &syscall.Timeval{Sec: 2})
 		serr = syscall.Sendmsg(int(cfd), []byte{1}, syscall.UnixRights(fd), nil, 0)
 		if serr != nil {
 			return
 		}
 		var buf [1]byte
-		_, serr = syscall.Read(int(cfd), buf[:])
+		n, rerr := syscall.Read(int(cfd), buf[:])
+		if rerr != nil {
+			serr = rerr
+			return
+		}
+		if n != 1 {
+			serr = fmt.Errorf("protect ack short read: %d", n)
+		}
 	}); err != nil {
 		serr = err
 	}

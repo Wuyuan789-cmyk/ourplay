@@ -248,7 +248,10 @@ func signToken(c, n, ri, ticket, ts string) uint32 {
 // ---------------------------------------------------------------- 会话
 
 type pool struct {
-	mu       sync.RWMutex
+	mu sync.RWMutex
+	// resolveMu 串行化目录刷新：refreshLoop 与请求路径的 resolve 并发执行时会
+	// 同时写 token/zs/nodes 与快照临时文件（ races，见审查 M21）。
+	resolveMu sync.Mutex
 	pkg      string
 	region   string
 	pin      string      // 固定节点 ip:port（-node），空=自动选择；不在目录/快照时清空回退自动
@@ -376,7 +379,9 @@ func (p *pool) guestLogin(ctx context.Context) error {
 	if v.Token == "" {
 		return errors.New("guest login: empty token")
 	}
+	p.mu.Lock()
 	p.token, p.guestid = v.Token, v.Guestid
+	p.mu.Unlock()
 	return nil
 }
 
@@ -399,25 +404,27 @@ func (p *pool) pkgNode(ctx context.Context) error {
 	if len(nodes) == 0 {
 		return errors.New("pkgnode: 无可用节点（可能触发风控，节点被替换为 10.0.0.1）")
 	}
-	p.mu.Lock()
-	p.nodes = nodes
-	p.zs = zsAPI{
+	zs := zsAPI{
 		IP:   firstStr(tree, "zsApiServerIp"),
 		Port: firstInt(tree, "zsApiServerPort"),
 		Path: firstStr(tree, "zsApiPath"),
 		Name: firstStr(tree, "zsApiServerName"),
 	}
-	if p.zs.IP == "" || p.zs.Port == 0 {
-		p.zs.IP = firstStr(tree, "zsApiServerBackupIp")
-		p.zs.Port = firstInt(tree, "zsApiServerBackupPort")
+	if zs.IP == "" || zs.Port == 0 {
+		zs.IP = firstStr(tree, "zsApiServerBackupIp")
+		zs.Port = firstInt(tree, "zsApiServerBackupPort")
 	}
-	if p.zs.Path == "" {
-		p.zs.Path = "/zsapi/v1"
+	if zs.Path == "" {
+		zs.Path = "/zsapi/v1"
 	}
-	p.mu.Unlock()
-	if p.zs.IP == "" {
+	if zs.IP == "" {
 		return errors.New("pkgnode: 缺 zsApiServer 地址")
 	}
+	// 组装完成后一次性入锁赋值：解锁后不再触碰 p.zs/p.nodes，避免与 refreshLoop 竞态。
+	p.mu.Lock()
+	p.nodes = nodes
+	p.zs = zs
+	p.mu.Unlock()
 	// 每次取到目录都刷新快照：正常启动（-region/-node）原本只在 -list-nodes 落盘。
 	// Android 壳建 TUN 时靠快照把全部候选节点 IP 登记进 excludeRoute——
 	// 没有快照时 node=auto 或内核换点选中的节点不在排除表，拨号被自身 TUN 捕获自环超时。
@@ -597,8 +604,24 @@ func writeNodeSnapshot(path string, nodes []node) error {
 			return err
 		}
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	// 唯一临时名：并发的 resolve 各写各的，互不覆盖；0600 对已存在的残留文件也生效。
+	f, err := os.CreateTemp(filepath.Dir(path), ".nodes-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
 		return err
 	}
 	return os.Rename(tmp, path)
@@ -627,9 +650,13 @@ func (p *pool) clearPin() {
 }
 
 func (p *pool) regions() []string {
+	p.mu.RLock()
+	nodes := make([]node, len(p.nodes))
+	copy(nodes, p.nodes)
+	p.mu.RUnlock()
 	seen := map[string]bool{}
 	var out []string
-	for _, n := range p.nodes {
+	for _, n := range nodes {
 		if n.Region != "" && !seen[n.Region] {
 			seen[n.Region] = true
 			out = append(out, n.Region)
@@ -658,6 +685,8 @@ func filterByRegion(nodes []node, region string) []node {
 // 拉取失败时按 5/10/15s 退避重试（最多 3 次，总计 30s），
 // 不再干等 15m refresh 才恢复（CMP-485 实测缺陷）。
 func (p *pool) resolve(ctx context.Context) error {
+	p.resolveMu.Lock()
+	defer p.resolveMu.Unlock()
 	var err error
 	for attempt := 0; attempt < 4; attempt++ {
 		if attempt > 0 {
@@ -866,10 +895,24 @@ func (p *pool) probeAllNodes(ctx context.Context) error {
 		if len(nodes) == 0 {
 			nodes = ccNodes
 		}
-		// 隧道探活目标：example.com 首个 IPv4（connect 帧只装 IPv4）
+		// 隧道探活目标：example.com 首个 IPv4（connect 帧只装 IPv4）。
+		// 解析失败这轮探活直接放弃（Probed=false）：否则每个节点都会被误判 alive=false，
+		// UI 显示「全部不可用」而实际只是 DNS 没就绪。
 		var probeIP net.IP
 		if ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", "example.com"); err == nil && len(ips) > 0 {
 			probeIP = ips[0].To4()
+		}
+		if probeIP == nil {
+			log.Printf("[probe] 解析 example.com 失败，本轮跳过 CC 探活（Probed=false）")
+			infos := make([]nodeInfo, len(nodes))
+			for i := range nodes {
+				n := nodes[i]
+				infos[i] = nodeInfo{Server: n.Host, Port: n.Port, ISP: n.ISP, Region: n.Region}
+			}
+			p.mu.Lock()
+			p.probed = infos
+			p.mu.Unlock()
+			return nil
 		}
 		infos := make([]nodeInfo, len(nodes))
 		var wg sync.WaitGroup

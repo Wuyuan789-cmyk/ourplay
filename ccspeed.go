@@ -82,19 +82,35 @@ func ccDialNode(ctx context.Context, nodes []node, timeout time.Duration) (net.C
 		n   node
 		err error
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	ch := make(chan result, len(nodes))
 	for _, n := range nodes {
 		go func(n node) {
-			d := net.Dialer{Timeout: timeout}
+			// 统一走 newDialer：Control 钩子负责把 socket 交给 App protect，
+			// 避免被本进程自己的 TUN 捕获成回环。
+			d := newDialer(timeout)
 			c, err := d.DialContext(ctx, "tcp", n.addr())
 			ch <- result{c: c, n: n, err: err}
 		}(n)
 	}
 	var firstErr error
-	for range nodes {
+	for i := 0; i < len(nodes); i++ {
 		r := <-ch
 		if r.err == nil {
-			return r.c, r.n, nil
+			if i == len(nodes)-1 {
+				return r.c, r.n, nil
+			}
+			// 先收下这个赢家，继续 drain 剩余结果并关掉其它已拨通的连接，
+			// 否则每次 CONNECT 会泄漏 len(nodes)-1 条 fd，几十次建连就耗尽 fd。
+			winner := r
+			for j := i + 1; j < len(nodes); j++ {
+				loser := <-ch
+				if loser.c != nil {
+					loser.c.Close()
+				}
+			}
+			return winner.c, winner.n, nil
 		}
 		if firstErr == nil {
 			firstErr = r.err
@@ -186,6 +202,9 @@ func (p *pool) ccDial(ctx context.Context, target string) (net.Conn, error) {
 	}
 	cands := p.ccCandidates()
 	if len(cands) == 0 {
+		if p.region != "" && p.region != "auto" {
+			return nil, fmt.Errorf("CC 区域 %q 无可用节点", p.region)
+		}
 		cands = ccNodes
 	}
 	// 固定节点优先：先单独试它；TCP 连不上就回退同区其余候选（单节点挂掉能自愈）

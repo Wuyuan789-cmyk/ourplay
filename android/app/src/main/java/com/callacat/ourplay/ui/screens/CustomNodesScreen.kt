@@ -118,13 +118,18 @@ fun CustomNodesScreen(
     var pendingDelete by remember { mutableStateOf<CustomNode?>(null) }
     var pendingProfileDelete by remember { mutableStateOf<SubscriptionProfile?>(null) }
     val reduce = AppReduceMotion
-    // 删除节点：先标记「离开中」播完消失动画，再真正从列表移除
+    // 删除节点：立即执行业务动作（确认即删，不依赖动画时长——切页/转屏会取消
+    // LaunchedEffect 协程导致删除静默丢失）；动画只做视觉，节点的消失由
+    // onDelete 刷新列表 + AnimatedVisibility 的 exit 播出。
     val leaving = remember { mutableStateListOf<String>() }
     LaunchedEffect(leaving.toList()) {
         val addr = leaving.firstOrNull() ?: return@LaunchedEffect
         if (!reduce) delay(Motion.EXIT.toLong())
-        nodes.firstOrNull { it.addr == addr }?.let(onDelete)
         leaving.remove(addr)
+    }
+    fun requestDelete(addr: String) {
+        leaving += addr
+        nodes.firstOrNull { it.addr == addr }?.let(onDelete)
     }
 
     if (showProfile) {
@@ -158,7 +163,7 @@ fun CustomNodesScreen(
             title = { Text("删除节点") },
             text = { Text("确定删除「${node.name}」？") },
             confirmButton = {
-                TextButton(onClick = { pendingDelete = null; leaving += node.addr }) { Text("删除") }
+                TextButton(onClick = { pendingDelete = null; requestDelete(node.addr) }) { Text("删除") }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("取消") }
@@ -462,51 +467,6 @@ private fun SubscriptionCard(
                 }
             }
 
-            val used = profile.used
-            if (profile.total > 0L) {
-                val ratio = (used.toDouble() / profile.total).coerceIn(0.0, 1.0)
-                Spacer(Modifier.height(D.s8))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .background(scheme.surfaceContainerHighest, CircleShape),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(ratio.toFloat())
-                            .height(6.dp)
-                            .background(scheme.primary, CircleShape),
-                    )
-                }
-                Spacer(Modifier.height(D.s4))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "已用 ${formatBytes(used)} / ${formatBytes(profile.total)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${(ratio * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            if (profile.expireAt > 0L) {
-                Spacer(Modifier.height(D.s4))
-                Text(
-                    text = "到期 ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(profile.expireAt * 1000))}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (profile.expireAt * 1000L < System.currentTimeMillis()) {
-                        scheme.error
-                    } else {
-                        scheme.onSurfaceVariant
-                    },
-                )
-            }
             if (profile.lastError.isNotBlank()) {
                 Text(
                     text = profile.lastError,
@@ -516,19 +476,6 @@ private fun SubscriptionCard(
             }
         }
     }
-}
-
-/** 字节数 → 人类可读。 */
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
-    var idx = 0
-    while (value >= 1024 && idx < units.lastIndex) {
-        value /= 1024
-        idx++
-    }
-    return if (idx == 0) "${bytes.toInt()} ${units[idx]}" else String.format(java.util.Locale.US, "%.1f %s", value, units[idx])
 }
 
 /** 相对时间（多久之前）。 */

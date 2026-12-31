@@ -339,6 +339,11 @@ func (c *vmessConn) Write(p []byte) (int, error) {
 			if err != nil {
 				return written, err
 			}
+			// 计数器是 uint16，回绕会复用 GCM nonce（破坏机密性与完整性）；
+			// 保守处理：断链让上层重连（v2ray 的溢出语义是推进 IV 基值）。
+			if c.wNonce == 0xFFFF {
+				return written, io.EOF
+			}
 			nonce := vmessChunkNonce(c.reqIV[:], c.wNonce)
 			c.wNonce++
 			ct := gcm.Seal(nil, nonce, chunk, nil)
@@ -394,6 +399,14 @@ func (c *vmessConn) Read(p []byte) (int, error) {
 		gcm, err := vmessGCM(c.respKey[:])
 		if err != nil {
 			return 0, err
+		}
+		// 同上：接收侧计数回绕时主动断链，避免复用 nonce。
+		if c.rNonce == 0xFFFF {
+			return 0, io.EOF
+		}
+		// 同上：接收侧计数回绕时主动断链，避免复用 nonce。
+		if c.rNonce == 0xFFFF {
+			return 0, io.EOF
 		}
 		nonce := vmessChunkNonce(c.respIV[:], c.rNonce)
 		c.rNonce++
