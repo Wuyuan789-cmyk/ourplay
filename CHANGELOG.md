@@ -7,6 +7,11 @@
 
 ### Fixed
 
+- 自动选优 url-test 组补 `lazy: false` / `timeout: 5000` / `max-failed-times: 3`：
+  mihomo 默认 lazy=true，组未被使用时完全不测速，VPN 刚启动时组内没有任何结果，
+  内核直接拿节点列表第一个（可能当时是死的）去拨，所有流量打空，直到失败累计才触发
+  健康检查（日志 `because PROXY failed multiple times, activate health check`）。
+  iOS 连上热点后立刻发请求全部超时，会把热点判成"无互联网"。现在启动即测速选优。
 - 全项目逻辑审查后的修复批次：订阅到期提醒/自动更新因 `termsAccepted` 读取顺序在每次
   正常启动被跳过；分屏退出后状态栏不恢复（hide→show 重试）；CC 源拨号泄漏连接、
   WebSocket pong 绕过写锁、VMess 计数器回绕复用 GCM nonce、protect 通道无超时阻塞、
