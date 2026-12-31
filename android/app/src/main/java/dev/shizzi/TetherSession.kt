@@ -497,21 +497,141 @@ class TetherSession(private val context: Context) {
         val traffic = interfaceName?.let(InterfaceCounters::read) ?: Traffic()
         put("bytesUp", traffic.up)
         put("bytesDown", traffic.down)
-        put("clientCount", if (isActive) downstream.countDevices() else 0)
-        put("clients", clientsJSON())
+        val clients = if (isActive) hotspotClients() else emptyList()
+        put("clientCount", if (isActive) {
+            // 以 tethering 的真实已连客户端数为准；拿不到时退回 dumpsys wifi 的计数
+            if (clients.isNotEmpty()) clients.size else downstream.countDevices()
+        } else 0)
+        put("clients", if (isActive) clientsJSON(clients) else "[]")
         }.toString()
     }
 
-    /** datapath 的每客户端流量 + ip neigh 的 MAC，拼成 UI 用的设备表。 */
-    private fun clientsJSON(): String {
+    /** 一台热点客户端的快照：tethering 的真实 IP/MAC + iw 的每站字节计数。 */
+    private data class HotspotClient(
+        val ip: String,
+        val mac: String,
+        val up: Long,
+        val down: Long,
+        val idleMs: Long,
+    )
+
+    private data class StationStat(val rx: Long, val tx: Long, val inactiveMs: Long)
+
+    private var clientCache: Pair<Long, List<HotspotClient>>? = null
+    private val clientCacheLock = Object()
+
+    /**
+     * 已连接客户端表（2s 缓存）。数据来源必须是 tethering 的 Client Information：
+     * 热点的下游流量会被 NAT 成 TUN 地址（192.0.2.2）再进 datapath，datapath 统计里
+     * 只有这一个假客户端，所有设备会合成一行。真实客户端 IP/MAC 只有 tethering 知道，
+     * 每站流量用 iw station dump 的 rx/tx 字节（rx=客户端上传，tx=发给客户端=下载）。
+     */
+    private fun hotspotClients(): List<HotspotClient> {
+        synchronized(clientCacheLock) {
+            clientCache?.let { (at, list) ->
+                if (System.currentTimeMillis() - at < 2_000L) return list
+            }
+        }
+        val fresh = runCatching { loadHotspotClients() }.getOrDefault(emptyList())
+        synchronized(clientCacheLock) { clientCache = System.currentTimeMillis() to fresh }
+        return fresh
+    }
+
+    private fun loadHotspotClients(): List<HotspotClient> {
+        val tethering = procOutput("dumpsys", "tethering") ?: return emptyList()
+        val ipMac = Regex("""client:\s*/([0-9.]+)\s*\(([0-9a-fA-F:]{17})\)""").findAll(tethering)
+            .map { it.groupValues[1] to it.groupValues[2].uppercase() }
+            .distinct()
+            .toList()
+        if (ipMac.isEmpty()) return emptyList()
+        val stations = readStationStats()
+        return ipMac.map { (ip, mac) ->
+            val st = stations[mac]
+            HotspotClient(
+                ip = ip,
+                mac = mac,
+                up = st?.rx ?: 0L,
+                down = st?.tx ?: 0L,
+                idleMs = st?.inactiveMs ?: 0L,
+            )
+        }
+    }
+
+    /** `iw dev <apIface> station dump` → MAC → 字节计数。AP 接口名从 `iw dev` 的 type AP 得到。 */
+    private fun readStationStats(): Map<String, StationStat> {
+        val ap = findApInterface() ?: return emptyMap()
+        val out = procOutput("iw", "dev", ap, "station", "dump") ?: return emptyMap()
+        val map = mutableMapOf<String, StationStat>()
+        var mac: String? = null
+        var rx = 0L
+        var tx = 0L
+        var inactive = 0L
+        fun flush() {
+            mac?.let { map[it] = StationStat(rx, tx, inactive) }
+        }
+        out.lineSequence().forEach { raw ->
+            val line = raw.trim()
+            when {
+                line.startsWith("Station ") -> {
+                    flush()
+                    mac = line.removePrefix("Station ").substringBefore(" ").uppercase()
+                    rx = 0L; tx = 0L; inactive = 0L
+                }
+                line.startsWith("rx bytes:") -> rx = line.substringAfter(":").trim().toLongOrNull() ?: rx
+                line.startsWith("tx bytes:") -> tx = line.substringAfter(":").trim().toLongOrNull() ?: tx
+                line.startsWith("inactive time:") ->
+                    inactive = line.substringAfter(":").trim().removeSuffix("ms").trim().toLongOrNull() ?: inactive
+            }
+        }
+        flush()
+        return map
+    }
+
+    private fun findApInterface(): String? {
+        val out = procOutput("iw", "dev") ?: return null
+        var current: String? = null
+        for (raw in out.lineSequence()) {
+            val line = raw.trim()
+            if (line.startsWith("Interface ")) {
+                current = line.removePrefix("Interface ").trim()
+            } else if (line == "type AP" && !current.isNullOrBlank()) {
+                return current
+            }
+        }
+        return null
+    }
+
+    private fun procOutput(vararg cmd: String): String? = runCatching {
+        val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+        val out = p.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+        out
+    }.getOrNull()
+
+    /** 设备表 JSON。优先用 tethering 真实客户端表；拿不到时退回 datapath（仅聚合到一个 TUN 地址）。 */
+    private fun clientsJSON(clients: List<HotspotClient>): String {
+        val out = org.json.JSONArray()
+        if (clients.isNotEmpty()) {
+            for (c in clients) {
+                out.put(
+                    JSONObject()
+                        .put("ip", c.ip)
+                        .put("mac", c.mac)
+                        .put("hostname", MdnsPeerNames.nameOf(c.ip) ?: JSONObject.NULL)
+                        .put("up", c.up)
+                        .put("down", c.down)
+                        .put("idleMs", c.idleMs),
+                )
+            }
+            return out.toString()
+        }
         val stats = resources?.datapathStatsJSON() ?: "[]"
         val entries = runCatching { org.json.JSONArray(stats) }.getOrNull() ?: return "[]"
         val macByIP = arpTable()
-        val out = org.json.JSONArray()
         for (i in 0 until entries.length()) {
             val entry = entries.optJSONObject(i) ?: continue
             val ip = entry.optString("ip")
-            if (ip.isBlank()) continue
+            if (ip.isBlank() || ip == TUN_ADDRESS) continue
             out.put(
                 JSONObject()
                     .put("ip", ip)

@@ -30,6 +30,11 @@
 - 修复开启「自动选优」后无法开启无线共享：共享入口与 SessionService 只认手选自定义节点，
   漏了自动选优（mihomo url-test 组）这一自定义节点路径
 
+- 共享「连接的设备」按真实客户端分开列出：原先数据来自 datapath 统计，但下游流量被热点
+  NAT 成 TUN 地址（192.0.2.2），所有设备合成一行；改从 dumpsys tethering 的 Client
+  Information 取客户端 IP/MAC，流量用 iw station dump 的 rx/tx（rx=上传，tx=下载），
+  空闲时间用 inactive time
+
 - 订阅卡显示流量用量与到期（subscription-userinfo 响应头）：FlClash 式进度条 +
   「已用 X / 总量 Y · 剩余 N 天」；用量 ≥90% 变红；机场没回该头时整段不显示
 ### Changed
