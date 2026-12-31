@@ -111,6 +111,12 @@ func dialVless(ctx context.Context, n node, target string) (net.Conn, error) {
 	}
 
 	conn := net.Conn(tlsConn)
+	switch n.Net {
+	case "", "tcp", "ws":
+	default:
+		tlsConn.Close()
+		return nil, fmt.Errorf("VLESS 不支持 net=%s（仅支持 tcp/ws）", n.Net)
+	}
 	if n.Net == "ws" {
 		wsHost := n.HostHdr
 		if wsHost == "" {
@@ -240,9 +246,10 @@ func parseVlessURI(uri string) (node, error) {
 		case "allowinsecure", "insecure", "skip-cert-verify":
 			n.Insecure = v == "1" || strings.EqualFold(v, "true")
 		case "security":
-			// 只支持 tls，其他值（none, reality）暂不支持
-			if v != "tls" && v != "reality" {
-				return node{}, fmt.Errorf("vless 不支持 security=%s（仅支持 tls/reality）", v)
+			// 只实现普通 TLS；reality 需要 uTLS/公钥校验逻辑，放行只会让用户
+			// 在连接期收到莫名证书错误，解析期直接拒绝并指明出路。
+			if v != "tls" {
+				return node{}, fmt.Errorf("vless 不支持 security=%s（仅支持 tls；reality 需走 -upstream-socks 的 Xray）", v)
 			}
 		case "encryption":
 			// VLESS 加密已弃用，只支持 none

@@ -53,7 +53,12 @@ class HotspotWatchdog(
         poll?.cancel(false)
         poll = null
         // Teardown can run on this worker; interrupting it would abort resource cleanup.
+        // 但 shutdown() 不会等已提交任务结束：稍等一会儿，超时再强制，避免新旧 watchdog 并存。
         executor.shutdown()
+        if (Thread.currentThread().name != "hotspot-watchdog") {
+            runCatching { executor.awaitTermination(2, TimeUnit.SECONDS) }
+                .onSuccess { if (!it) executor.shutdownNow() }
+        }
     }
 
     private fun checkState(hint: WifiHotspotState?) {

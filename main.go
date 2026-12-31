@@ -1131,7 +1131,8 @@ func incNonce(n []byte) {
 }
 
 func (s *ssConn) Read(b []byte) (int, error) {
-	if len(s.rbuf) == 0 {
+	// 空载荷帧（对端可能发送）不能返回 (0, nil)：io.Copy 会当它「没进展」空转。
+	for len(s.rbuf) == 0 {
 		if err := s.initReader(); err != nil {
 			return 0, err
 		}
@@ -1440,11 +1441,23 @@ func (p *pool) dialPlain(ctx context.Context, n node, target string) (net.Conn, 
 		sc.Close()
 		return nil, err
 	}
+	_ = raw.SetDeadline(handshakeDeadline(ctx))
 	if _, err := sc.Write(hdr); err != nil {
 		sc.Close()
 		return nil, fmt.Errorf("写目标地址: %w", err)
 	}
+	_ = raw.SetDeadline(time.Time{})
 	return sc, nil
+}
+
+// handshakeDeadline 给「TCP 已连上但还没握手完」的阶段加 5s 上限（且不超过 ctx 预算）：
+// 节点接受连接后不读数据时，握手 Write 会挂到内核重传超时，把 dialSlots 名额长期占住。
+func handshakeDeadline(ctx context.Context) time.Time {
+	d := time.Now().Add(5 * time.Second)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(d) {
+		return deadline
+	}
+	return d
 }
 
 func (p *pool) dialOnce(ctx context.Context, n node, ticket, host string, port int) (net.Conn, error) {
@@ -1458,11 +1471,13 @@ func (p *pool) dialOnce(ctx context.Context, n node, ticket, host string, port i
 		raw.Close()
 		return nil, err
 	}
+	_ = raw.SetDeadline(handshakeDeadline(ctx))
 	pre := preamble(host, port, p.pkg, p.devHex, ticket)
 	if _, err := sc.Write(pre); err != nil {
 		sc.Close()
 		return nil, fmt.Errorf("写 preamble: %w", err)
 	}
+	_ = raw.SetDeadline(time.Time{})
 	return sc, nil
 }
 
@@ -1647,6 +1662,9 @@ func (s *socksServer) handshake(c net.Conn) error {
 	if _, err := io.ReadFull(c, v[:]); err != nil {
 		return err
 	}
+	if v[0] != 1 { // RFC 1929 子协商版本固定为 1
+		return fmt.Errorf("认证子协商版本非 1：%d", v[0])
+	}
 	ub := make([]byte, v[1])
 	if _, err := io.ReadFull(c, ub); err != nil {
 		return err
@@ -1706,6 +1724,11 @@ func (s *socksServer) readRequest(c net.Conn) (byte, string, error) {
 		host = net.IP(ip[:]).String()
 	default:
 		return 0, "", fmt.Errorf("未知地址类型 %d", hdr[3])
+	}
+	// 域名来自网络，可能含换行/控制字符：下游受保护代理走行协议（CONNECT <addr>\n），
+	// 不校验会被注入额外指令、导致代理连接协议失步。
+	if host == "" || strings.ContainsAny(host, "\x00\r\n\t ") {
+		return 0, "", fmt.Errorf("非法目标主机")
 	}
 	var pb [2]byte
 	if _, err := io.ReadFull(c, pb[:]); err != nil {
@@ -1903,13 +1926,15 @@ func main() {
 	}
 
 	p := newPool(*pkg, *region, *nodePin, *nodeFile)
-	if rt, err := loadRouteTable(*rulesPath, *directAll); err != nil {
-		log.Printf("[rules] 读取规则失败（按全部走隧道处理）: %v", err)
-	} else {
-		p.routes = rt
-		if n := len(rt.rules); n > 0 {
-			log.Printf("[rules] 已加载 %d 条 IP 规则（direct-all=%v）", n, rt.directAll)
-		}
+	// loadRouteTable 失败时仍返回带 directAll 的空表：-direct-all 必须继续生效，
+	// 不能因为规则文件读失败就回落成「全部走隧道」。
+	rt, rulesErr := loadRouteTable(*rulesPath, *directAll)
+	if rulesErr != nil {
+		log.Printf("[rules] 读取规则失败（保留 direct-all=%v）: %v", *directAll, rulesErr)
+	}
+	p.routes = rt
+	if n := len(rt.rules); n > 0 {
+		log.Printf("[rules] 已加载 %d 条 IP 规则（direct-all=%v）", n, rt.directAll)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()

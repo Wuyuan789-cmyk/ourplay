@@ -34,8 +34,10 @@ object DiagnosticLogs {
         if (path.isEmpty() || path == "/") "$scheme://$host" else "$scheme://$host/…"
     }.getOrElse { "订阅" }
 
-    private val STAMP = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
-    private val FULL_STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+    // DateTimeFormatter 是不可变线程安全的（SimpleDateFormat 不是，日志写入与诊断报告
+    // 并发时会出现时间戳错乱/异常）。
+    private val STAMP = java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS", Locale.US)
+    private val FULL_STAMP = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
 
     /** 追加一行并滚动截断：超过 [maxBytes] 时保留最后 [keepLines] 行。[withStamp] 为 false 用于本身带时间戳的 core.log。 */
     @Synchronized
@@ -53,7 +55,7 @@ object DiagnosticLogs {
                 val tail = f.readLines().takeLast(keepLines)
                 f.writeText(tail.joinToString("\n") + "\n")
             }
-            f.appendText((if (withStamp) "${STAMP.format(Date())} " else "") + line + "\n")
+            f.appendText((if (withStamp) "${STAMP.format(java.time.LocalDateTime.now())} " else "") + line + "\n")
         }
     }
 
@@ -74,7 +76,7 @@ object DiagnosticLogs {
         append("android=${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
         append("device=${Build.MANUFACTURER} ${Build.MODEL}\n")
         append("abi=${Build.SUPPORTED_ABIS.joinToString()}\n")
-        append("time=${FULL_STAMP.format(Date())}\n")
+        append("time=${FULL_STAMP.format(java.time.LocalDateTime.now())}\n")
         append("conn_mode=${ConnMode.mode(ctx)}\n")
         append("route_mode=${RouteConfig.mode(ctx).key}\n")
         append("region=${prefs.getString(OurplayVpnService.PREF_REGION, "")}\n")

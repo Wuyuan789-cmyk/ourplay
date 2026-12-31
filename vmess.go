@@ -188,6 +188,12 @@ func dialVmess(ctx context.Context, n node, target string) (net.Conn, error) {
 		}
 		raw = tlsConn
 	}
+	switch n.Net {
+	case "", "tcp", "ws":
+	default:
+		raw.Close()
+		return nil, fmt.Errorf("VMess 不支持 net=%s（仅支持 tcp/ws）", n.Net)
+	}
 	if n.Net == "ws" {
 		wsHost := n.HostHdr
 		if wsHost == "" {

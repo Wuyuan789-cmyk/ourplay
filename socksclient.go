@@ -244,6 +244,13 @@ func udpSocksRoundTrip(proxyAddr, target string, data []byte) ([]byte, error) {
 	if n < 4 {
 		return nil, fmt.Errorf("socks5 udp 回包过短")
 	}
+	// RSV 必须是 0，FRAG 必须为 0（本实现不支持分片）：否则把残缺分片当完整载荷
+	if buf[0] != 0 || buf[1] != 0 {
+		return nil, fmt.Errorf("socks5 udp 回包 RSV 非零")
+	}
+	if buf[2] != 0 {
+		return nil, fmt.Errorf("socks5 udp 分片不支持（FRAG=%d）", buf[2])
+	}
 	_, payload, _, err := parseAddrPrefix(buf[3:n])
 	if err != nil {
 		return nil, err

@@ -22,6 +22,7 @@ class DownstreamInspector(private val inspector: UpstreamInspector = UpstreamIns
         }
     }
 
+    @Synchronized
     fun countDevices(): Int {
         val now = System.currentTimeMillis()
         if (now - lastReadAt < REFRESH_INTERVAL_MS) return cachedCount

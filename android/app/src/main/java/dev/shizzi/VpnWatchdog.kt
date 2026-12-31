@@ -45,7 +45,11 @@ class VpnWatchdog(
 
         val watcher = thread
         thread = null
-        if (watcher != null && watcher != Thread.currentThread()) watcher.interrupt()
+        if (watcher != null && watcher != Thread.currentThread()) {
+            watcher.interrupt()
+            // 不 join 的话 stop() 返回后旧线程还可能回调一次 onChange，绑到已释放的 datapath
+            runCatching { watcher.join(1_000) }
+        }
     }
 
     private fun monitor() {

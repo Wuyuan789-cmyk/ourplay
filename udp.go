@@ -134,7 +134,17 @@ func parseAddrPrefix(b []byte) (target string, rest []byte, n int, err error) {
 // serveUDPAssociate 处理 SOCKS5 cmd=3：开一个本地 UDP 口接客户端数据报，
 // TCP 控制连接活着期间一直转发；控制连接断开即回收。
 func (s *socksServer) serveUDPAssociate(ctl net.Conn) {
-	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	// 绑定到控制连接的目的 IP：监听 0.0.0.0 时局域网客户端拿 127.0.0.1 是连不通的。
+	// 回环客户端不受影响（目的 IP 就是 127.0.0.1）。
+	localIP := net.IPv4(127, 0, 0, 1)
+	if ta, ok := ctl.LocalAddr().(*net.TCPAddr); ok && ta.IP != nil && !ta.IP.IsUnspecified() {
+		localIP = ta.IP
+	}
+	var expectedIP net.IP
+	if ta, ok := ctl.RemoteAddr().(*net.TCPAddr); ok {
+		expectedIP = ta.IP
+	}
+	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: localIP})
 	if err != nil {
 		ctl.Write([]byte{5, 0x01, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
@@ -175,6 +185,10 @@ func (s *socksServer) serveUDPAssociate(ctl net.Conn) {
 				continue
 			}
 			return
+		}
+		// RFC 1928：只接受与 TCP 控制连接同源的数据报，避免本机任意进程直接借道
+		if expectedIP != nil && cli != nil && !cli.IP.Equal(expectedIP) {
+			continue
 		}
 		pkt := make([]byte, n)
 		copy(pkt, buf[:n])

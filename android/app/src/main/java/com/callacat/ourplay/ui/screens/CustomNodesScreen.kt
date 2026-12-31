@@ -320,13 +320,18 @@ private fun SubscriptionCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val reduce = AppReduceMotion
-    val spinTransition = rememberInfiniteTransition(label = "sub-refresh-spin")
-    val spinAngle by spinTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
-        label = "sub-refresh-angle",
-    )
+    // 只在「更新中」创建常驻动画：空闲时不要让每张订阅卡都挂一个无限 transition
+    val spinAngle = if (updating && !reduce) {
+        val spinTransition = rememberInfiniteTransition(label = "sub-refresh-spin")
+        spinTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+            label = "sub-refresh-angle",
+        ).value
+    } else {
+        0f
+    }
     val updatedText = if (profile.lastUpdatedAt <= 0L) {
         "尚未更新"
     } else {
@@ -652,14 +657,18 @@ private fun NodeCard(
             )
         }
     }
-    val pulseTransition = rememberInfiniteTransition(label = "latency-pulse")
-    val pulse by pulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
-        label = "latency-pulse-alpha",
-    )
-    val latencyAlpha = if (measuringPending && !reduce) pulse else 1f
+    // 仅测速期间创建脉冲动画，空闲节点不占 frame clock
+    val latencyAlpha = if (measuringPending && !reduce) {
+        val pulseTransition = rememberInfiniteTransition(label = "latency-pulse")
+        pulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
+            label = "latency-pulse-alpha",
+        ).value
+    } else {
+        1f
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()

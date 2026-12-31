@@ -97,6 +97,14 @@ Java_com_callacat_ourplay_MihomoNative_start(JNIEnv *env, jclass clazz, jstring 
     const char *cStack = (*env)->GetStringUTFChars(env, stack, NULL);
     const char *cAddr = (*env)->GetStringUTFChars(env, address, NULL);
     const char *cDns = (*env)->GetStringUTFChars(env, dns, NULL);
+    if (cPath == NULL || cStack == NULL || cAddr == NULL || cDns == NULL) {
+        if (cPath != NULL) (*env)->ReleaseStringUTFChars(env, configPath, cPath);
+        if (cStack != NULL) (*env)->ReleaseStringUTFChars(env, stack, cStack);
+        if (cAddr != NULL) (*env)->ReleaseStringUTFChars(env, address, cAddr);
+        if (cDns != NULL) (*env)->ReleaseStringUTFChars(env, dns, cDns);
+        __android_log_print(ANDROID_LOG_ERROR, "ourplay-mihomo", "MihomoNative.start: OOM reading strings");
+        return NULL;
+    }
     char *err = MihomoStart((char *)cPath, (char *)cStack, (char *)cAddr, (char *)cDns, (int)tunFd);
     (*env)->ReleaseStringUTFChars(env, configPath, cPath);
     (*env)->ReleaseStringUTFChars(env, stack, cStack);
@@ -121,7 +129,7 @@ JNIEXPORT jstring JNICALL
 Java_com_callacat_ourplay_MihomoNative_version(JNIEnv *env, jclass clazz) {
     (void)clazz;
     char *v = MihomoVersion();
-    jstring out = (*env)->NewStringUTF(env, v);
+    jstring out = (v == NULL) ? NULL : (*env)->NewStringUTF(env, v);
     free(v);
     return out;
 }
@@ -129,7 +137,7 @@ JNIEXPORT jstring JNICALL
 Java_com_callacat_ourplay_MihomoNative_traffic(JNIEnv *env, jclass clazz) {
     (void)clazz;
     char *t = MihomoTraffic();
-    jstring out = (*env)->NewStringUTF(env, t);
+    jstring out = (t == NULL) ? NULL : (*env)->NewStringUTF(env, t);
     free(t);
     return out;
 }
@@ -138,6 +146,9 @@ JNIEXPORT jint JNICALL
 Java_com_callacat_ourplay_MihomoNative_probe(JNIEnv *env, jclass clazz, jstring name) {
     (void)clazz;
     const char *n = (*env)->GetStringUTFChars(env, name, NULL);
+    if (n == NULL) {
+        return 0;
+    }
     jint r = (jint) MihomoProbe((char *) n);
     (*env)->ReleaseStringUTFChars(env, name, n);
     return r;

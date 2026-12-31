@@ -110,6 +110,10 @@ func parseTrojanURI(uri string) (node, error) {
 		if !ok {
 			continue
 		}
+		// 与 vless 一致：query 值是 URL 编码的（sni 里常见 %2E 等）
+		if unescaped, err := url.QueryUnescape(v); err == nil {
+			v = unescaped
+		}
 		switch strings.ToLower(k) {
 		case "sni", "peer", "host":
 			if v != "" {

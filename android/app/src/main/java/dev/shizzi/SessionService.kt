@@ -229,7 +229,12 @@ class SessionService : Service() {
                 if (attempt != generation) return@launch
                 val outcome = runCatching {
                     AdbAccess.ensureService()
-                    controller.start(logging = true)
+                    // 与 startSession/stopSession 共用 sessionLock：恢复与用户点停止并发时
+                    // 不会同时有 start/stop 在 shell 侧执行。
+                    sessionLock.withLock {
+                        if (attempt != generation) return@launch
+                        controller.start(logging = true)
+                    }
                 }
                 if (attempt != generation) return@launch
                 internalState.update { current -> current.applyOutcome(outcome).copy(speed = Traffic()) }
@@ -279,10 +284,27 @@ class SessionService : Service() {
         }
     }
 
+    private var lastPublishAt = 0L
+    private var lastPublishedStatus: UiStatus? = null
+
+    /**
+     * 通知刷新限流：状态迁移立即发；稳定 CONNECTED 期间 1s 轮询不再每秒 notify
+     * （含 JSON 解析、速率差分、NotificationManager binder 调用），最低间隔 1.5s。
+     */
     private fun publishState() {
+        val state = internalState.value
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (state.status == UiStatus.CONNECTED &&
+            state.status == lastPublishedStatus &&
+            now - lastPublishAt < 1_500L
+        ) {
+            return
+        }
+        lastPublishAt = now
+        lastPublishedStatus = state.status
         notificationManager().notify(
             NOTIFICATION_ID,
-            notification.build(internalState.value, isStopping),
+            notification.build(state, isStopping),
         )
     }
 

@@ -18,6 +18,15 @@
   订阅卡重复渲染两套用量块；配对权限提示返回后不刷新；地区宫格空列表负高度；
   `check_invariants.sh` 引用的已删除文件与测试/lint 报告路径失效
 
+- 低危加固批次：热点原本由用户开启时，启动失败不再顺带关掉；通知刷新限流（稳定
+  连接期不再每秒 notify）；会话恢复与用户停止共用 sessionLock；订阅/节点卡仅在使用
+  时创建常驻动画；`jni.c` 对 Null 字符串判空；诊断日志时间戳改线程安全的
+  DateTimeFormatter；Go 侧 `-direct-all` 不再因规则文件读取失败失效、RFC1929 版本
+  校验、SOCKS5 域名过滤换行注入、WS 握手校验 Sec-WebSocket-Accept 与 64 位帧长、
+  UDP ASSOCIATE 绑定实际监听 IP 并校验数据报源、Xray UDP 回包校验 RSV/FRAG、
+  reality 与非 tcp/ws 传输解析期拒绝、trojan query 解码、SS 握手写加 deadline、
+  空载荷帧不再返回 (0,nil)；watchdog 停止时等待线程退出
+
 - 订阅卡显示流量用量与到期（subscription-userinfo 响应头）：FlClash 式进度条 +
   「已用 X / 总量 Y · 剩余 N 天」；用量 ≥90% 变红；机场没回该头时整段不显示
 ### Changed

@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"crypto/rand"
+	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -64,6 +65,12 @@ func dialWS(conn net.Conn, host, path string) (net.Conn, error) {
 	}
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		return nil, fmt.Errorf("ws 握手失败: HTTP %d", resp.StatusCode)
+	}
+	// RFC 6455：校验 Sec-WebSocket-Accept，避免把非 WS 响应（或中间设备改写）当成帧流解析
+	sum := sha1.Sum([]byte(base64.StdEncoding.EncodeToString(key) + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	expected := base64.StdEncoding.EncodeToString(sum[:])
+	if !strings.EqualFold(strings.TrimSpace(resp.Header.Get("Sec-WebSocket-Accept")), expected) {
+		return nil, fmt.Errorf("ws 握手响应缺少/错误的 Sec-WebSocket-Accept")
 	}
 	return &wsConn{Conn: conn, br: br}, nil
 }
@@ -144,7 +151,12 @@ func (c *wsConn) readFrame() (byte, []byte, error) {
 		if _, err := io.ReadFull(c.br, b[:]); err != nil {
 			return 0, nil, err
 		}
-		ln = int(binary.BigEndian.Uint64(b[:]))
+		// 先按 uint64 比较再转 int：32 位构建上 int 截断会绕过 maxFramePayload 检查
+		raw := binary.BigEndian.Uint64(b[:])
+		if raw > maxFramePayload {
+			return 0, nil, fmt.Errorf("ws 帧过长: %d", raw)
+		}
+		ln = int(raw)
 	}
 	// 帧长上限：服务端（或中间人）报一个超大长度时，直接 make 会把进程 OOM 掉。
 	// 代理转发的单帧远小于这个量级，超出即视为协议异常。

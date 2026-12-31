@@ -29,6 +29,8 @@ class TetherSession(private val context: Context) {
     private var hotspotClosed = AtomicBoolean(false)
     private val startCancelled = AtomicBoolean(false)
     private var touchedHotspot = false
+    /** 会话开始前热点是否已经开着（用户自己开的）。失败收尾时不能把它关掉。 */
+    private var hotspotPreexisting = false
     private val control = DownstreamControl(context)
     private val teardown = SessionTeardown(context)
     private val downstream = DownstreamInspector()
@@ -53,6 +55,9 @@ class TetherSession(private val context: Context) {
         hotspotClosed = AtomicBoolean(false)
         startCancelled.set(false)
         touchedHotspot = false
+        hotspotPreexisting = control.wifiHotspotState().let {
+            it == WifiHotspotState.ENABLED || it == WifiHotspotState.ENABLING
+        }
         vpn = createVpnMonitor(generation)
         vpnMode = mode
         state = SessionState.STARTING
@@ -72,7 +77,10 @@ class TetherSession(private val context: Context) {
                         "start failed: ${failure.javaClass.simpleName}: ${failure.message}",
                     )
                 }
-                finishSession(closeHotspot = touchedHotspot && failure !is HotspotClosedException)
+                // 用户原本就开着热点时，启动失败不能顺手关掉它（touchedHotspot 只表示我们动过）。
+                finishSession(
+                    closeHotspot = touchedHotspot && !hotspotPreexisting && failure !is HotspotClosedException,
+                )
                 when (failure) {
                     is HotspotClosedException -> detail = "热点已关闭"
                     is StartCancelledException -> detail = "已取消启动"
