@@ -152,7 +152,8 @@ fun AppScaffold(
                     AppTab.Hotspot -> HotspotScreen(
                         portMode = portMode,
                         vpnConnected = vpnConnected,
-                        customNodeReady = customSelected != null,
+                        // 自动选优也是自定义节点路径（mihomo url-test 组），不能只看手选节点
+                        customNodeReady = customSelected != null || customAuto,
                         modifier = Modifier.fillMaxSize(),
                     )
                     AppTab.Settings -> SettingsScreen(settings, actions, Modifier.fillMaxSize())

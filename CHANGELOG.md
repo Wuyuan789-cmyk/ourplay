@@ -27,6 +27,9 @@
   reality 与非 tcp/ws 传输解析期拒绝、trojan query 解码、SS 握手写加 deadline、
   空载荷帧不再返回 (0,nil)；watchdog 停止时等待线程退出
 
+- 修复开启「自动选优」后无法开启无线共享：共享入口与 SessionService 只认手选自定义节点，
+  漏了自动选优（mihomo url-test 组）这一自定义节点路径
+
 - 订阅卡显示流量用量与到期（subscription-userinfo 响应头）：FlClash 式进度条 +
   「已用 X / 总量 Y · 剩余 N 天」；用量 ≥90% 变红；机场没回该头时整段不显示
 ### Changed

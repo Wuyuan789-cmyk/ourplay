@@ -100,7 +100,7 @@ import dev.shizzi.adb.AdbAccess
 fun HotspotScreen(
     portMode: Boolean,
     vpnConnected: Boolean,
-    /** 是否已选中自定义节点（共享仅支持自定义节点）。 */
+    /** 是否已选中自定义节点或开启自动选优（共享仅支持自定义节点路径）。 */
     customNodeReady: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -316,7 +316,7 @@ fun HotspotScreen(
                         }
                         if (!vpnConnected) Hint("需要先在连接页连上 VPN")
                         if (vpnConnected && !customNodeReady) {
-                            Hint("共享仅支持自定义节点：请在节点页选一个自定义节点")
+                            Hint("共享仅支持自定义节点：请在节点页选一个自定义节点或开启自动选优")
                         }
                     }
                 }

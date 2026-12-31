@@ -335,14 +335,15 @@ class SessionService : Service() {
         val isRunning: Boolean get() = liveService != null
 
         fun start(context: Context) {
-            // 无线共享只走自定义节点：官方节点的隧道是 App 内部专用，
-            // 共享给热点客户端既拿不到稳定的自定义出口，也会把官方凭据带出去。
-            if (com.callacat.ourplay.CustomNodeStore.selected(context) == null) {
+            // 无线共享只走自定义节点路径（手选节点或「自动选优」url-test 组）：
+            // 官方节点的隧道是 App 内部专用，共享给热点客户端既拿不到稳定的自定义出口，
+            // 也会把官方凭据带出去。
+            if (!com.callacat.ourplay.CustomNodeStore.anyActive(context)) {
                 sessionState.update {
                     it.copy(
                         status = UiStatus.ERROR,
                         isBusy = false,
-                        lastError = "共享仅支持自定义节点，请在节点页选一个自定义节点",
+                        lastError = "共享仅支持自定义节点，请在节点页选一个自定义节点或开启自动选优",
                     )
                 }
                 return
