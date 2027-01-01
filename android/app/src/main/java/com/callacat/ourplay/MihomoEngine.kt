@@ -55,6 +55,42 @@ object MihomoEngine {
     var apiSecret: String = ""
         private set
 
+    /**
+     * 本机混合端口的 HTTP/SOCKS 认证凭据（user:pass，每次启动随机；不持久化）。
+     *
+     * 不设的话 127.0.0.1:7890 是个免鉴权代理，本机任何 App 都能借用户的节点出网。
+     */
+    @Volatile
+    private var proxyCredentials: String = ""
+
+    /** App 内探测经混合端口出网时带的 Proxy-Authorization 头（明文 HTTP 请求够用）。 */
+    val proxyAuthHeader: String?
+        get() = proxyCredentials.takeIf { it.isNotEmpty() }?.let {
+            "Basic " + android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.NO_WRAP)
+        }
+
+    /**
+     * 给「经混合端口出网」的 HttpURLConnection 装代理认证。
+     *
+     * 探测的目标都是 HTTPS，Java 走的是 CONNECT 隧道：自己在请求上设的 Proxy-Authorization
+     * 不会带到 CONNECT 里，只能靠 407 之后由 Authenticator 补凭据。这里装在进程级，但只对
+     * 127.0.0.1:混合端口 的 PROXY 认证应答，其它请求一律交回默认实现。
+     */
+    private fun installProxyAuthenticator() {
+        val credentials = proxyCredentials
+        if (credentials.isEmpty()) return
+        val user = credentials.substringBefore(':')
+        val password = credentials.substringAfter(':', "")
+        java.net.Authenticator.setDefault(object : java.net.Authenticator() {
+            override fun getPasswordAuthentication(): java.net.PasswordAuthentication? {
+                if (requestorType != RequestorType.PROXY) return null
+                if (requestingPort != MIXED_PORT) return null
+                if (requestingHost != "127.0.0.1" && requestingHost != "localhost") return null
+                return java.net.PasswordAuthentication(user, password.toCharArray())
+            }
+        })
+    }
+
     val isRunning: Boolean get() = running
 
     private var currentNodeName: String = ""
@@ -98,6 +134,8 @@ object MihomoEngine {
     fun start(ctx: Context, vpn: VpnService, node: CustomNode, tunFd: Int): Boolean {
         currentNodeName = node.name
         apiSecret = java.util.UUID.randomUUID().toString().replace("-", "")
+        proxyCredentials = "ourplay:" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        installProxyAuthenticator()
         val configPath = try {
             writeConfig(ctx, node)
         } catch (e: Throwable) {
@@ -124,6 +162,8 @@ object MihomoEngine {
         if (nodes.isEmpty()) return false
         currentNodeName = "PROXY"
         apiSecret = java.util.UUID.randomUUID().toString().replace("-", "")
+        proxyCredentials = "ourplay:" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        installProxyAuthenticator()
         val configPath = try {
             val f = File(ctx.filesDir, ".ourplay/$CONFIG")
             f.parentFile?.mkdirs()
@@ -151,6 +191,7 @@ object MihomoEngine {
 
     fun stop(ctx: Context) {
         if (running) runCatching { MihomoNative.stop() }
+        runCatching { java.net.Authenticator.setDefault(null) }
         running = false
         healthy = false
         runCatching { MihomoNative.setVpn(null) }
@@ -223,6 +264,9 @@ object MihomoEngine {
         sb.appendLine("mode: rule")
         // 混合端口只绑 127.0.0.1（allow-lan 默认 false），供 App 内探测（出口 IP/站点延迟）回到 mihomo 的路由
         sb.appendLine("mixed-port: $MIXED_PORT")
+        // 本机代理端口要鉴权：没有它，本机任何 App 都能白嫖用户的节点出网
+        sb.appendLine("authentication:")
+        sb.appendLine("  - ${yamlQuote(proxyCredentials)}")
         // REST API（实时连接 / 内存等）：只绑回环，随机 secret 鉴权
         sb.appendLine("external-controller: 127.0.0.1:$API_PORT")
         sb.appendLine("secret: ${yamlQuote(apiSecret)}")

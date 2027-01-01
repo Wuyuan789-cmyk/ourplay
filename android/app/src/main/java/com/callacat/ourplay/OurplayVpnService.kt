@@ -299,6 +299,13 @@ class OurplayVpnService : VpnService() {
         healthWake = watchdogWake
         startMihomoWatchdog()
         startUsageSampler()
+        // 延迟测速只说明「连得上」：等首轮结果出来后按延迟取前 3 个节点实测吞吐，
+        // 固定最能跑的那个。纯后台线程，失败也只是一直用 url-test 的选择。
+        Thread({
+            runCatching { AutoNodePicker.awaitAndPick() }
+                .onSuccess { name -> if (name != null) vpnLog("mihomo: 带宽复选选定 $name") }
+                .onFailure { vpnLog("mihomo: 带宽复选跳过（${it.message}）") }
+        }, "ourplay-bwpick").apply { isDaemon = true }.start()
     }
 
     /** 建立 TUN 并把 fd 的所有权交给调用方（detachFd）。 */

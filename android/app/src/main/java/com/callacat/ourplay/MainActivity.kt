@@ -1009,6 +1009,10 @@ class MainActivity : AppCompatActivity() {
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = false
+        // mihomo 混合端口带认证：不带这个头会直接 407
+        if (proxy != null) {
+            MihomoEngine.proxyAuthHeader?.let { conn.setRequestProperty("Proxy-Authorization", it) }
+        }
         try {
             if (conn.responseCode in 200..399) {
                 conn.inputStream.bufferedReader().use { it.readText().take(4096) }
@@ -1027,6 +1031,7 @@ class MainActivity : AppCompatActivity() {
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = false
+        MihomoEngine.proxyAuthHeader?.let { conn.setRequestProperty("Proxy-Authorization", it) }
         try {
             if (conn.responseCode in 200..399) {
                 (SystemClock.elapsedRealtime() - start).toInt()

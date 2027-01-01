@@ -198,24 +198,30 @@ fun NewYearHeaderBackdrop(
         Canvas(Modifier.matchParentSize()) {
             drawAuspiciousClouds(palette.goldTrim.copy(alpha = if (palette.isNight) 0.16f else 0.20f))
             drawGoldSparkles(palette.goldTrim.copy(alpha = if (palette.isNight) 0.50f else 0.65f))
-            drawPalaceLantern(
-                anchor = Offset(size.width * 0.41f, 0f),
-                cordLength = size.height * 0.14f,
-                bodyWidth = 18.dp.toPx(),
-                bodyHeight = 22.dp.toPx(),
-                swayDegrees = sway,
-                gold = palette.goldTrim,
-                isDark = palette.isNight,
-            )
-            drawPalaceLantern(
-                anchor = Offset(size.width * 0.49f, 0f),
-                cordLength = size.height * 0.26f,
-                bodyWidth = 13.dp.toPx(),
-                bodyHeight = 16.dp.toPx(),
-                swayDegrees = -sway * 0.8f,
-                gold = palette.goldTrim,
-                isDark = palette.isNight,
-            )
+            // 宫灯位置随宽度自适应：窄屏（<360dp）不画，免得和标题/状态药丸挤在一起；
+            // 宽屏也不越过右侧 200dp 保留区（状态药丸、二级页的 actions 都在那儿）。
+            if (size.width >= 360.dp.toPx()) {
+                val maxX = size.width - 200.dp.toPx()
+                val scale = (size.width / 400.dp.toPx()).coerceIn(0.85f, 1.25f)
+                drawPalaceLantern(
+                    anchor = Offset((size.width * 0.41f).coerceAtMost(maxX - 20.dp.toPx()), 0f),
+                    cordLength = size.height * 0.14f,
+                    bodyWidth = 18.dp.toPx() * scale,
+                    bodyHeight = 22.dp.toPx() * scale,
+                    swayDegrees = sway,
+                    gold = palette.goldTrim,
+                    isDark = palette.isNight,
+                )
+                drawPalaceLantern(
+                    anchor = Offset((size.width * 0.49f).coerceAtMost(maxX), 0f),
+                    cordLength = size.height * 0.26f,
+                    bodyWidth = 13.dp.toPx() * scale,
+                    bodyHeight = 16.dp.toPx() * scale,
+                    swayDegrees = -sway * 0.8f,
+                    gold = palette.goldTrim,
+                    isDark = palette.isNight,
+                )
+            }
             drawLine(
                 color = palette.goldTrim.copy(alpha = 0.55f),
                 start = Offset(0f, size.height - 1f),

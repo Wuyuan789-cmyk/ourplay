@@ -12,20 +12,20 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,12 +52,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.DiagnosticLogs
 import com.callacat.ourplay.ui.components.EmptyState
@@ -301,46 +297,49 @@ private fun LogSectionCard(title: String, body: String) {
                 val warnColor = AppTheme.stateConnecting
                 val okColor = AppTheme.stateConnected
                 val normalColor = scheme.onSurface
-                val highlighted = remember(body, errorColor, warnColor, okColor, normalColor) {
-                    highlightLog(body, errorColor, warnColor, okColor, normalColor)
+                // 按行懒加载：日志动辄几千行，整段 AnnotatedString 一次性测量/布局会明显卡滚动。
+                // 逐行文本无法跨行选中，复制走顶部的「复制当前页」。
+                val lines = remember(body) {
+                    if (body.isEmpty()) emptyList() else body.lineSequence().toList()
                 }
-                SelectionContainer {
-                    Text(
-                        text = highlighted,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = D.cardPad, vertical = D.s8),
-                    )
+                val lineColors = remember(lines, errorColor, warnColor, okColor, normalColor) {
+                    lines.map { logLineColor(it, errorColor, warnColor, okColor, normalColor) }
+                }
+                val logStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = D.cardPad),
+                    contentPadding = PaddingValues(vertical = D.s8),
+                ) {
+                    itemsIndexed(lines) { index, line ->
+                        Text(
+                            text = line,
+                            style = logStyle,
+                            color = lineColors[index],
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** 按行着色：失败/异常 → 错误色，超时/重试 → 警示色，成功/正常 → 成功色，其余默认色。 */
-private fun highlightLog(
-    body: String,
+/** 单行着色：失败/异常 → 错误色，超时/重试 → 警示色，成功/正常 → 成功色，其余默认色。 */
+private fun logLineColor(
+    line: String,
     errorColor: Color,
     warnColor: Color,
     okColor: Color,
     normalColor: Color,
-): AnnotatedString = buildAnnotatedString {
-    body.lineSequence().forEach { line ->
-        val color = when {
-            line.contains("失败") || line.contains("异常") || line.contains("Exception") ||
-                line.contains("error", true) || line.contains("panic", true) ||
-                line.contains("refused", true) || line.contains("fatal", true) -> errorColor
-            line.contains("超时") || line.contains("timeout", true) || line.contains("warn", true) ||
-                line.contains("重试") || line.contains("retry", true) -> warnColor
-            line.contains("正常") || line.contains("成功") || line.contains(" ok") ||
-                line.contains(" ready") || line.contains("started") -> okColor
-            else -> normalColor
-        }
-        withStyle(SpanStyle(color = color)) {
-            append(line)
-            append("\n")
-        }
-    }
+): Color = when {
+    line.contains("失败") || line.contains("异常") || line.contains("Exception") ||
+        line.contains("error", true) || line.contains("panic", true) ||
+        line.contains("refused", true) || line.contains("fatal", true) -> errorColor
+    line.contains("超时") || line.contains("timeout", true) || line.contains("warn", true) ||
+        line.contains("重试") || line.contains("retry", true) -> warnColor
+    line.contains("正常") || line.contains("成功") || line.contains(" ok") ||
+        line.contains(" ready") || line.contains("started") -> okColor
+    else -> normalColor
 }

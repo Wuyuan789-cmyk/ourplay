@@ -63,6 +63,62 @@ object MihomoApi {
         return runCatching { JSONObject(body).optLong("inuse", -1).takeIf { it > 0 } }.getOrNull()
     }
 
+    /** 代理组的成员名（/proxies/{group} 的 all）；取不到返回 null。 */
+    fun groupMembers(group: String): List<String>? {
+        if (!MihomoEngine.isRunning) return null
+        val body = get("/proxies/${pathEncode(group)}") ?: return null
+        return runCatching {
+            val arr = JSONObject(body).optJSONArray("all") ?: return@runCatching null
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    /** 某个节点最近一次测速延迟（毫秒，>0）；没测过或失败返回 null。 */
+    fun proxyDelay(name: String): Long? {
+        if (!MihomoEngine.isRunning) return null
+        val body = get("/proxies/${pathEncode(name)}") ?: return null
+        return runCatching {
+            val history = JSONObject(body).optJSONArray("history") ?: return@runCatching null
+            if (history.length() == 0) return@runCatching null
+            val last = history.optJSONObject(history.length() - 1) ?: return@runCatching null
+            last.optLong("delay", 0).takeIf { it > 0 }
+        }.getOrNull()
+    }
+
+    /**
+     * 选中组内某个节点。url-test 组也认这个选择，但只在它 alive 时优先 ——
+     * 节点被测死后内核会自动回退到延迟最低的活节点，不会锁死。
+     */
+    fun select(group: String, name: String): Boolean {
+        if (!MihomoEngine.isRunning) return false
+        return put(
+            "/proxies/${pathEncode(group)}",
+            JSONObject().put("name", name).toString(),
+        )
+    }
+
+    /** URLEncoder 把空格编成 '+'，放到路径里会被当成字面加号，这里换回 %20。 */
+    private fun pathEncode(value: String): String =
+        java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    private fun put(path: String, body: String): Boolean = runCatching {
+        val conn = URL("http://127.0.0.1:${MihomoEngine.API_PORT}$path").openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 2000
+            conn.readTimeout = 2000
+            conn.requestMethod = "PUT"
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            if (MihomoEngine.apiSecret.isNotEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer ${MihomoEngine.apiSecret}")
+            }
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            conn.responseCode in 200..299
+        } finally {
+            conn.disconnect()
+        }
+    }.onFailure { android.util.Log.w("MihomoApi", "PUT $path failed: $it") }.getOrDefault(false)
+
     private fun get(path: String): String? = runCatching {
         val conn = URL("http://127.0.0.1:${MihomoEngine.API_PORT}$path").openConnection() as HttpURLConnection
         try {
