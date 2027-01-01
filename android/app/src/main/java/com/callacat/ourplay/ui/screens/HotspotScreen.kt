@@ -1,9 +1,15 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.callacat.ourplay.ui.screens
 
 import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -158,8 +164,34 @@ fun HotspotScreen(
 
     val nightStroke = if (AppTheme.isNight) BorderStroke(1.dp, scheme.outlineVariant) else null
 
+    // 设备详情（点「连接的设备」某一行进入）：与列表行之间做共享元素过渡
+    var detailIp by rememberSaveable { mutableStateOf<String?>(null) }
+    val detailClient = detailIp?.let { ip -> session.clients.firstOrNull { it.ip == ip } }
+    // 设备掉线/共享停止后详情页没有数据可展示，直接退回列表
+    LaunchedEffect(detailClient == null) { if (detailClient == null) detailIp = null }
+
+    SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = detailClient,
+            label = "device-detail",
+            transitionSpec = {
+                fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) togetherWith
+                    fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT))
+            },
+        ) { detail ->
+            if (detail != null) {
+                DeviceDetailScreen(
+                    client = detail,
+                    onBack = { detailIp = null },
+                    modifier = Modifier.sharedElement(
+                        state = rememberSharedContentState(key = "device-${detail.ip}"),
+                        animatedVisibilityScope = this,
+                    ),
+                )
+            } else {
+    val listScope: AnimatedVisibilityScope = this
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             // 分屏 + 键盘时窗口很矮：给输入法留出空间，别让输入框和按钮被压在键盘下
             .imePadding()
@@ -382,10 +414,18 @@ fun HotspotScreen(
             (session.clients.isNotEmpty() || shareUp || sharePaused)
         ) {
             Spacer(Modifier.height(D.gap))
-            DevicesCard(session)
+            DevicesCard(
+                session = session,
+                onDeviceClick = { detailIp = it.ip },
+                transitionScope = this@SharedTransitionLayout,
+                visibilityScope = listScope,
+            )
         }
 
         Spacer(Modifier.height(D.gap))
+    }
+            }
+        }
     }
 }
 
@@ -509,7 +549,12 @@ private fun ErrorNote(text: String) {
 
 /** 连接的设备卡：FlClash 连接列表（头部 + 48dp 行 + 68dp 缩进分隔线）。 */
 @Composable
-private fun DevicesCard(session: SessionUiState) {
+private fun DevicesCard(
+    session: SessionUiState,
+    onDeviceClick: (ClientInfo) -> Unit = {},
+    transitionScope: SharedTransitionScope? = null,
+    visibilityScope: AnimatedVisibilityScope? = null,
+) {
     val scheme = MaterialTheme.colorScheme
     val nightStroke = if (AppTheme.isNight) BorderStroke(1.dp, scheme.outlineVariant) else null
     val count = maxOf(session.clientCount, session.clients.size)
@@ -550,7 +595,20 @@ private fun DevicesCard(session: SessionUiState) {
                 WaitingDevices()
             } else {
                 session.clients.forEachIndexed { idx, client ->
-                    ClientRow(client)
+                    ClientRow(
+                        client = client,
+                        modifier = if (transitionScope != null && visibilityScope != null) {
+                            with(transitionScope) {
+                                Modifier.sharedElement(
+                                    state = rememberSharedContentState(key = "device-${client.ip}"),
+                                    animatedVisibilityScope = visibilityScope,
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                        onClick = { onDeviceClick(client) },
+                    )
                     if (idx != session.clients.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 68.dp),
@@ -741,7 +799,11 @@ private fun deviceKind(mac: String): String {
 }
 
 @Composable
-private fun ClientRow(client: ClientInfo) {
+private fun ClientRow(
+    client: ClientInfo,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
     val scheme = MaterialTheme.colorScheme
     // 新设备入列：淡入 + 轻微上移（reduce-motion 只保留快速淡入）
     var appeared by remember(client.ip) { mutableStateOf(false) }
@@ -761,12 +823,15 @@ private fun ClientRow(client: ClientInfo) {
         label = "client-enter-rise",
     )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
                 this.alpha = alpha
                 translationY = rise
             }
+            .then(
+                if (onClick != null) Modifier.clickable { onClick() } else Modifier,
+            )
             .padding(horizontal = D.s16, vertical = D.s12),
         verticalAlignment = Alignment.CenterVertically,
     ) {

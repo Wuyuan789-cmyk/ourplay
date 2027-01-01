@@ -14,6 +14,15 @@
 
 ### Changed
 
+- UI 质感四项（模糊毛玻璃没做，评估后放弃）：
+  - 卡片层次：浅色卡片加一档 55% 透明描边 + 1dp 抬升（白卡压 #E9EDF4 对比仅 1.2:1）；
+    夜间与新年档保持原描边、不抬升。
+  - 连接卡状态光晕：按钮底下铺状态色径向底光（未连 primary / 连接中琥珀 / 已连接绿），
+    刚连上时向外扩散一圈 600ms 圆环（「减少动效」只留静态底光）。
+  - 动效统一：切页 slide 改 shared-axis（淡入 + 1/6 宽度轻移）；分应用列表 item 动画曲线
+    走 Motion 令牌（spring 0.85/380、淡入淡出 MICRO）。
+  - 共享元素过渡：点「连接的设备」某一行进入新增的设备详情页（DeviceDetailScreen），
+    行 ↔ 详情卡用 SharedTransitionLayout + sharedElement 连续变形；设备掉线自动退回列表。
 - 工具链升级：Kotlin 2.0.21 + Compose Compiler Gradle 插件（去掉 `composeOptions`）、AGP 8.7.3、
   Compose BOM 2024.12.01（Compose 1.7 / Material3 1.3）、`compileSdk 35`。随之生效：
   strong skipping 默认开启（不稳定参数的可组合也能跳过重组）、`Modifier.animateItem`

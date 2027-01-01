@@ -150,16 +150,18 @@ fun SectionCard(
     // 两种例外：夜间纯黑（AMOLED）时卡片与背景同色，不加描边会「糊」成一整片；
     // 新年浅色是暖纸底 + 白卡，对比只有 1.1:1，靠一档暖描边才立得住。
     val palette = AppTheme
+    // 浅色：白卡压 #E9EDF4 只有 1.2:1，给一档极轻描边（55% 透明）+ 1dp 抬升，层次才立得住
     val cardStroke = when {
         palette.isNewYear -> BorderStroke(1.dp, palette.strokeCard)
         palette.isNight -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        else -> null
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = cardStroke,
+        elevation = CardDefaults.cardElevation(defaultElevation = if (palette.isNight || palette.isNewYear) 0.dp else 1.dp),
     ) {
         Column(
             Modifier

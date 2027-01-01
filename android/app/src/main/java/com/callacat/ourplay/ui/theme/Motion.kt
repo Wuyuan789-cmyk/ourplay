@@ -87,9 +87,11 @@ fun tabTransition(
         return fadeIn(spec) togetherWith fadeOut(spec)
     }
     val forward = targetOrdinal > initialOrdinal
-    val spec = tween<IntOffset>(Motion.TAB_SLIDE, easing = Motion.TAB_EASE)
-    return (slideInHorizontally(spec) { w -> if (forward) w else -w }) togetherWith
-        slideOutHorizontally(spec) { w -> if (forward) -w else w }
+    // shared-axis（横向）：新旧页同向轻移 + 交叉淡入，比整页滑入更克制、也更连贯
+    val slideSpec = tween<IntOffset>(Motion.TAB_SLIDE, easing = Motion.TAB_EASE)
+    val fadeSpec = tween<Float>(Motion.TAB_FADE, easing = Motion.TAB_FADE_EASE)
+    return (fadeIn(fadeSpec) + slideInHorizontally(slideSpec) { w -> if (forward) w / 6 else -w / 6 }) togetherWith
+        (fadeOut(fadeSpec) + slideOutHorizontally(slideSpec) { w -> if (forward) -w / 6 else w / 6 })
 }
 
 /**

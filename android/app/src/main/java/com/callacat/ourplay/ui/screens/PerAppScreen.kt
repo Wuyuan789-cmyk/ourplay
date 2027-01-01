@@ -1,5 +1,7 @@
 package com.callacat.ourplay.ui.screens
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,6 +59,7 @@ import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.EmptyState
 import com.callacat.ourplay.ui.components.GroupLabel
 import com.callacat.ourplay.ui.components.PageHeader
+import com.callacat.ourplay.ui.theme.Motion
 import com.callacat.ourplay.ui.components.ShimmerBlock
 
 /**
@@ -246,8 +249,13 @@ fun PerAppScreen(
                             shape = shape,
                             showDivider = i != list.lastIndex,
                             onToggle = { onToggle(app.pkg, it) },
-                            // 搜索过滤 / 分组切换时让行位移动画化（Compose 1.7 的 LazyItemScope 扩展）
-                            modifier = Modifier.animateItem(),
+                            // 搜索过滤 / 分组切换时让行位移动画化（Compose 1.7 的 LazyItemScope 扩展），
+                            // 曲线走全局 Motion 令牌，和页面其它过渡同一个节奏
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(Motion.MICRO, easing = Motion.EASE),
+                                placementSpec = spring(dampingRatio = 0.85f, stiffness = 380f),
+                                fadeOutSpec = tween(Motion.MICRO, easing = Motion.EASE_EXIT),
+                            ),
                         )
                     }
                 }
