@@ -58,19 +58,7 @@ class OurplayVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.i(TAG, "onStartCommand enter action=${intent?.action}")
         if (intent?.action == ACTION_STOP) {
-            // 停止必须自包含：不依赖 onDestroy（实测可能不执行 → tun0 残留）
-            stopCoreWatchdog()
-            unregisterNetworkCallback()
-            egressChecked = false
-            stopProtectBridge()
-            // 用户主动停止：看门狗一并停表，否则 30 分钟后会把内核拉回来
-            OurplayPortKeepalive.cancel(this)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            teardown()
-            OurplayRuntime.stop()
-            // 节点快照里是短租约凭据，用户主动断开后不再需要，留在盘上等于白送
-            runCatching { File(filesDir, ".ourplay/nodes.json").delete() }
-            stopSelf()
+            stopEverything()
             return START_NOT_STICKY
         }
         // 仅端口模式：意图显式指定 ACTION_START_PORT；系统重启（intent=null）时按持久化模式恢复。
@@ -961,11 +949,49 @@ class OurplayVpnService : VpnService() {
     }
 
     /** 划掉 App 不销毁 VPN，否则一划就断网。 */
+    /** 停止必须自包含：不依赖 onDestroy（实测可能不执行 → tun0 残留）。 */
+    private fun stopEverything() {
+        stopCoreWatchdog()
+        unregisterNetworkCallback()
+        egressChecked = false
+        stopProtectBridge()
+        // 用户主动停止：看门狗一并停表，否则 30 分钟后会把内核拉回来
+        OurplayPortKeepalive.cancel(this)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        teardown()
+        OurplayRuntime.stop()
+        // 节点快照里是短租约凭据，用户主动断开后不再需要，留在盘上等于白送
+        runCatching { File(filesDir, ".ourplay/nodes.json").delete() }
+        stopSelf()
+    }
+
+    /**
+     * 划掉最近任务：服务照旧活着（VPN 不能被随手掐断），但给一个宽限期——
+     * [AUTO_STOP_AFTER_TASK_REMOVED_MS] 内没回到前台就自动断开，避免"清了后台却还在跑隧道"。
+     * 回到前台由 [AppVisibility] 的 Activity 计数判断，不需要额外的取消回调。
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Log.i(TAG, "onTaskRemoved: keep service alive, vpn stays up")
+        Log.i(TAG, "onTaskRemoved: keep service alive, auto-stop in ${AUTO_STOP_AFTER_TASK_REMOVED_MS}ms if app stays background")
+        vpnLog("task removed: 30s 内没回到前台就自动断开")
+        autoStopHandler.removeCallbacks(autoStopRunnable)
+        autoStopHandler.postDelayed(autoStopRunnable, AUTO_STOP_AFTER_TASK_REMOVED_MS)
+    }
+
+    private val autoStopHandler = Handler(Looper.getMainLooper())
+
+    private val autoStopRunnable = Runnable {
+        if (AppVisibility.foreground) {
+            Log.i(TAG, "auto-stop skipped: app is back in foreground")
+            return@Runnable
+        }
+        vpnLog("task removed 30s ago and app is still in background; auto disconnect")
+        // 共享会话跑在独立进程里，VPN 断开它只会暂停（热点留着但没网），这里一起收掉
+        runCatching { dev.shizzi.SessionService.stop(this) }
+        stopEverything()
     }
 
     override fun onDestroy() {
+        autoStopHandler.removeCallbacks(autoStopRunnable)
         stopCoreWatchdog()
         unregisterNetworkCallback()
         // 保护通道不释放的话，抽象命名空间 socket 会残留，下次 startProtectBridge
@@ -1494,6 +1520,9 @@ class OurplayVpnService : VpnService() {
         private const val CHANNEL_ID = "ourplay_vpn"
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_STOP = "com.callacat.ourplay.action.STOP"
+
+        /** 划掉任务后的宽限期：回到前台就作废，否则自动断开（用户要求 30s）。 */
+        private const val AUTO_STOP_AFTER_TASK_REMOVED_MS = 30_000L
         /** 仅端口模式启动（只开 SOCKS5 端口，不建 TUN）。 */
         const val ACTION_START = "com.callacat.ourplay.action.START"
         /** 数据面探测结果回传 UI：extra "ok" = 隧道是否真的能出网。 */
