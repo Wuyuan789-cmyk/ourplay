@@ -423,38 +423,34 @@ private fun ConnectCard(
         // 已连接/连接中仍用状态色叠色，只留金边，不让节庆装饰抢状态语义。
         val festiveButton = AppTheme.isNewYear
         val gradientIdle = festiveButton && !connected && !connecting
-        // 状态色光晕：底部一层径向底光 + 刚连上时向外扩散一圈（减少动效时只留静态底光）
+        // 状态色光晕：底部一层径向底光；连上的一刻底光亮度冲一下再回落（不做几何形状，避免和圆角矩形按钮打架）
         val glowColor = when {
             connected -> AppTheme.stateConnected
             connecting -> AppTheme.stateConnecting
             else -> scheme.primary
         }
-        val pulse = remember { Animatable(0f) }
+        val glowBoost = remember { Animatable(0f) }
         LaunchedEffect(connected, reduce) {
             if (connected && !reduce) {
-                pulse.snapTo(0f)
-                pulse.animateTo(1f, tween(600, easing = Motion.EASE))
+                glowBoost.snapTo(0f)
+                glowBoost.animateTo(1f, tween(260, easing = Motion.EASE))
+                glowBoost.animateTo(0f, tween(520, easing = Motion.EASE_EXIT))
             }
         }
         Box(Modifier.fillMaxWidth()) {
             Box(
                 Modifier.matchParentSize().drawBehind {
+                    val boost = glowBoost.value
                     drawRect(
                         Brush.radialGradient(
-                            colors = listOf(glowColor.copy(alpha = 0.16f), Color.Transparent),
+                            colors = listOf(
+                                glowColor.copy(alpha = 0.16f + 0.26f * boost),
+                                Color.Transparent,
+                            ),
                             center = Offset(size.width / 2f, size.height / 2f),
-                            radius = size.maxDimension * 0.55f,
+                            radius = size.maxDimension * (0.55f + 0.12f * boost),
                         ),
                     )
-                    val progress = pulse.value
-                    if (progress > 0f && progress < 1f) {
-                        drawCircle(
-                            color = glowColor.copy(alpha = 0.30f * (1f - progress)),
-                            radius = size.minDimension * (0.25f + 0.9f * progress),
-                            center = Offset(size.width / 2f, size.height / 2f),
-                            style = Stroke(width = 2.dp.toPx()),
-                        )
-                    }
                 },
             )
             Button(
