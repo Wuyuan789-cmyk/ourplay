@@ -12,6 +12,13 @@
   网络变化触发同步）。共享会话期间每 60s 检查一次，掉了就用 shell 通道
   `cmd deviceidle whitelist +pkg` 补回并写 SessionLog；权限行在小米 ROM 上补一句说明。
 
+### Changed
+
+- 分屏配对链路补过渡动画：PairingActivity 页内入场淡入上移；输入 ↔ 配对成功用 AnimatedContent
+  （缩放 + 淡入，成功图标 spring 弹出）；「配对中」进度条淡入展开；状态行淡入淡出；共享页
+  操作区（分屏配对 / 连接 ADB / 开始共享 / 共享中）改成垂直淡入 + 轻微位移的 AnimatedContent，
+  分屏回来时状态变化不再硬切。系统分屏本身的窗口动画由系统控制，应用侧改不了。
+
 ## [1.5.6] - 2027-01-01
 
 ### Fixed

@@ -12,6 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -252,71 +254,89 @@ fun HotspotScreen(
 
                 Spacer(Modifier.height(D.s16))
 
-                when (stage) {
-                    HotspotStage.Port -> Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
-                    HotspotStage.WirelessOff -> ActionButton("分屏打开无线调试") { openPairing() }
-                    HotspotStage.Pair -> {
-                        // 每次回到前台重查：用户去权限页授权后返回，提示要立即消失
-                        var blocked by remember { mutableStateOf<Boolean?>(AdbSettings.backgroundPopupBlocked(ctx)) }
-                        val lifecycleOwner = ctx as? androidx.lifecycle.LifecycleOwner
-                        if (lifecycleOwner != null) {
-                            androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-                                val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                                        blocked = AdbSettings.backgroundPopupBlocked(ctx)
+                val reduceStage = AppReduceMotion
+                val stageTransition = if (reduceStage) {
+                    fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+                } else {
+                    (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                        slideInVertically(tween(Motion.ENTER, easing = Motion.EASE)) { it / 14 }) togetherWith
+                        (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                            slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 14 })
+                }
+                // 配对 → 连接 → 共享：每一步的操作区都做过渡，分屏回来时状态变化不硬切
+                AnimatedContent(
+                    targetState = stage,
+                    transitionSpec = { stageTransition },
+                    label = "share-stage-actions",
+                ) { current ->
+                    Column(Modifier.fillMaxWidth()) {
+                        when (current) {
+                            HotspotStage.Port -> Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
+                            HotspotStage.WirelessOff -> ActionButton("分屏打开无线调试") { openPairing() }
+                            HotspotStage.Pair -> {
+                                // 每次回到前台重查：用户去权限页授权后返回，提示要立即消失
+                                var blocked by remember { mutableStateOf<Boolean?>(AdbSettings.backgroundPopupBlocked(ctx)) }
+                                val lifecycleOwner = ctx as? androidx.lifecycle.LifecycleOwner
+                                if (lifecycleOwner != null) {
+                                    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+                                        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                                            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                                blocked = AdbSettings.backgroundPopupBlocked(ctx)
+                                            }
+                                        }
+                                        lifecycleOwner.lifecycle.addObserver(obs)
+                                        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
                                     }
                                 }
-                                lifecycleOwner.lifecycle.addObserver(obs)
-                                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                                ActionButton("分屏配对") { openPairing() }
+                                if (blocked == true) {
+                                    Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
+                                    TextButton(
+                                        onClick = { AdbSettings.openPermEditor(ctx) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("去开启后台弹出界面") }
+                                }
                             }
-                        }
-                        ActionButton("分屏配对") { openPairing() }
-                        if (blocked == true) {
-                            Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
-                            TextButton(
-                                onClick = { AdbSettings.openPermEditor(ctx) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("去开启后台弹出界面") }
-                        }
-                    }
-                    HotspotStage.ConnectAdb -> {
-                        if (adb.busy) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
-                        }
-                        ActionButton("连接 ADB 服务", enabled = !adb.busy) {
-                            AdbAccess.reconnect(force = true)
-                        }
-                        if (adb.error.isNotBlank()) {
-                            Text(
-                                text = adb.error,
-                                color = scheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = D.s4),
-                            )
-                        }
-                        Hint("无线调试打开后回本页会自动连接")
-                    }
-                    HotspotStage.Sharing, HotspotStage.Paused -> {
-                        ShareStats(session)
-                        if (stage == HotspotStage.Paused) {
-                            Hint("重新连接 VPN 后会自动恢复分享；热点保持开启")
-                        }
-                        ActionButton("停止共享") { SessionService.stop(ctx) }
-                    }
-                    HotspotStage.Ready -> {
-                        if (shareBusy) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
-                        }
-                        ActionButton(
-                            text = if (shareBusy) "正在开启…" else "开始共享",
-                            enabled = vpnConnected && !shareBusy && customNodeReady,
-                        ) {
-                            lastShareClickAt = SystemClock.elapsedRealtime()
-                            SessionService.start(ctx)
-                        }
-                        if (!vpnConnected) Hint("需要先在连接页连上 VPN")
-                        if (vpnConnected && !customNodeReady) {
-                            Hint("共享仅支持自定义节点：请在节点页选一个自定义节点或开启自动选优")
+                            HotspotStage.ConnectAdb -> {
+                                if (adb.busy) {
+                                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
+                                }
+                                ActionButton("连接 ADB 服务", enabled = !adb.busy) {
+                                    AdbAccess.reconnect(force = true)
+                                }
+                                if (adb.error.isNotBlank()) {
+                                    Text(
+                                        text = adb.error,
+                                        color = scheme.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(top = D.s4),
+                                    )
+                                }
+                                Hint("无线调试打开后回本页会自动连接")
+                            }
+                            HotspotStage.Sharing, HotspotStage.Paused -> {
+                                ShareStats(session)
+                                if (current == HotspotStage.Paused) {
+                                    Hint("重新连接 VPN 后会自动恢复分享；热点保持开启")
+                                }
+                                ActionButton("停止共享") { SessionService.stop(ctx) }
+                            }
+                            HotspotStage.Ready -> {
+                                if (shareBusy) {
+                                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
+                                }
+                                ActionButton(
+                                    text = if (shareBusy) "正在开启…" else "开始共享",
+                                    enabled = vpnConnected && !shareBusy && customNodeReady,
+                                ) {
+                                    lastShareClickAt = SystemClock.elapsedRealtime()
+                                    SessionService.start(ctx)
+                                }
+                                if (!vpnConnected) Hint("需要先在连接页连上 VPN")
+                                if (vpnConnected && !customNodeReady) {
+                                    Hint("共享仅支持自定义节点：请在节点页选一个自定义节点或开启自动选优")
+                                }
+                            }
                         }
                     }
                 }
