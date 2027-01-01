@@ -2,12 +2,16 @@ buildscript {
     repositories {
         // Maven Central 官方 GCS 镜像：AGP 的传递依赖（bundletool/dagger/javawriter 等）
         // 在 runner 上直连 repo.maven.apache.org 会拿到 429，导致整步失败
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/central' }
         maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         google()
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.5.2'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.24'
+        classpath 'com.android.tools.build:gradle:8.7.3'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
+        // Kotlin 2.0 起 Compose 编译器随 Kotlin 发布，改用这个 Gradle 插件（不再写 composeOptions）
+        classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.0.21'
     }
 }

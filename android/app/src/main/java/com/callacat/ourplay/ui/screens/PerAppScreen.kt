@@ -245,6 +245,8 @@ fun PerAppScreen(
                             shape = shape,
                             showDivider = i != list.lastIndex,
                             onToggle = { onToggle(app.pkg, it) },
+                            // 搜索过滤 / 分组切换时让行位移动画化（Compose 1.7 的 LazyItemScope 扩展）
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -309,6 +311,7 @@ private fun AppItemRow(
     shape: Shape,
     showDivider: Boolean,
     onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val bg = if (app.selected) {
@@ -317,7 +320,7 @@ private fun AppItemRow(
         scheme.surfaceContainerLow
     }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(bg)

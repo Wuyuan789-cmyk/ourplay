@@ -36,6 +36,7 @@
 
     <application
         android:name=".OurplayApp"
+        android:enableOnBackInvokedCallback="true"
         android:allowBackup="false"
         android:label="@string/app_name"
         android:supportsRtl="true"

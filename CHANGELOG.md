@@ -14,6 +14,13 @@
 
 ### Changed
 
+- 工具链升级：Kotlin 2.0.21 + Compose Compiler Gradle 插件（去掉 `composeOptions`）、AGP 8.7.3、
+  Compose BOM 2024.12.01（Compose 1.7 / Material3 1.3）、`compileSdk 35`。随之生效：
+  strong skipping 默认开启（不稳定参数的可组合也能跳过重组）、`Modifier.animateItem`
+  （分应用列表过滤/增删带位移过渡）、系统预测性返回动画（`enableOnBackInvokedCallback`，
+  手势返回时能看到上一级预览）；`compose-lint-checks` 升到 1.4.2（lint 8.7 起可用）。
+- 依赖仓库前置阿里云 Google/Central 镜像：官方 GCS 镜像在本机只有 ~60KB/s，Kotlin 编译器
+  60MB 要下十分钟；镜像后同一构建 2–3 分钟。
 - 动画与重组性能（不升级工具链）：
   - UI 状态类标 `@Immutable`，`SessionUiState.clients` 改用 `ImmutableList`——Kotlin 1.9 没有
     strong skipping，带 `List` 参数的可组合在父级重组时无法跳过，共享页每秒轮询会带着整页重跑。
