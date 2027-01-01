@@ -4,4 +4,9 @@
     <color name="bg_root">#000000</color>
     <color name="text_primary">#E6E6EA</color>
     <color name="brand_start">#9FCAFF</color>
+
+    <!-- 新年「漆墨鎏金」：与 Theme.kt 的 NewYearNight 一致 -->
+    <color name="bg_root_newyear">#110E0D</color>
+    <color name="text_primary_newyear">#F8F1E8</color>
+    <color name="brand_start_newyear">#E86853</color>
 </resources>

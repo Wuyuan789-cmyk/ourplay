@@ -64,6 +64,7 @@ import com.callacat.ourplay.ui.components.EmptyState
 import com.callacat.ourplay.ui.components.PageHeader
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.theme.AppReduceMotion
+import com.callacat.ourplay.ui.components.newYearCardBorder
 import com.callacat.ourplay.ui.theme.AppTheme
 import com.callacat.ourplay.ui.theme.Motion
 import kotlinx.coroutines.delay
@@ -251,7 +252,7 @@ private fun LogSectionCard(title: String, body: String) {
             .padding(horizontal = D.screenH, vertical = D.gap),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
-        border = if (com.callacat.ourplay.ui.theme.AppTheme.isNight) {
+        border = newYearCardBorder() ?: if (AppTheme.isNight) {
             BorderStroke(1.dp, scheme.outlineVariant)
         } else {
             null

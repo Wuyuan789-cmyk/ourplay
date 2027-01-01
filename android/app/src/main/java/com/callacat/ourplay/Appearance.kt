@@ -1,13 +1,21 @@
 package com.callacat.ourplay
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
 
 /**
- * 外观三档：跟随系统 / 白天 / 夜间。
+ * 外观四档：跟随系统 / 白天 / 夜间 / 新年。
  * setDefaultNightMode 是进程级设置，进程被杀后由 [OurplayApp] 在启动时按持久化值重新应用；
  * 运行中切换会触发 Activity 重建（AppCompat 标准行为，无需重启 App）。
+ *
+ * 「新年」不是第四种明暗，而是一套节日色板：它仍跟随系统日夜（色板自带明暗两套），
+ * 所以 nightModeOf 走 FOLLOW_SYSTEM。
+ *
+ * 另有「节日主题」开关（默认开）：元旦/春节窗口内，非「新年」档也会自动换成新年色板，
+ * 明暗仍按所选档位走。窗口定义见 [SeasonalWindow]。
  */
 object Appearance {
     const val PREFS = "ourplay"
@@ -15,6 +23,7 @@ object Appearance {
     const val MODE_SYSTEM = "system"
     const val MODE_DAY = "day"
     const val MODE_NIGHT = "night"
+    const val MODE_NEW_YEAR = "new_year"
 
     fun mode(ctx: Context): String =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODE, MODE_SYSTEM)
@@ -35,8 +44,35 @@ object Appearance {
     fun labelRes(mode: String): Int = when (mode) {
         MODE_DAY -> R.string.appearance_day
         MODE_NIGHT -> R.string.appearance_night
+        MODE_NEW_YEAR -> R.string.appearance_new_year
         else -> R.string.appearance_system
     }
+
+    // ---- 节日主题：元旦/春节期间自动换新年色板 ----
+    const val KEY_SEASONAL = "seasonal_theme"
+
+    /** 节日主题开关（默认开）。手动选「新年」时不受它影响。 */
+    fun seasonalTheme(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SEASONAL, true)
+
+    fun setSeasonalTheme(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_SEASONAL, enabled).apply()
+    }
+
+    /**
+     * 某一外观档在指定时刻是否用新年色板：手动「新年」强制开，其余档看节日窗口 + 开关。
+     *
+     * 「白天/夜间/跟随系统」只决定明暗，配色由节日开关决定 —— 春节期间用户仍可正常切日夜。
+     */
+    fun usesNewYear(
+        ctx: Context,
+        mode: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = mode == MODE_NEW_YEAR || (seasonalTheme(ctx) && SeasonalWindow.isFestive(nowMs))
+
+    /** 当前是否「新年」色板（决定色板、顶栏/连接卡装饰与窗口背景样式）。 */
+    fun isNewYear(ctx: Context): Boolean = usesNewYear(ctx, mode(ctx))
 
     // ---- 切页动画（FlClash TabAnimation）：slide 滑动 / fade 淡入淡出（默认 fade） ----
     const val KEY_TAB_ANIM = "tab_anim"
@@ -57,8 +93,33 @@ class OurplayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppCompatDelegate.setDefaultNightMode(Appearance.nightModeOf(Appearance.mode(this)))
+        applyNewYearWindowTheme()
         installCrashLogger()
         dev.shizzi.AppBridge.init(this)
+    }
+
+    /**
+     * 「新年」外观档的窗口背景换主题。
+     *
+     * XML 里的 windowBackground 是静态的，色板一变，冷启动/首帧就会先闪一下原来的蓝灰底；
+     * onActivityPreCreated 在 Activity.onCreate 之前，只有这个时机 setTheme 才能作用到本次创建。
+     * 放在 Application 里而不是每个 Activity：新增页面也不会漏。
+     */
+    private fun applyNewYearWindowTheme() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (Appearance.isNewYear(activity)) activity.setTheme(R.style.Theme_Ourplay_NewYear)
+            }
+
+            // 其余回调只为满足接口：这里只关心「创建前换主题」这一件事。
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 
     /**

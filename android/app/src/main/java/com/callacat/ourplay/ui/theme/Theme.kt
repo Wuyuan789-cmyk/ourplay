@@ -1,5 +1,7 @@
 package com.callacat.ourplay.ui.theme
 
+import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -10,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -17,7 +20,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.callacat.ourplay.Appearance
 
 /**
  * 应用色板（Compose 版）：与 res/values{,-night}/colors.xml 一一对应，
@@ -27,6 +32,8 @@ import androidx.compose.ui.unit.dp
 data class OurplayPalette(
     val bgRoot: Color,
     val bgCard: Color,
+    /** 第二层容器底色：surfaceVariant / surfaceContainerHigh 等 M3 角色由它派生。 */
+    val bgCardMuted: Color,
     val bgCardSelected: Color,
     val strokeCard: Color,
     val gold: Color,
@@ -40,8 +47,16 @@ data class OurplayPalette(
     val stateConnecting: Color,
     val stateConnected: Color,
     val stateError: Color,
+    /** 节日顶栏渐变三段色；非节日档不绘制装饰，填品牌色兜底。 */
+    val headerStart: Color,
+    val headerMid: Color,
+    val headerEnd: Color,
+    /** 节日装饰用的金色（金线、徽章描边、宫灯骨架）。 */
+    val goldTrim: Color,
     /** 夜间纯黑模式：卡片与页面同为纯黑时，卡片需要细描边保住轮廓（AMOLED 省电模式）。 */
     val isNight: Boolean = false,
+    /** 「新年」外观档：配色与顶栏/连接卡装饰层一并启用。 */
+    val isNewYear: Boolean = false,
 )
 
 /**
@@ -57,6 +72,7 @@ val FlClashDay = OurplayPalette(
     // 对比度按 WCAG AA 校准：正文/语义色在页面底(#E9EDF4)上均 ≥4.5:1。
     bgRoot = Color(0xFFE9EDF4),          // 页面底：比卡片明显暗一档，拉开层次
     bgCard = Color(0xFFFFFFFF),
+    bgCardMuted = Color(0xFFE9EDF4),     // surfaceVariant / surfaceContainerHigh
     bgCardSelected = Color(0xFFD6E3FF),  // primaryContainer
     strokeCard = Color(0xFFB4B8C2),      // outlineVariant：分隔线/描边可见
     gold = Color(0xFF0061A4),            // 强调色（文本/图标用深蓝，6.5:1）
@@ -66,10 +82,14 @@ val FlClashDay = OurplayPalette(
     textTertiary = Color(0xFF5F636B),    // 6:1
     brandStart = Color(0xFF007AFF),      // 品牌蓝只用于渐变大色块（图形 3:1 达标）
     brandEnd = Color(0xFFCB30E0),        // 调色板紫（渐变色终点）
-    stateIdle = Color(0xFF6B6E76),       // 5.1:1
-    stateConnecting = Color(0xFFB45309), // warning 5.0:1
+    stateIdle = Color(0xFF63666E),       // 4.9:1（页面底 #E9EDF4）
+    stateConnecting = Color(0xFFA44A08), // warning 5.0:1（页面底 #E9EDF4）
     stateConnected = Color(0xFF0F7A36),  // success 5.4:1（页面底 4.8）
     stateError = Color(0xFFC62828),      // error 5.6:1
+    headerStart = Color(0xFF007AFF),
+    headerMid = Color(0xFFCB30E0),
+    headerEnd = Color(0xFFCB30E0),
+    goldTrim = Color(0xFFB4B8C2),
 )
 
 val FlClashNight = OurplayPalette(
@@ -77,6 +97,7 @@ val FlClashNight = OurplayPalette(
     // 语义色沿用 iOS 暗色（对纯黑均 ≥7:1）。
     bgRoot = Color(0xFF000000),
     bgCard = Color(0xFF000000),
+    bgCardMuted = Color(0xFF000000),
     bgCardSelected = Color(0xFF00497D),  // primaryContainer(dark)
     strokeCard = Color(0xFF2E3036),
     gold = Color(0xFF9FCAFF),
@@ -90,7 +111,67 @@ val FlClashNight = OurplayPalette(
     stateConnecting = Color(0xFFFF9F0A), // iOS 暗色橙
     stateConnected = Color(0xFF30D158),  // iOS 暗色绿
     stateError = Color(0xFFFF453A),      // iOS 暗色红
+    headerStart = Color(0xFF9FCAFF),
+    headerMid = Color(0xFFE8B0FF),
+    headerEnd = Color(0xFFE8B0FF),
+    goldTrim = Color(0xFF2E3036),
     isNight = true,
+)
+
+/**
+ * 「宣纸朱砂」新年浅色：暖纸底 + 朱砂点缀。
+ *
+ * 两条取值约束：金 #C58F32 压白只有 2.86:1，金色只做描边/图形，正文强调一律用朱砂；
+ * 错误色压成深绛 #8C1D18（8.5:1），和品牌朱砂拉开明度，状态语义不与品牌红打架。
+ */
+val NewYearDay = OurplayPalette(
+    bgRoot = Color(0xFFF7F1E7),
+    bgCard = Color(0xFFFFFFFF),
+    bgCardMuted = Color(0xFFEFE3D2),
+    bgCardSelected = Color(0xFFFCEFE0),
+    strokeCard = Color(0xFFD8C6AE),
+    gold = Color(0xFFC9362B),            // 5.2:1（白底）
+    goldDeep = Color(0xFFA32A20),
+    textPrimary = Color(0xFF231814),     // 16.2:1
+    textSecondary = Color(0xFF665349),   // 6.8:1
+    textTertiary = Color(0xFF7A695B),   // 4.7:1（暖纸底）
+    brandStart = Color(0xFFB52924),
+    brandEnd = Color(0xFFCE3E2E),
+    stateIdle = Color(0xFF7A6A5E),
+    stateConnecting = Color(0xFFA2470A),   // 5.4:1（暖纸底）
+    stateConnected = Color(0xFF1F6F47),
+    stateError = Color(0xFF8C1D18),
+    headerStart = Color(0xFFB52924),
+    headerMid = Color(0xFFCE3E2E),
+    headerEnd = Color(0xFFDE5A37),
+    goldTrim = Color(0xFFEBC778),
+    isNewYear = true,
+)
+
+/** 「漆墨鎏金」新年深色：暖黑底（#110E0D，非 AMOLED 纯黑）+ 朱砂/鎏金。 */
+val NewYearNight = OurplayPalette(
+    bgRoot = Color(0xFF110E0D),
+    bgCard = Color(0xFF1A1615),
+    bgCardMuted = Color(0xFF1E1917),
+    bgCardSelected = Color(0xFF3A231D),
+    strokeCard = Color(0xFF33261F),
+    gold = Color(0xFFE86853),            // 6.0:1
+    goldDeep = Color(0xFFFCE4C4),
+    textPrimary = Color(0xFFF8F1E8),     // 17.2:1
+    textSecondary = Color(0xFFC5B3A4),   // 9.5:1
+    textTertiary = Color(0xFF9E8B7D),
+    brandStart = Color(0xFFE86853),
+    brandEnd = Color(0xFFE9C06B),
+    stateIdle = Color(0xFF9E8B7D),
+    stateConnecting = Color(0xFFFF9F0A),
+    stateConnected = Color(0xFF30D158),
+    stateError = Color(0xFFFF8A80),
+    headerStart = Color(0xFF4C1210),
+    headerMid = Color(0xFF6E1A16),
+    headerEnd = Color(0xFF8A251D),
+    goldTrim = Color(0xFFD6A856),
+    isNight = true,
+    isNewYear = true,
 )
 
 val LocalPalette = staticCompositionLocalOf { FlClashDay }
@@ -102,9 +183,25 @@ val LocalReduceMotion = staticCompositionLocalOf { false }
 val AppReduceMotion: Boolean
     @Composable @ReadOnlyComposable get() = LocalReduceMotion.current
 
-/** 当前色板（随系统日夜切换）。 */
+/** 当前色板（随系统日夜 + 外观档切换）。 */
 val AppTheme: OurplayPalette
     @Composable @ReadOnlyComposable get() = LocalPalette.current
+
+/**
+ * 非组合期的当前色板（Activity 组装 UiState、按状态算色时用）。
+ * 组合内用 [AppTheme]；这里读不到 CompositionLocal，所以从持久化的外观档 + 系统日夜推。
+ */
+fun currentPalette(context: Context): OurplayPalette {
+    val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val festive = Appearance.isNewYear(context)
+    return when {
+        festive && night -> NewYearNight
+        festive -> NewYearDay
+        night -> FlClashNight
+        else -> FlClashDay
+    }
+}
 
 /** Material 3 形状令牌（原生基线 4 / 8 / 12 / 16 / 28dp）。 */
 val OurplayShapes = Shapes(
@@ -159,7 +256,7 @@ private fun ourplayLightScheme(p: OurplayPalette): ColorScheme = lightColorSchem
     onBackground = p.textPrimary,
     surface = p.bgCard,
     onSurface = p.textPrimary,
-    surfaceVariant = Color(0xFFE9EDF4),
+    surfaceVariant = p.bgCardMuted,
     onSurfaceVariant = p.textSecondary,
     surfaceTint = p.brandStart,
     inverseSurface = p.textPrimary,
@@ -172,7 +269,7 @@ private fun ourplayLightScheme(p: OurplayPalette): ColorScheme = lightColorSchem
     surfaceContainerLowest = p.bgRoot,
     surfaceContainerLow = p.bgCard,
     surfaceContainer = p.bgCard,
-    surfaceContainerHigh = Color(0xFFE6EAF2),
+    surfaceContainerHigh = p.bgCardMuted,
     surfaceContainerHighest = p.bgCardSelected,
     error = p.stateError,
     onError = Color.White,
@@ -183,22 +280,22 @@ private fun ourplayLightScheme(p: OurplayPalette): ColorScheme = lightColorSchem
 /** 把项目色板映射到完整的 Material 3 colorScheme 角色（深色）。 */
 private fun ourplayDarkScheme(p: OurplayPalette): ColorScheme = darkColorScheme(
     primary = p.brandStart,
-    onPrimary = Color(0xFF00344F),
+    onPrimary = p.bgRoot,
     primaryContainer = p.bgCardSelected,
     onPrimaryContainer = p.goldDeep,
     secondary = p.goldDeep,
-    onSecondary = Color(0xFF00344F),
+    onSecondary = p.bgRoot,
     secondaryContainer = p.bgCardSelected,
     onSecondaryContainer = p.goldDeep,
     tertiary = p.brandEnd,
-    onTertiary = Color(0xFF3A0C52),
+    onTertiary = p.bgRoot,
     tertiaryContainer = p.bgCardSelected,
     onTertiaryContainer = p.goldDeep,
     background = p.bgRoot,
     onBackground = p.textPrimary,
     surface = p.bgCard,
     onSurface = p.textPrimary,
-    surfaceVariant = p.bgCard,
+    surfaceVariant = p.bgCardMuted,
     onSurfaceVariant = p.textSecondary,
     surfaceTint = p.brandStart,
     inverseSurface = p.textPrimary,
@@ -211,7 +308,7 @@ private fun ourplayDarkScheme(p: OurplayPalette): ColorScheme = darkColorScheme(
     surfaceContainerLowest = p.bgRoot,
     surfaceContainerLow = p.bgCard,
     surfaceContainer = p.bgCard,
-    surfaceContainerHigh = p.bgCard,
+    surfaceContainerHigh = p.bgCardMuted,
     surfaceContainerHighest = p.bgCardSelected,
     error = p.stateError,
     onError = Color(0xFF3A0907),
@@ -246,7 +343,16 @@ fun OurplayTheme(
     reduceMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val palette = if (darkTheme) FlClashNight else FlClashDay
+    // 外观档切换都会重建 Activity（节日开关切换也会），这里记住一次即可，
+    // 避免每次重组都去读一遍 SharedPreferences。
+    val context = LocalContext.current
+    val festive = remember(context) { Appearance.isNewYear(context) }
+    val palette = when {
+        festive && darkTheme -> NewYearNight
+        festive -> NewYearDay
+        darkTheme -> FlClashNight
+        else -> FlClashDay
+    }
     CompositionLocalProvider(
         LocalPalette provides palette,
         LocalReduceMotion provides reduceMotion,

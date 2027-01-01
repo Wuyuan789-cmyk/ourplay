@@ -25,12 +25,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import com.callacat.ourplay.ui.theme.AnimatedValueText
+import com.callacat.ourplay.ui.theme.AppTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -144,17 +147,19 @@ fun SectionCard(
 ) {
     val stacked = actions != null && LocalDensity.current.fontScale > 1.3f
     // FlClash 仪表盘卡：填充卡（无描边），标题 title-medium 配 primary 图标。
-    // 夜间纯黑（AMOLED）例外：卡片与背景同为纯黑，不加描边会「糊」成一整片。
-    val nightStroke = if (com.callacat.ourplay.ui.theme.AppTheme.isNight) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    } else {
-        null
+    // 两种例外：夜间纯黑（AMOLED）时卡片与背景同色，不加描边会「糊」成一整片；
+    // 新年浅色是暖纸底 + 白卡，对比只有 1.1:1，靠一档暖描边才立得住。
+    val palette = AppTheme
+    val cardStroke = when {
+        palette.isNewYear -> BorderStroke(1.dp, palette.strokeCard)
+        palette.isNight -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        else -> null
     }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = nightStroke,
+        border = cardStroke,
     ) {
         Column(
             Modifier
@@ -292,6 +297,10 @@ fun PageHeader(
     subtitle: String? = null,
     actions: (@Composable () -> Unit)? = null,
 ) {
+    if (AppTheme.isNewYear) {
+        NewYearPageHeader(title, onBack, modifier, subtitle, actions)
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -325,6 +334,69 @@ fun PageHeader(
         actions?.invoke()
     }
 }
+
+/**
+ * 「新年」档的二级页顶栏：与主页面同一个朱砂渐变 + 金线 + 祥云/宫灯，只是少一段渐变色。
+ * 返回按钮与 actions 一起换成浅色 —— 否则默认 onSurface 图标压在深朱砂上几乎看不见。
+ */
+@Composable
+private fun NewYearPageHeader(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier,
+    subtitle: String?,
+    actions: (@Composable () -> Unit)?,
+) {
+    val palette = AppTheme
+    NewYearHeaderBackdrop(
+        gradient = listOf(palette.headerStart, palette.headerMid),
+        modifier = modifier
+            .statusBarsPadding()
+            .height(TopBarHeight)
+            .padding(start = D.s4, end = D.s8),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    tint = NewYearHeaderInk,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = NewYearHeaderInk,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NewYearHeaderSub,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (actions != null) {
+                CompositionLocalProvider(LocalContentColor provides NewYearHeaderInk) {
+                    actions()
+                }
+            }
+        }
+    }
+}
+
+/** 新年档卡片描边：暖纸底与白卡只有 1.1:1，需要一档暖描边把卡片立住轮廓；其它外观档不加。 */
+@Composable
+fun newYearCardBorder(): BorderStroke? =
+    if (AppTheme.isNewYear) BorderStroke(1.dp, AppTheme.strokeCard) else null
 
 /** 延迟徽章：M3 Surface + labelSmall。 */
 @Composable

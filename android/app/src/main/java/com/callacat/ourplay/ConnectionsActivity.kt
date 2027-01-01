@@ -18,6 +18,7 @@ class ConnectionsActivity : AppCompatActivity() {
                 ConnectionsScreen(onBack = { finish() })
             }
         }
-        applySystemBars(this)
+        // 新年档顶栏是深朱砂，状态栏图标要用浅色
+        applySystemBars(this, darkHeader = Appearance.isNewYear(this))
     }
 }

@@ -57,7 +57,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.CustomNode
 import com.callacat.ourplay.R
+import com.callacat.ourplay.SeasonalWindow
 import com.callacat.ourplay.ui.components.D
+import com.callacat.ourplay.ui.components.NewYearHeaderBackdrop
+import com.callacat.ourplay.ui.components.NewYearHeaderInk
+import com.callacat.ourplay.ui.components.NewYearHeaderSub
 import com.callacat.ourplay.ui.screens.ConnectScreen
 import com.callacat.ourplay.ui.screens.CustomNodesScreen
 import com.callacat.ourplay.ui.screens.HotspotScreen
@@ -227,6 +231,10 @@ fun AppScaffold(
  */
 @Composable
 private fun AppTopBar(title: String, connect: ConnectUiState) {
+    if (AppTheme.isNewYear) {
+        NewYearTopBar(title, connect)
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     val bg = scheme.background
     Column(
@@ -267,20 +275,85 @@ private fun AppTopBar(title: String, connect: ConnectUiState) {
     }
 }
 
+/**
+ * 「新年」档顶栏：朱砂渐变 + 金线 + 祥云/宫灯矢量（跟随减少动效）+ 节令徽章。
+ *
+ * 装饰全部低透明度压在背后，标题与状态药丸仍在原位、层级不变 —— 顶栏首先得能读。
+ * 徽章只在节令窗口内出现（见 [SeasonalWindow]）。
+ */
+@Composable
+private fun NewYearTopBar(title: String, connect: ConnectUiState) {
+    val palette = AppTheme
+    val badge = remember { SeasonalWindow.badgeText() }
+    NewYearHeaderBackdrop(
+        gradient = listOf(palette.headerStart, palette.headerMid, palette.headerEnd),
+        modifier = Modifier.statusBarsPadding().height(TopBarHeight),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = D.s16, end = D.s12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = NewYearHeaderInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (badge != null) {
+                SeasonalBadgePill(badge, palette.goldTrim)
+                Spacer(Modifier.width(D.s8))
+            }
+            StatusPill(
+                text = connect.statusText,
+                dotColor = connect.statusDotColor,
+                textColor = connect.statusTextColor,
+                emphasized = connect.buttonMode == ButtonMode.Connected,
+                festive = true,
+            )
+        }
+    }
+}
+
+/** 节令徽章：半透黑底 + 金描边 + 浅金文字（渐变右端的橙红上仍 ≥ 6.6:1）。 */
+@Composable
+private fun SeasonalBadgePill(text: String, gold: Color) {
+    Surface(
+        color = Color(0x66000000),
+        shape = MaterialTheme.shapes.extraLarge,
+        border = BorderStroke(0.8.dp, gold.copy(alpha = 0.72f)),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = NewYearHeaderSub,
+            modifier = Modifier.padding(horizontal = D.s8, vertical = 2.dp),
+        )
+    }
+}
+
 @Composable
 private fun StatusPill(
     text: String,
     dotColor: Color,
     textColor: Color,
     emphasized: Boolean = false,
+    festive: Boolean = false,
 ) {
     val reduce = AppReduceMotion
     val colorSpec = tween<Color>(Motion.ENTER, easing = Motion.EASE)
     val animatedDot by animateColorAsState(dotColor, colorSpec, label = "pill-dot")
-    val animatedText by animateColorAsState(textColor, colorSpec, label = "pill-text")
+    val animatedText by animateColorAsState(if (festive) NewYearHeaderInk else textColor, colorSpec, label = "pill-text")
     val animatedBg by animateColorAsState(
-        if (emphasized) AppTheme.stateConnected.copy(alpha = 0.14f)
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        when {
+            festive -> Color(0x66000000)
+            emphasized -> AppTheme.stateConnected.copy(alpha = 0.14f)
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
         colorSpec,
         label = "pill-bg",
     )
@@ -300,7 +373,10 @@ private fun StatusPill(
         },
         shape = MaterialTheme.shapes.extraLarge,
         color = animatedBg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            1.dp,
+            if (festive) AppTheme.goldTrim.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = D.s12, vertical = D.s4),

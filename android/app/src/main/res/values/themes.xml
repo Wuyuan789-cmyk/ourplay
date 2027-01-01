@@ -14,6 +14,19 @@
         <item name="android:windowAnimationStyle">@style/WindowAnim.Ourplay</item>
     </style>
 
+    <!-- 「新年」外观档：换窗口背景与首帧颜色（Compose 内部色板由 ui/theme/Theme.kt 提供）
+         7 个 Activity 在 super.onCreate 前由 OurplayApp 的生命周期回调按 Appearance 切到它 -->
+    <style name="Theme.Ourplay.NewYear" parent="Theme.Ourplay">
+        <item name="android:windowBackground">@color/bg_root_newyear</item>
+        <item name="colorPrimary">@color/brand_start_newyear</item>
+        <item name="colorSurface">@color/bg_root_newyear</item>
+        <item name="colorOnSurface">@color/text_primary_newyear</item>
+        <item name="android:statusBarColor">@color/bg_root_newyear</item>
+        <item name="android:navigationBarColor">@color/bg_root_newyear</item>
+        <!-- 主页面顶栏是深朱砂：首帧到 applySystemBars 之间先给浅色图标，避免深底上压深图标 -->
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
     <!-- Activity 转场照 FlClash/prism 卡片式 push：新页右滑入 300ms，旧页左移 30%；返回反向 -->
     <style name="WindowAnim.Ourplay" parent="@android:style/Animation.Activity">
         <item name="android:activityOpenEnterAnimation">@anim/activity_push_in</item>

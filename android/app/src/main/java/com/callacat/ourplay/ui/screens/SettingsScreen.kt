@@ -186,6 +186,13 @@ fun SettingsScreen(
                     value = if (state.reduceMotion) "已开启" else "关闭",
                     onClick = actions.onReduceMotionToggle,
                 )
+                RowDivider()
+                SettingRow(
+                    iconRes = R.drawable.ic_theme,
+                    title = "节日主题",
+                    value = if (state.seasonalTheme) "元旦/春节自动启用新年配色" else "关闭",
+                    onClick = actions.onSeasonalThemeToggle,
+                )
         }
 
         GroupLabel(stringResource(R.string.group_about))

@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -412,15 +414,36 @@ private fun ConnectCard(
             }
         },
     ) {
+        // 新年档：空态按钮改成朱砂→朱红渐变 + 金色细描边（白字对朱砂 5.2:1）；
+        // 已连接/连接中仍用状态色叠色，只留金边，不让节庆装饰抢状态语义。
+        val festiveButton = AppTheme.isNewYear
+        val gradientIdle = festiveButton && !connected && !connecting
         Button(
             onClick = actions.onConnectClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(52.dp)
+                .then(
+                    if (gradientIdle) {
+                        Modifier.background(
+                            Brush.horizontalGradient(listOf(AppTheme.brandStart, AppTheme.brandEnd)),
+                            MaterialTheme.shapes.medium,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    if (festiveButton) {
+                        Modifier.border(1.dp, AppTheme.goldTrim.copy(alpha = 0.55f), MaterialTheme.shapes.medium)
+                    } else {
+                        Modifier
+                    },
+                ),
             shape = MaterialTheme.shapes.medium,
             colors = ButtonDefaults.buttonColors(
-                containerColor = btnContainer,
-                contentColor = btnContent,
+                containerColor = if (gradientIdle) Color.Transparent else btnContainer,
+                contentColor = if (gradientIdle) Color.White else btnContent,
             ),
         ) {
             AnimatedContent(

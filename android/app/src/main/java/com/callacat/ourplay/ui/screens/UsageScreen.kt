@@ -24,6 +24,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.UsageStore
+import com.callacat.ourplay.ui.components.newYearCardBorder
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.PageHeader
 import kotlinx.coroutines.delay
@@ -55,10 +59,14 @@ fun UsageScreen(onBack: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     var days by remember { mutableStateOf(UsageStore.recent(ctx, 7)) }
     var selected by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            days = UsageStore.recent(ctx, 7)
-            delay(2000)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        // 退到后台就停：每 2s 读一次用量库，页面不可见时没有意义
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                days = UsageStore.recent(ctx, 7)
+                delay(2000)
+            }
         }
     }
     val sel = selected?.takeIf { it in days.indices }
@@ -88,6 +96,7 @@ fun UsageScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+                border = newYearCardBorder(),
             ) {
                 Column(
                     modifier = Modifier
@@ -154,6 +163,7 @@ fun UsageScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+                border = newYearCardBorder(),
             ) {
                 Column {
                     days.asReversed().forEachIndexed { i, d ->

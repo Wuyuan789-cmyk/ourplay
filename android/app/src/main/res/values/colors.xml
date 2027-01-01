@@ -5,4 +5,9 @@
     <color name="bg_root">#E9EDF4</color>
     <color name="text_primary">#14161A</color>
     <color name="brand_start">#007AFF</color>
+
+    <!-- 新年「宣纸朱砂」：与 Theme.kt 的 NewYearDay 一致，给窗口背景/启动首帧用 -->
+    <color name="bg_root_newyear">#F7F1E7</color>
+    <color name="text_primary_newyear">#231814</color>
+    <color name="brand_start_newyear">#B52924</color>
 </resources>

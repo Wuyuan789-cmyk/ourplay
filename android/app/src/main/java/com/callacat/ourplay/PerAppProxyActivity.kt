@@ -63,7 +63,7 @@ class PerAppProxyActivity : AppCompatActivity() {
                 )
             }
         }
-        com.callacat.ourplay.ui.theme.applySystemBars(this)
+        com.callacat.ourplay.ui.theme.applySystemBars(this, darkHeader = Appearance.isNewYear(this))
         loadApps()
     }
 

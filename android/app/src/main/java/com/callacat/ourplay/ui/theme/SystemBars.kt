@@ -14,12 +14,13 @@ import androidx.core.view.WindowInsetsCompat
  * 同时重申系统栏可见：本机分屏配对退出、主任务全屏回来时系统偶发把状态栏留在隐藏状态，
  * 回到前台/离开分屏时再 show() 一次把它拉回来。
  */
-fun applySystemBars(activity: Activity) {
+fun applySystemBars(activity: Activity, darkHeader: Boolean = false) {
     val night = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
     runCatching {
         WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
-            isAppearanceLightStatusBars = !night
+            // 新年档主页面顶栏是深朱砂底，状态栏图标必须用浅色；其余页面仍按日夜来
+            isAppearanceLightStatusBars = if (darkHeader) false else !night
             isAppearanceLightNavigationBars = !night
             show(WindowInsetsCompat.Type.systemBars())
         }

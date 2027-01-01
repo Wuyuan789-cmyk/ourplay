@@ -21,6 +21,7 @@
     <string name="appearance_system">跟随系统</string>
     <string name="appearance_day">白天</string>
     <string name="appearance_night">夜间</string>
+    <string name="appearance_new_year">新年</string>
     <string name="latency_ms">%1$d ms</string>
     <string name="latency_na">—</string>
     <string name="latency_probing">测速中</string>

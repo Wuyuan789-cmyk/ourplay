@@ -149,6 +149,8 @@ data class SettingsUiState(
     val reduceMotion: Boolean = false,
     /** 切页动画文案（滑动 / 淡入淡出）。 */
     val tabAnimText: String = "淡入淡出",
+    /** 节日主题开关：元旦/春节期间自动启用新年配色。 */
+    val seasonalTheme: Boolean = true,
     /** UDP 自检结果文案（空 = 还没测过）。 */
     val udpTestText: String = "未测试",
     /** DNS 泄漏自查结果文案。 */
@@ -191,6 +193,8 @@ class AppActions(
     val onReduceMotionToggle: () -> Unit,
     /** 切换底栏切页动画（滑动 ↔ 淡入淡出）。 */
     val onTabAnimToggle: () -> Unit,
+    /** 切换「节日主题」：元旦/春节期间自动启用新年配色。 */
+    val onSeasonalThemeToggle: () -> Unit,
     /** 运行 UDP 端到端自检。 */
     val onUdpTest: () -> Unit,
     /** 运行 DNS 泄漏自查。 */

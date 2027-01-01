@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -39,8 +38,7 @@ import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.SettingsUiState
 import com.callacat.ourplay.ui.SubscriptionQuotaUi
 import com.callacat.ourplay.ui.components.FirstRunTermsDialog
-import com.callacat.ourplay.ui.theme.FlClashDay
-import com.callacat.ourplay.ui.theme.FlClashNight
+import com.callacat.ourplay.ui.theme.currentPalette
 import com.callacat.ourplay.ui.theme.OurplayTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -148,6 +146,13 @@ class MainActivity : AppCompatActivity() {
             tabSlide = !tabSlide
             Appearance.setTabAnim(this, if (tabSlide) Appearance.TAB_SLIDE else Appearance.TAB_FADE)
             render()
+        },
+        onSeasonalThemeToggle = {
+            val before = Appearance.isNewYear(this)
+            Appearance.setSeasonalTheme(this, !Appearance.seasonalTheme(this))
+            render()
+            // 节日窗口内切换会直接换色板：AppCompat 不重建（日夜映射没变），自己重建一次
+            if (before != Appearance.isNewYear(this)) recreate()
         },
         onNodeRescan = {
             // 自定义节点下「刷新」重测该节点延迟，而不是重扫官方地区
@@ -525,11 +530,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 状态栏/导航栏配色：抽到 ui/theme/SystemBars.kt，方便其它页面共用。 */
-    private fun applySystemBars() = com.callacat.ourplay.ui.theme.applySystemBars(this)
-
-    private val isNight: Boolean
-        get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+    private fun applySystemBars() =
+        com.callacat.ourplay.ui.theme.applySystemBars(this, darkHeader = Appearance.isNewYear(this))
 
     private fun prefs() = getSharedPreferences("ourplay", MODE_PRIVATE)
 
@@ -568,7 +570,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 把运行时状态折算成一份 UI 状态（连接页 + 设置页）。所有判断都留在这一个函数里。 */
     private fun render() {
-        val palette = if (isNight) FlClashNight else FlClashDay
+        val palette = currentPalette(this)
         val core = OurplayRuntime.coreFlow.value
         val running = OurplayRuntime.running
         val healthy = OurplayRuntime.healthy
@@ -728,11 +730,19 @@ class MainActivity : AppCompatActivity() {
 
         settingsState = settingsState.copy(
             reduceMotion = reduceMotion,
+            seasonalTheme = Appearance.seasonalTheme(this),
             tabAnimText = if (tabSlide) "滑动" else "淡入淡出",
             routeText = RouteConfig.mode(this).label,
             permissions = buildPermissions(),
             perAppText = PerAppConfig.detail(this),
-            appearanceText = getString(Appearance.labelRes(Appearance.mode(this))),
+            appearanceText = if (Appearance.mode(this) != Appearance.MODE_NEW_YEAR &&
+                Appearance.isNewYear(this)
+            ) {
+                // 节日窗口内自动换成了新年配色，让「外观」这行说清楚，否则用户会以为档位没生效
+                getString(Appearance.labelRes(Appearance.mode(this))) + "（节日）"
+            } else {
+                getString(Appearance.labelRes(Appearance.mode(this)))
+            },
             modeText = if (mode == ConnMode.MODE_PORT) {
                 getString(R.string.mode_port_label, ConnMode.port(this))
             } else {
@@ -752,7 +762,7 @@ class MainActivity : AppCompatActivity() {
      * 已连接且健康时，选中地区改用隧道端到端 RTT（更真实）；其余地区用探测值。
      */
     private fun buildRegionItems(selectedReady: Boolean): List<RegionUi> {
-        val palette = if (isNight) FlClashNight else FlClashDay
+        val palette = currentPalette(this)
         return Regions.all(selectedSource).map { region ->
             val selected = region.code == selectedRegion.code
             val probing = region.code in probingRegions
@@ -1626,16 +1636,27 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- 外观
 
-    /** 三档切换：setDefaultNightMode 后 AppCompat 自动重建 Activity，无需重启 App；选择持久化在 Appearance。 */
+    /** 四档切换：setDefaultNightMode 后 AppCompat 自动重建 Activity，无需重启 App；选择持久化在 Appearance。 */
     private fun showAppearanceDialog() {
-        val modes = listOf(Appearance.MODE_SYSTEM, Appearance.MODE_DAY, Appearance.MODE_NIGHT)
+        val modes = listOf(
+            Appearance.MODE_SYSTEM,
+            Appearance.MODE_DAY,
+            Appearance.MODE_NIGHT,
+            Appearance.MODE_NEW_YEAR,
+        )
         val labels = modes.map { getString(Appearance.labelRes(it)) }.toTypedArray()
         val checked = modes.indexOf(Appearance.mode(this)).coerceAtLeast(0)
         AlertDialog.Builder(this)
             .setTitle(R.string.appearance_title)
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 dialog.dismiss()
-                Appearance.setMode(this, modes[which])
+                val mode = modes[which]
+                // 新年档与普通档之间切换不改日夜映射，AppCompat 不会自动重建，得自己重建一次
+                val paletteChanged = Appearance.isNewYear(this) != Appearance.usesNewYear(this, mode)
+                val nightChanged =
+                    Appearance.nightModeOf(mode) != Appearance.nightModeOf(Appearance.mode(this))
+                Appearance.setMode(this, mode)
+                if (paletteChanged && !nightChanged) recreate()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
@@ -88,13 +89,21 @@ fun NavigationDock(
                 animationSpec = if (reduce) snap() else spring(dampingRatio = 0.8f, stiffness = 300f),
                 label = "dock-lens",
             )
-            // 滑动胶囊 lens
+            // 滑动胶囊 lens（新年档：朱砂浅底 + 金边）
+            val festive = AppTheme.isNewYear
             Box(
                 modifier = Modifier
                     .offset(x = cellWidth * lensPos)
                     .size(width = cellWidth, height = 54.dp)
                     .clip(shape)
-                    .background(scheme.onSurface.copy(alpha = 0.08f)),
+                    .background(
+                        if (festive) AppTheme.bgCardSelected
+                        else scheme.onSurface.copy(alpha = 0.08f),
+                    )
+                    .then(
+                        if (festive) Modifier.border(1.dp, AppTheme.goldTrim.copy(alpha = 0.5f), shape)
+                        else Modifier,
+                    ),
             )
             Row(modifier = Modifier.fillMaxSize()) {
                 destinations.forEachIndexed { i, d ->

@@ -22,6 +22,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.MihomoApi
 import com.callacat.ourplay.MihomoEngine
 import com.callacat.ourplay.R
+import com.callacat.ourplay.ui.components.newYearCardBorder
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.EmptyState
 import com.callacat.ourplay.ui.components.PageHeader
@@ -53,11 +57,15 @@ fun ConnectionsScreen(onBack: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     var list by remember { mutableStateOf<List<MihomoApi.ConnectionUi>?>(null) }
     var running by remember { mutableStateOf(MihomoEngine.isRunning) }
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            running = MihomoEngine.isRunning
-            list = if (running) withContext(Dispatchers.IO) { MihomoApi.connections() } else null
-            delay(1500)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        // 退到后台就停：这条循环每 1.5s 打一次 mihomo REST，后台空转纯浪费电
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                running = MihomoEngine.isRunning
+                list = if (running) withContext(Dispatchers.IO) { MihomoApi.connections() } else null
+                delay(1500)
+            }
         }
     }
     Scaffold(
@@ -101,6 +109,7 @@ fun ConnectionsScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+                        border = newYearCardBorder(),
                     ) {
                         Column {
                             items.forEachIndexed { idx, c ->
