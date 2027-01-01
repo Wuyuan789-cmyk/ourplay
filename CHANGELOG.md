@@ -14,6 +14,9 @@
 
 ### Changed
 
+- 桌面图标跟随「新年」档：清单里两个 activity-alias（LauncherDefault / LauncherNewYear）
+  各带一个 LAUNCHER 入口，运行时只启用与外观档一致的那个（LauncherIcon.sync，DONT_KILL_APP）；
+  新年版是朱砂渐变底 + 鎏金盾牌（同一枚盾牌/闪电几何，改色不改造型），生成脚本同步扩展。
 - 分屏配对链路补过渡动画：PairingActivity 页内入场淡入上移；输入 ↔ 配对成功用 AnimatedContent
   （缩放 + 淡入，成功图标 spring 弹出）；「配对中」进度条淡入展开；状态行淡入淡出；共享页
   操作区（分屏配对 / 连接 ADB / 开始共享 / 共享中）改成垂直淡入 + 轻微位移的 AnimatedContent，

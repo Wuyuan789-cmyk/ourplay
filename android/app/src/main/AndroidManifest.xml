@@ -47,12 +47,37 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask" />
+
+        <!-- 桌面入口交给两个 activity-alias：普通档 / 新年档各一个，运行时只启用其中一个
+             （LauncherIcon.sync）——这样「新年」外观档能连带换桌面图标。 -->
+        <activity-alias
+            android:name=".LauncherDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherNewYear"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_newyear"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_newyear_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- 分屏配对专用：独立 taskAffinity，主界面任务不参与分屏（Shizuku PR #2726 结构）。
              配对页退出/成功时 finishAndRemoveTask，避免分屏根里残留半屏任务。 -->

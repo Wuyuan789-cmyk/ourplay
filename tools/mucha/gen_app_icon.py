@@ -17,6 +17,11 @@ SAFE = 33.0        # 安全区半径（66dp 直径，系统遮罩不会裁掉）
 BLUE = "#4C7DFF"          # 背景实色（Material 单色底）
 WHITE = "#FFFFFF"
 
+# 新年档：朱砂渐变底 + 鎏金盾牌（与新年色板 headerStart/headerEnd、goldTrim 同源）
+CINNABAR_START = "#B52924"
+CINNABAR_END = "#DE5A37"
+GOLD = "#FFE7B8"
+
 # 盾牌：平顶 + 3.5dp 圆角，两侧收腰后向下汇成圆底尖；所有点在安全区内
 # 闪电用 evenOdd 挖孔透出背景，上下两臂等粗（≈5.5dp），肩宽一档水平错位
 SHIELD = (
@@ -68,6 +73,39 @@ def gen_monochrome():
     )
 
 
+def gen_newyear_background():
+    """新年背景：朱砂斜向渐变（普通档是纯色，节日这套允许一层渐变）。"""
+    body = f'''    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="{W:g}"
+                android:endY="{W:g}">
+                <item android:offset="0" android:color="{CINNABAR_START}" />
+                <item android:offset="1" android:color="{CINNABAR_END}" />
+            </gradient>
+        </aapt:attr>
+    </path>'''
+    out = vector(body, "App 图标背景（新年·朱砂渐变）")
+    return out.replace(
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"',
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:aapt="http://schemas.android.com/aapt"',
+    )
+
+
+def gen_newyear_foreground():
+    """新年前景：同一枚盾牌，改成鎏金实色；闪电仍是负空间。"""
+    return vector(
+        f'''    <path
+        android:fillColor="{GOLD}"
+        android:fillType="evenOdd"
+        android:pathData="{SHIELD}" />''',
+        "App 图标前景（新年·鎏金盾牌 + 负空间闪电）",
+    )
+
+
 def write(path_, content):
     os.makedirs(os.path.dirname(path_), exist_ok=True)
     with open(path_, "w", encoding="utf-8") as f:
@@ -90,6 +128,22 @@ def main():
     )
     for name in ("ic_launcher", "ic_launcher_round"):
         write(os.path.join(RES, "mipmap-anydpi-v26", f"{name}.xml"), adaptive)
+
+    # ---- 新年档（activity-alias LauncherNewYear 用）----
+    write(os.path.join(RES, "drawable", "ic_launcher_background_newyear.xml"), gen_newyear_background())
+    write(os.path.join(RES, "drawable", "ic_launcher_foreground_newyear.xml"), gen_newyear_foreground())
+    write(os.path.join(RES, "drawable", "ic_launcher_monochrome_newyear.xml"), gen_monochrome())
+    festive = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- 自适应图标（新年档）：朱砂渐变底 + 鎏金盾牌 + 主题单色层 -->\n"
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@drawable/ic_launcher_background_newyear" />\n'
+        '    <foreground android:drawable="@drawable/ic_launcher_foreground_newyear" />\n'
+        '    <monochrome android:drawable="@drawable/ic_launcher_monochrome_newyear" />\n'
+        "</adaptive-icon>\n"
+    )
+    for name in ("ic_launcher_newyear", "ic_launcher_newyear_round"):
+        write(os.path.join(RES, "mipmap-anydpi-v26", f"{name}.xml"), festive)
 
 
 if __name__ == "__main__":

@@ -33,6 +33,7 @@ object Appearance {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_MODE, mode).apply()
         AppCompatDelegate.setDefaultNightMode(nightModeOf(mode))
+        LauncherIcon.sync(ctx)
     }
 
     fun nightModeOf(mode: String): Int = when (mode) {
@@ -58,6 +59,7 @@ object Appearance {
     fun setSeasonalTheme(ctx: Context, enabled: Boolean) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_SEASONAL, enabled).apply()
+        LauncherIcon.sync(ctx)
     }
 
     /**
@@ -108,6 +110,8 @@ class OurplayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppCompatDelegate.setDefaultNightMode(Appearance.nightModeOf(Appearance.mode(this)))
+        // 桌面图标跟外观档走：进程每次起来对一遍（含节日窗口自动启用的场景）
+        LauncherIcon.sync(this)
         applyNewYearWindowTheme()
         installCrashLogger()
         dev.shizzi.AppBridge.init(this)
