@@ -80,6 +80,7 @@ import com.callacat.ourplay.ui.RegionUi
 import com.callacat.ourplay.ui.ServiceProbeUi
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.DelayBadge
+import kotlinx.collections.immutable.ImmutableList
 import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.theme.AnimatedValueText
@@ -697,7 +698,7 @@ private fun ServiceProbeGrid(
 
 @Composable
 private fun NodeChips(
-    nodes: List<NodeItemUi>,
+    nodes: ImmutableList<NodeItemUi>,
     pinnedAddr: String,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -973,7 +974,7 @@ private fun SourceSwitch(
  */
 @Composable
 private fun RegionGrid(
-    regions: List<RegionUi>,
+    regions: ImmutableList<RegionUi>,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {

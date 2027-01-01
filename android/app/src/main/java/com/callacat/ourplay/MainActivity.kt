@@ -38,6 +38,8 @@ import com.callacat.ourplay.ui.SettingsUiState
 import com.callacat.ourplay.ui.SubscriptionQuotaUi
 import com.callacat.ourplay.ui.components.FirstRunTermsDialog
 import com.callacat.ourplay.ui.theme.currentPalette
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import com.callacat.ourplay.ui.theme.OurplayTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -290,7 +292,7 @@ class MainActivity : AppCompatActivity() {
                     if (!on) {
                         localIp = ""
                         exitIp = ""
-                        serviceProbes = emptyList()
+                        serviceProbes = persistentListOf()
                         probeAfterCurrent = false
                     } else {
                         probeRetriesLeft = 6
@@ -681,7 +683,7 @@ class MainActivity : AppCompatActivity() {
             buttonLabel = getString(buttonLabelRes),
             sessionText = session,
             refreshing = probingRegions.isNotEmpty(),
-            inlineNodes = buildInlineNodes(),
+            inlineNodes = buildInlineNodes().toImmutableList(),
             pinnedNodeAddr = selectedNode,
             inlineProbing = selectedRegion.code in probingRegions,
             nodeLatency = run {
@@ -717,13 +719,13 @@ class MainActivity : AppCompatActivity() {
                 subscriptions.firstOrNull { CustomNodeStore.belongsTo(node, it) }
                     ?.let { SubscriptionQuotaUi.from(it, System.currentTimeMillis()) }
             },
-            regions = buildRegionItems(selectedReady = core.ready && healthy),
+            regions = buildRegionItems(selectedReady = core.ready && healthy).toImmutableList(),
             source = selectedSource,
             portInfo = if (mode == ConnMode.MODE_PORT && connected) buildPortInfo() else null,
             portAuth = if (mode == ConnMode.MODE_PORT && connected) ConnMode.auth(this) else null,
             localIp = localIp,
             exitIp = exitIp,
-            serviceProbes = serviceProbes,
+            serviceProbes = serviceProbes.toImmutableList(),
             siteProbing = siteProbing,
         )
 
@@ -732,7 +734,7 @@ class MainActivity : AppCompatActivity() {
             seasonalTheme = Appearance.seasonalTheme(this),
             tabAnimText = if (tabSlide) "滑动" else "淡入淡出",
             routeText = RouteConfig.mode(this).label,
-            permissions = buildPermissions(),
+            permissions = buildPermissions().toImmutableList(),
             perAppText = PerAppConfig.detail(this),
             appearanceText = if (Appearance.mode(this) != Appearance.MODE_NEW_YEAR &&
                 Appearance.isNewYear(this)

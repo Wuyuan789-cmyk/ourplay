@@ -1,6 +1,8 @@
 package com.callacat.ourplay.ui
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 import androidx.compose.ui.graphics.Color
 import com.callacat.ourplay.OfficialSource
@@ -87,7 +89,7 @@ data class ConnectUiState(
     val portInfo: String? = null,
     /** 端口模式的 SOCKS5 认证口令（默认打码，点「显示」才明文）。 */
     val portAuth: String? = null,
-    val regions: List<RegionUi> = emptyList(),
+    val regions: ImmutableList<RegionUi> = persistentListOf(),
     /** 当前官方源（地区宫格上方的 OurPlay / CC 切换）。 */
     val source: OfficialSource = OfficialSource.OURPLAY,
     /** 会话行；空闲时为空串（不再显示「选择地区后点击连接」这类冗余提示）。 */
@@ -113,7 +115,7 @@ data class ConnectUiState(
     /** 数据面探测结果（true 通 / false 不通 / null 未知）——用于区分「内核 ready」与「真的能上网」。 */
     val dataPlaneOk: Boolean? = null,
     /** 连接页内联节点列表（当前地区的可用节点）。 */
-    val inlineNodes: List<NodeItemUi> = emptyList(),
+    val inlineNodes: ImmutableList<NodeItemUi> = persistentListOf(),
     /** 该地区是否正在测速（决定内联列表显示「测速中」还是「暂无」）。 */
     val inlineProbing: Boolean = false,
     val duration: String = "00:00:00",
@@ -124,7 +126,7 @@ data class ConnectUiState(
     /** 站外 IP：经代理的出口（节点所在地）。 */
     val exitIp: String = "",
     /** 站点连通性测试（Google / GitHub / YouTube / Cloudflare）。 */
-    val serviceProbes: List<ServiceProbeUi> = emptyList(),
+    val serviceProbes: ImmutableList<ServiceProbeUi> = persistentListOf(),
     /** 连通性测试进行中。 */
     val siteProbing: Boolean = false,
     /** 当前节点所属订阅的用量摘要（官方节点无订阅 = null）。 */
@@ -166,7 +168,7 @@ data class SettingsUiState(
     /** 当前分流模式名（全局代理 / 规则分流 / 全部直连）。 */
     val routeText: String = "全局代理",
     /** 权限检测：每项带上当前授权状态，进入设置页/回前台时刷新。 */
-    val permissions: List<PermissionUi> = emptyList(),
+    val permissions: ImmutableList<PermissionUi> = persistentListOf(),
 )
 
 /** 节点列表的一行（自动项 / 具体节点）。 */
