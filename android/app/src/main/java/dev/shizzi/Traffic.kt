@@ -3,6 +3,7 @@ package dev.shizzi
 import java.util.Locale
 import kotlin.math.roundToLong
 
+@androidx.compose.runtime.Immutable
 data class Traffic(val up: Long = 0, val down: Long = 0) {
 
     companion object {

@@ -1,10 +1,13 @@
 package com.callacat.ourplay.ui
 
+import androidx.compose.runtime.Immutable
+
 import androidx.compose.ui.graphics.Color
 import com.callacat.ourplay.OfficialSource
 import com.callacat.ourplay.SubscriptionExpiryNotifier
 
 /** 地区宫格的展示数据（延迟文本与颜色已算好，屏幕层不做业务判断）。 */
+@Immutable
 data class RegionUi(
     val code: String,
     val flag: String,
@@ -23,12 +26,14 @@ data class RegionUi(
 enum class ButtonMode { Idle, Connecting, Connected }
 
 /** 站点连通性测试的一条（Google / GitHub…）；latencyMs: null=未测, -1=超时。 */
+@Immutable
 data class ServiceProbeUi(
     val name: String,
     val latencyMs: Int? = null,
 )
 
 /** 当前节点所属订阅的用量摘要（连接页「当前节点」卡里的一行）。 */
+@Immutable
 data class SubscriptionQuotaUi(
     val name: String,
     /** 已用百分比（订阅未返回 total 时为 null = 未知）。 */
@@ -71,6 +76,7 @@ data class SubscriptionQuotaUi(
 }
 
 /** 连接页状态。 */
+@Immutable
 data class ConnectUiState(
     val statusText: String,
     val statusDotColor: Color,
@@ -126,6 +132,7 @@ data class ConnectUiState(
 )
 
 /** 设置页「权限」分组的一条：名称 / 用途 / 当前是否已授权。 */
+@Immutable
 data class PermissionUi(
     val key: String,
     val title: String,
@@ -137,6 +144,7 @@ data class PermissionUi(
 )
 
 /** 设置页状态。 */
+@Immutable
 data class SettingsUiState(
     val perAppText: String,
     val appearanceText: String,
@@ -162,6 +170,7 @@ data class SettingsUiState(
 )
 
 /** 节点列表的一行（自动项 / 具体节点）。 */
+@Immutable
 data class NodeItemUi(
     val isp: String,
     val addr: String,
@@ -171,6 +180,7 @@ data class NodeItemUi(
 )
 
 /** 分应用代理页的一条应用（图标在后台解码好再传进来）。 */
+@Immutable
 data class AppItemUi(
     val pkg: String,
     val label: String,

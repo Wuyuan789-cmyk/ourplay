@@ -14,6 +14,15 @@
 
 ### Changed
 
+- 动画与重组性能（不升级工具链）：
+  - UI 状态类标 `@Immutable`，`SessionUiState.clients` 改用 `ImmutableList`——Kotlin 1.9 没有
+    strong skipping，带 `List` 参数的可组合在父级重组时无法跳过，共享页每秒轮询会带着整页重跑。
+  - 设备列表每行的流量文本去掉 `AnimatedValueText`（N 台设备 = 每秒 N 次过渡），速率卡保留。
+  - 新年顶栏：宫灯摆动改为 `State<Float>` 在绘制阶段读取（之前每帧重组整个顶栏），祥云/星点
+    路径用 `drawWithCache` 缓存。
+  - 诊断日志 `LazyColumn` 行补 `key`。
+  - 引入 `compose-lint-checks:1.3.1`（lint 8.5 能用 1.4.x 之前的版本）+ `lint.xml` 只保留稳定性
+    检查，`ComposeUnstableCollections` 现在会在 lint 报告里提示剩下的 15 处 `List` 参数。
 - 桌面图标跟随「新年」档：清单里两个 activity-alias（LauncherDefault / LauncherNewYear）
   各带一个 LAUNCHER 入口，运行时只启用与外观档一致的那个（LauncherIcon.sync，DONT_KILL_APP）；
   新年版是朱砂渐变底 + 鎏金盾牌；外廓沿用普通版（36×45，1:1.25），内部按黄金比分割

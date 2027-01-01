@@ -5,6 +5,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -140,7 +141,7 @@ class SessionService : Service() {
                     lastTraffic = updated.traffic
                     lastSampleMs = nowMs
                     lastClients = clientSpeeds
-                    updated.copy(speed = speed, clients = clients)
+                    updated.copy(speed = speed, clients = clients.toImmutableList())
                 }
                 if (internalState.value.status == UiStatus.READY || internalState.value.status == UiStatus.ERROR) {
                     statusPoller.stop()

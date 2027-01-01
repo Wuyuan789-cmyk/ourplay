@@ -312,7 +312,7 @@ private fun LogSectionCard(title: String, body: String) {
                         .padding(horizontal = D.cardPad),
                     contentPadding = PaddingValues(vertical = D.s8),
                 ) {
-                    itemsIndexed(lines) { index, line ->
+                    itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
                         Text(
                             text = line,
                             style = logStyle,

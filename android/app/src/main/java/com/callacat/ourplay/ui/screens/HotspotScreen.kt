@@ -806,7 +806,9 @@ private fun ClientRow(client: ClientInfo) {
         }
         Spacer(Modifier.width(D.s8))
         Column(horizontalAlignment = Alignment.End) {
-            AnimatedValueText(
+            // 每台设备每 1s 更新一次流量：这里刻意不用 AnimatedValueText ——
+            // N 台设备就是每秒 N 次 AnimatedContent 过渡，是共享页最没必要的开销
+            Text(
                 text = "↓ ${Traffic.format(client.down)}  ↑ ${Traffic.format(client.up)}",
                 color = scheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium,

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    compose-lints（com.slack.lint.compose:compose-lint-checks）的规则取舍。
+
+    这个工程是一人维护的单模块 App，屏幕级可组合直接吃 UiState、不对外暴露 modifier，
+    也没有拆组件库的打算 —— 所以接口风格类规则（modifier 参数位置/缺失、参数顺序、
+    CompositionLocal 使用）全部降级忽略；只保留真正影响性能与正确性的检查：
+      - ComposeUnstableCollections：带 List 参数的可组合在 Kotlin 1.9 下无法跳过重组
+      - ComposeModifierReused 在本工程的分支早返回写法里会误报（modifier 只走一个分支），关掉
+-->
+<lint>
+    <issue id="ComposeModifierMissing" severity="ignore" />
+    <issue id="ComposeModifierWithoutDefault" severity="ignore" />
+    <issue id="ComposeParameterOrder" severity="ignore" />
+    <issue id="ComposeCompositionLocalUsage" severity="ignore" />
+    <issue id="ComposeModifierReused" severity="ignore" />
+</lint>

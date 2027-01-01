@@ -1,13 +1,18 @@
 package dev.shizzi
 
+import androidx.compose.runtime.Immutable
 import dev.shizzi.adb.AdbAccess
 import dev.shizzi.adb.ShellRpc
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
 enum class UiStatus { READY, LOADING, CONNECTED, PAUSED, ERROR }
 
 /** 一台接入热点的客户端：datapath 统计的流量 + ARP 表里的 MAC。 */
+@Immutable
 data class ClientInfo(
     val ip: String,
     val mac: String,
@@ -20,6 +25,13 @@ data class ClientInfo(
     val hostname: String = "",
 )
 
+/**
+ * 共享会话的 UI 状态（每秒由轮询刷新）。
+ *
+ * `@Immutable` + [ImmutableList] 是给 Compose 的稳定性承诺：Kotlin 1.9 没有 strong skipping，
+ * 参数里带 `List` 会被判成不稳定，父级一重组这个状态的所有消费者就跟着重组。
+ */
+@Immutable
 data class SessionUiState(
     val status: UiStatus = UiStatus.READY,
     val isBusy: Boolean = false,
@@ -30,7 +42,7 @@ data class SessionUiState(
     val isVpnBypassed: Boolean = false,
 
     val clientCount: Int = 0,
-    val clients: List<ClientInfo> = emptyList(),
+    val clients: ImmutableList<ClientInfo> = persistentListOf(),
 
     val traffic: Traffic = Traffic(),
     val speed: Traffic = Traffic(),
@@ -38,9 +50,9 @@ data class SessionUiState(
 )
 
 /** 解析 status JSON 里的 clients 数组。 */
-fun parseClients(json: String?): List<ClientInfo> {
-    if (json.isNullOrBlank()) return emptyList()
-    val entries = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return emptyList()
+fun parseClients(json: String?): ImmutableList<ClientInfo> {
+    if (json.isNullOrBlank()) return persistentListOf()
+    val entries = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return persistentListOf()
     val result = mutableListOf<ClientInfo>()
     for (i in 0 until entries.length()) {
         val entry = entries.optJSONObject(i) ?: continue
@@ -55,7 +67,7 @@ fun parseClients(json: String?): List<ClientInfo> {
             idleMs = entry.optLong("idleMs"),
         )
     }
-    return result
+    return result.toImmutableList()
 }
 
 fun SessionUiState.applyOutcome(outcome: Result<String>): SessionUiState {
@@ -71,7 +83,7 @@ fun SessionUiState.applyOutcome(outcome: Result<String>): SessionUiState {
             isVpnBound = false,
             isVpnBypassed = false,
             clientCount = 0,
-            clients = emptyList(),
+            clients = persistentListOf(),
             traffic = Traffic(),
             speed = Traffic(),
         )
@@ -93,7 +105,7 @@ fun SessionUiState.applyOutcome(outcome: Result<String>): SessionUiState {
         isVpnBound = parsed?.optBoolean("isVpnBound") == true,
         isVpnBypassed = parsed?.optBoolean("isVpnBypassed") == true,
         clientCount = parsed?.optInt("clientCount") ?: 0,
-        clients = if (nextStatus == UiStatus.CONNECTED) parseClients(parsed?.optString("clients")) else emptyList(),
+        clients = if (nextStatus == UiStatus.CONNECTED) parseClients(parsed?.optString("clients")) else persistentListOf(),
         traffic = Traffic(
             up = parsed?.optLong("bytesUp") ?: 0,
             down = parsed?.optLong("bytesDown") ?: 0,

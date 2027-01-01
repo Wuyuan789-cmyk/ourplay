@@ -6,14 +6,18 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -24,16 +28,20 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
 
-/** 宫灯摆动角（度）；减少动效时恒为 0，灯保持静止。 */
+/**
+ * 宫灯摆动角（度）。返回 [State]：调用方必须在绘制阶段读 `value`，
+ * 否则每帧都会重组整个顶栏（Row/Text/药丸全部跟着重跑）。
+ */
 @Composable
-fun rememberLanternSway(reduceMotion: Boolean): Float {
-    if (reduceMotion) return 0f
+fun rememberLanternSway(reduceMotion: Boolean): State<Float> {
+    if (reduceMotion) return remember { mutableStateOf(0f) }
     val transition = rememberInfiniteTransition(label = "lantern-sway")
-    val angle by transition.animateFloat(
+    return transition.animateFloat(
         initialValue = -2.2f,
         targetValue = 2.2f,
         animationSpec = infiniteRepeatable(
@@ -42,12 +50,10 @@ fun rememberLanternSway(reduceMotion: Boolean): Float {
         ),
         label = "sway",
     )
-    return angle
 }
 
-/** 祥云：两段中式云头曲线，只用描边，低透明度压在渐变顶上。 */
-fun DrawScope.drawAuspiciousClouds(color: Color) {
-    val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+/** 祥云路径：只跟尺寸有关，调用方用 drawWithCache 缓存，别每帧重建。 */
+fun cloudPaths(size: Size): List<Path> {
     val left = Path().apply {
         moveTo(-12f, size.height * 0.84f)
         cubicTo(
@@ -61,8 +67,6 @@ fun DrawScope.drawAuspiciousClouds(color: Color) {
             size.width * 0.48f, size.height * 0.84f,
         )
     }
-    drawPath(left, color = color, style = stroke)
-
     val right = Path().apply {
         moveTo(size.width * 0.52f, size.height * 0.92f)
         cubicTo(
@@ -76,25 +80,24 @@ fun DrawScope.drawAuspiciousClouds(color: Color) {
             size.width + 12f, size.height * 0.66f,
         )
     }
-    drawPath(right, color = color.copy(alpha = color.alpha * 0.85f), style = stroke)
+    return listOf(left, right)
 }
 
-/** 金色四芒星点：只用三颗，避免变成"满天星"。 */
-fun DrawScope.drawGoldSparkles(color: Color) {
-    fun star(cx: Float, cy: Float, r: Float) {
-        val path = Path().apply {
-            moveTo(cx, cy - r)
-            quadraticBezierTo(cx, cy, cx + r, cy)
-            quadraticBezierTo(cx, cy, cx, cy + r)
-            quadraticBezierTo(cx, cy, cx - r, cy)
-            quadraticBezierTo(cx, cy, cx, cy - r)
-            close()
-        }
-        drawPath(path, color = color)
+/** 金色四芒星点：三颗就够，同样交给调用方缓存（dp→px 需要 Density 上下文）。 */
+fun Density.sparklePaths(size: Size): List<Path> {
+    fun star(cx: Float, cy: Float, r: Float) = Path().apply {
+        moveTo(cx, cy - r)
+        quadraticBezierTo(cx, cy, cx + r, cy)
+        quadraticBezierTo(cx, cy, cx, cy + r)
+        quadraticBezierTo(cx, cy, cx - r, cy)
+        quadraticBezierTo(cx, cy, cx, cy - r)
+        close()
     }
-    star(size.width * 0.58f, size.height * 0.26f, 4.0.dp.toPx())
-    star(size.width * 0.81f, size.height * 0.72f, 2.4.dp.toPx())
-    star(size.width * 0.36f, size.height * 0.62f, 3.0.dp.toPx())
+    return listOf(
+        star(size.width * 0.58f, size.height * 0.26f, 4.0.dp.toPx()),
+        star(size.width * 0.81f, size.height * 0.72f, 2.4.dp.toPx()),
+        star(size.width * 0.36f, size.height * 0.62f, 3.0.dp.toPx()),
+    )
 }
 
 /**
@@ -195,40 +198,55 @@ fun NewYearHeaderBackdrop(
             .background(Brush.horizontalGradient(gradient))
             .then(modifier),
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            drawAuspiciousClouds(palette.goldTrim.copy(alpha = if (palette.isNight) 0.16f else 0.20f))
-            drawGoldSparkles(palette.goldTrim.copy(alpha = if (palette.isNight) 0.50f else 0.65f))
-            // 宫灯位置随宽度自适应：窄屏（<360dp）不画，免得和标题/状态药丸挤在一起；
-            // 宽屏也不越过右侧 200dp 保留区（状态药丸、二级页的 actions 都在那儿）。
-            if (size.width >= 360.dp.toPx()) {
+        Spacer(
+            Modifier.matchParentSize().drawWithCache {
+                val cloudColor = palette.goldTrim.copy(alpha = if (palette.isNight) 0.16f else 0.20f)
+                val sparkleColor = palette.goldTrim.copy(alpha = if (palette.isNight) 0.50f else 0.65f)
+                val lineColor = palette.goldTrim.copy(alpha = 0.55f)
+                val clouds = cloudPaths(size)
+                val sparkles = sparklePaths(size)
+                val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                // 宫灯位置随宽度自适应：窄屏（<360dp）不画，免得和标题/状态药丸挤在一起；
+                // 宽屏也不越过右侧 200dp 保留区（状态药丸、二级页的 actions 都在那儿）。
+                val showLanterns = size.width >= 360.dp.toPx()
                 val maxX = size.width - 200.dp.toPx()
-                val scale = (size.width / 400.dp.toPx()).coerceIn(0.85f, 1.25f)
-                drawPalaceLantern(
-                    anchor = Offset((size.width * 0.41f).coerceAtMost(maxX - 20.dp.toPx()), 0f),
-                    cordLength = size.height * 0.14f,
-                    bodyWidth = 18.dp.toPx() * scale,
-                    bodyHeight = 22.dp.toPx() * scale,
-                    swayDegrees = sway,
-                    gold = palette.goldTrim,
-                    isDark = palette.isNight,
-                )
-                drawPalaceLantern(
-                    anchor = Offset((size.width * 0.49f).coerceAtMost(maxX), 0f),
-                    cordLength = size.height * 0.26f,
-                    bodyWidth = 13.dp.toPx() * scale,
-                    bodyHeight = 16.dp.toPx() * scale,
-                    swayDegrees = -sway * 0.8f,
-                    gold = palette.goldTrim,
-                    isDark = palette.isNight,
-                )
-            }
-            drawLine(
-                color = palette.goldTrim.copy(alpha = 0.55f),
-                start = Offset(0f, size.height - 1f),
-                end = Offset(size.width, size.height - 1f),
-                strokeWidth = 1.5.dp.toPx(),
-            )
-        }
+                val lanternScale = (size.width / 400.dp.toPx()).coerceIn(0.85f, 1.25f)
+                val x1 = (size.width * 0.41f).coerceAtMost(maxX - 20.dp.toPx())
+                val x2 = (size.width * 0.49f).coerceAtMost(maxX)
+                onDrawBehind {
+                    clouds.forEach { drawPath(it, cloudColor, style = stroke) }
+                    sparkles.forEach { drawPath(it, sparkleColor) }
+                    if (showLanterns) {
+                        // 在绘制阶段读动画值：只重绘，不重组
+                        val degrees = sway.value
+                        drawPalaceLantern(
+                            anchor = Offset(x1, 0f),
+                            cordLength = size.height * 0.14f,
+                            bodyWidth = 18.dp.toPx() * lanternScale,
+                            bodyHeight = 22.dp.toPx() * lanternScale,
+                            swayDegrees = degrees,
+                            gold = palette.goldTrim,
+                            isDark = palette.isNight,
+                        )
+                        drawPalaceLantern(
+                            anchor = Offset(x2, 0f),
+                            cordLength = size.height * 0.26f,
+                            bodyWidth = 13.dp.toPx() * lanternScale,
+                            bodyHeight = 16.dp.toPx() * lanternScale,
+                            swayDegrees = -degrees * 0.8f,
+                            gold = palette.goldTrim,
+                            isDark = palette.isNight,
+                        )
+                    }
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(0f, size.height - 1f),
+                        end = Offset(size.width, size.height - 1f),
+                        strokeWidth = 1.5.dp.toPx(),
+                    )
+                }
+            },
+        )
         content()
     }
 }
