@@ -38,6 +38,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +82,7 @@ fun PerAppScreen(
     val whitelist = mode == PerAppConfig.MODE_WHITELIST
     // 搜索与分组由本页持有，切回全量再切回来时保留用户的选择。
     var query by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf(0) }
+    var group by remember { mutableIntStateOf(0) }
     // 搜索条默认收起（顶栏搜索图标切换）：头部只留模式切换和分组，列表更早露出
     var searching by remember { mutableStateOf(false) }
 

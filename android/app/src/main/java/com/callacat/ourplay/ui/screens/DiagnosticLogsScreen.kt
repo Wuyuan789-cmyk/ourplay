@@ -40,6 +40,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,8 +81,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 @Composable
 fun DiagnosticLogsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var refresh by remember { mutableStateOf(0) }
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var confirmClear by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }

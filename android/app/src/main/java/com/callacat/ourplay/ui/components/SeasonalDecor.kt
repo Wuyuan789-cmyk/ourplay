@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -39,7 +39,7 @@ import com.callacat.ourplay.ui.theme.AppTheme
  */
 @Composable
 fun rememberLanternSway(reduceMotion: Boolean): State<Float> {
-    if (reduceMotion) return remember { mutableStateOf(0f) }
+    if (reduceMotion) return remember { mutableFloatStateOf(0f) }
     val transition = rememberInfiniteTransition(label = "lantern-sway")
     return transition.animateFloat(
         initialValue = -2.2f,

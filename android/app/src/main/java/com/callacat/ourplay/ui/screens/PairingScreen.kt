@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,7 +72,7 @@ fun PairingScreen() {
     val reduce = AppReduceMotion
     var code by remember { mutableStateOf("") }
     var submittedCode by remember { mutableStateOf<String?>(null) }
-    var submittedRevision by remember { mutableStateOf(-1L) }
+    var submittedRevision by remember { mutableLongStateOf(-1L) }
 
     // 配对码满 6 位自动提交一次：失败后 busy 翻回 false 不能再自动重提（否则 30ms 一次连打），
     // 只有改码或端口变了（revision 递增，说明重新发现了当前配对端口）才允许再次自动提交

@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -118,7 +119,7 @@ fun HotspotScreen(
     val shareBusy = session.status == UiStatus.LOADING
     val pairingStage = !adb.paired || pairing.active
     // 点过「开始共享」后的短窗口内错误才算「这次尝试的失败」；更早的旧错误不再展示
-    var lastShareClickAt by remember { mutableStateOf(0L) }
+    var lastShareClickAt by remember { mutableLongStateOf(0L) }
     val shareErrorFresh = lastShareClickAt > 0 &&
         SystemClock.elapsedRealtime() - lastShareClickAt < 10_000L
     val showShareError = session.lastError.isNotBlank() &&
