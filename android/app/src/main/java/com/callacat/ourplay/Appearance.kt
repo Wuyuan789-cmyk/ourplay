@@ -89,6 +89,21 @@ object Appearance {
     }
 }
 
+/** 应用是否在前台：自定义样式的 Toast 在后台会被系统忽略，只能退回系统 Toast。 */
+object AppVisibility {
+    private val started = java.util.concurrent.atomic.AtomicInteger(0)
+
+    val foreground: Boolean get() = started.get() > 0
+
+    fun onActivityStarted() {
+        started.incrementAndGet()
+    }
+
+    fun onActivityStopped() {
+        started.decrementAndGet()
+    }
+}
+
 class OurplayApp : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -113,10 +128,14 @@ class OurplayApp : Application() {
 
             // 其余回调只为满足接口：这里只关心「创建前换主题」这一件事。
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityStarted(activity: Activity) {
+                AppVisibility.onActivityStarted()
+            }
             override fun onActivityResumed(activity: Activity) = Unit
             override fun onActivityPaused(activity: Activity) = Unit
-            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) {
+                AppVisibility.onActivityStopped()
+            }
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })

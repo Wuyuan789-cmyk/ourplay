@@ -69,26 +69,11 @@ object MihomoEngine {
             "Basic " + android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.NO_WRAP)
         }
 
-    /**
-     * 给「经混合端口出网」的 HttpURLConnection 装代理认证。
-     *
-     * 探测的目标都是 HTTPS，Java 走的是 CONNECT 隧道：自己在请求上设的 Proxy-Authorization
-     * 不会带到 CONNECT 里，只能靠 407 之后由 Authenticator 补凭据。这里装在进程级，但只对
-     * 127.0.0.1:混合端口 的 PROXY 认证应答，其它请求一律交回默认实现。
-     */
-    private fun installProxyAuthenticator() {
+    /** 混合端口的用户名/密码（供 [ProxyFetch] 走 SOCKS5 认证）；未连接返回 null。 */
+    fun proxyLogin(): Pair<String, String>? {
         val credentials = proxyCredentials
-        if (credentials.isEmpty()) return
-        val user = credentials.substringBefore(':')
-        val password = credentials.substringAfter(':', "")
-        java.net.Authenticator.setDefault(object : java.net.Authenticator() {
-            override fun getPasswordAuthentication(): java.net.PasswordAuthentication? {
-                if (requestorType != RequestorType.PROXY) return null
-                if (requestingPort != MIXED_PORT) return null
-                if (requestingHost != "127.0.0.1" && requestingHost != "localhost") return null
-                return java.net.PasswordAuthentication(user, password.toCharArray())
-            }
-        })
+        if (credentials.isEmpty()) return null
+        return credentials.substringBefore(':') to credentials.substringAfter(':', "")
     }
 
     val isRunning: Boolean get() = running
@@ -135,7 +120,6 @@ object MihomoEngine {
         currentNodeName = node.name
         apiSecret = java.util.UUID.randomUUID().toString().replace("-", "")
         proxyCredentials = "ourplay:" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
-        installProxyAuthenticator()
         val configPath = try {
             writeConfig(ctx, node)
         } catch (e: Throwable) {
@@ -163,7 +147,6 @@ object MihomoEngine {
         currentNodeName = "PROXY"
         apiSecret = java.util.UUID.randomUUID().toString().replace("-", "")
         proxyCredentials = "ourplay:" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
-        installProxyAuthenticator()
         val configPath = try {
             val f = File(ctx.filesDir, ".ourplay/$CONFIG")
             f.parentFile?.mkdirs()
@@ -191,7 +174,6 @@ object MihomoEngine {
 
     fun stop(ctx: Context) {
         if (running) runCatching { MihomoNative.stop() }
-        runCatching { java.net.Authenticator.setDefault(null) }
         running = false
         healthy = false
         runCatching { MihomoNative.setVpn(null) }

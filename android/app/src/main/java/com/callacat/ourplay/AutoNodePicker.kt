@@ -1,10 +1,6 @@
 package com.callacat.ourplay
 
 import android.util.Log
-import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.Proxy
-import java.net.URL
 
 /**
  * 自动选优的带宽复选。
@@ -68,33 +64,6 @@ object AutoNodePicker {
     }
 
     /** 经混合端口下载 256KB 的实测吞吐（bytes/s）；失败返回 0。 */
-    private fun measureBytesPerSec(): Long {
-        val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", MihomoEngine.MIXED_PORT))
-        val conn = runCatching { URL(DOWNLOAD_URL).openConnection(proxy) as HttpURLConnection }
-            .getOrNull() ?: return 0
-        conn.connectTimeout = 6000
-        conn.readTimeout = 6000
-        MihomoEngine.proxyAuthHeader?.let { conn.setRequestProperty("Proxy-Authorization", it) }
-        return try {
-            if (conn.responseCode !in 200..299) return 0
-            val start = System.nanoTime()
-            var total = 0L
-            conn.inputStream.use { input ->
-                val buffer = ByteArray(16 * 1024)
-                while (total < TARGET_BYTES) {
-                    val read = input.read(buffer)
-                    if (read <= 0) break
-                    total += read
-                }
-            }
-            if (total <= 0) return 0
-            val elapsedMs = ((System.nanoTime() - start) / 1_000_000).coerceAtLeast(1)
-            total * 1000 / elapsedMs
-        } catch (e: Throwable) {
-            Log.d(TAG, "带宽复选: 下载失败 $e")
-            0
-        } finally {
-            runCatching { conn.disconnect() }
-        }
-    }
+    private fun measureBytesPerSec(): Long =
+        ProxyFetch.downloadBytesPerSec(DOWNLOAD_URL, TARGET_BYTES)
 }

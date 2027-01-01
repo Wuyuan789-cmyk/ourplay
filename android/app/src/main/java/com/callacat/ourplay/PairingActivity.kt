@@ -39,11 +39,10 @@ class PairingActivity : AppCompatActivity() {
                     androidx.activity.compose.PredictiveBackHandler { progress ->
                         progress.collect { }
                         if (isInMultiWindowMode) {
-                            android.widget.Toast.makeText(
+                            AppToast.show(
                                 this@PairingActivity,
                                 "配对完成后在设置页按返回退出，应用会自动回来",
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                            )
                         } else {
                             finish()
                         }

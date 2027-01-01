@@ -3,7 +3,6 @@ package com.callacat.ourplay.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.callacat.ourplay.AppToast
 import com.callacat.ourplay.ui.components.PageHeader
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.SectionCard
@@ -395,5 +395,5 @@ private fun LicenseTextDialog(title: String, asset: String, onClose: () -> Unit)
 private fun openInBrowser(ctx: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { ctx.startActivity(intent) }
-        .onFailure { Toast.makeText(ctx, "没有可打开该链接的应用", Toast.LENGTH_SHORT).show() }
+        .onFailure { AppToast.show(ctx, "没有可打开该链接的应用") }
 }

@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -154,7 +153,7 @@ class PerAppProxyActivity : AppCompatActivity() {
         OurplayRuntime.stop()
         // stopService → onDestroy 是异步的，留出 tun 释放的时间再重建
         handler.postDelayed({ OurplayVpnService.start(this, region, node) }, 600)
-        Toast.makeText(this, "已重启 VPN 生效", Toast.LENGTH_SHORT).show()
+        AppToast.show(this, "已重启 VPN 生效")
     }
 
     companion object {

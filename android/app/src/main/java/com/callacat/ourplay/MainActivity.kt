@@ -15,7 +15,6 @@ import android.provider.Settings
 import android.text.InputType
 import android.util.Log
 import android.widget.EditText
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
@@ -114,7 +113,7 @@ class MainActivity : AppCompatActivity() {
             render()
             // 切换节点需要重连才生效
             if (isOn()) {
-                Toast.makeText(this, "已切换，断开重连后生效", Toast.LENGTH_SHORT).show()
+                AppToast.show(this, "已切换，断开重连后生效")
             }
         },
         onAutoSelect = {
@@ -123,7 +122,7 @@ class MainActivity : AppCompatActivity() {
             nodeStats = NodeStatsStore.load(this)
             render()
             if (isOn()) {
-                Toast.makeText(this, "已切换，断开重连后生效", Toast.LENGTH_SHORT).show()
+                AppToast.show(this, "已切换，断开重连后生效")
             }
         },
         onCustomDelete = { node ->
@@ -271,17 +270,17 @@ class MainActivity : AppCompatActivity() {
                 OurplayVpnService.ACTION_VPN_CONFLICT -> runOnUiThread {
                     wantVpn = false
                     render()
-                    Toast.makeText(this@MainActivity, R.string.status_conflict, Toast.LENGTH_LONG).show()
+                    AppToast.show(this@MainActivity, R.string.status_conflict, long = true)
                 }
                 OurplayVpnService.ACTION_VPN_REVOKED -> runOnUiThread {
                     wantVpn = false
                     render()
-                    Toast.makeText(this@MainActivity, R.string.status_revoked, Toast.LENGTH_SHORT).show()
+                    AppToast.show(this@MainActivity, R.string.status_revoked)
                 }
                 OurplayVpnService.ACTION_CORE_FAILED -> runOnUiThread {
                     wantVpn = false
                     render()
-                    Toast.makeText(this@MainActivity, R.string.status_error, Toast.LENGTH_LONG).show()
+                    AppToast.show(this@MainActivity, R.string.status_error, long = true)
                 }
                 OurplayVpnService.ACTION_VPN_STATE -> runOnUiThread {
                     val on = intent.getBooleanExtra("on", false)
@@ -307,11 +306,11 @@ class MainActivity : AppCompatActivity() {
                 OurplayVpnService.ACTION_FAIL_OPEN -> runOnUiThread {
                     wantVpn = false
                     render()
-                    Toast.makeText(
+                    AppToast.show(
                         this@MainActivity,
                         "隧道长时间不通，已自动断开以恢复网络",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                        long = true,
+                    )
                 }
             }
         }
@@ -433,11 +432,11 @@ class MainActivity : AppCompatActivity() {
                     selectedNode = ""
                     render()
                 }
-                Toast.makeText(
+                AppToast.show(
                     this@MainActivity,
                     getString(R.string.node_fallback, addr),
-                    Toast.LENGTH_LONG,
-                ).show()
+                    long = true,
+                )
             }
         }
         applySystemBars()
@@ -564,7 +563,7 @@ class MainActivity : AppCompatActivity() {
         prefs().edit().putString(OurplayVpnService.PREF_NODE, addr).apply()
         render()
         if (isOn()) {
-            Toast.makeText(this, "已切换节点，重连后生效", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "已切换节点，重连后生效")
         }
     }
 
@@ -938,7 +937,7 @@ class MainActivity : AppCompatActivity() {
         if (siteProbing) return
         val proxy = localProxy()
         if (proxy == null) {
-            if (manual) Toast.makeText(this, "连接后才能测试", Toast.LENGTH_SHORT).show()
+            if (manual) AppToast.show(this, "连接后才能测试")
             return
         }
         siteProbing = true
@@ -1000,8 +999,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fetchExitIp(proxy: Proxy): String? {
-        val text = fetchHttpText(EXIT_IP_URL, proxy)?.trim() ?: return null
-        return if (IPV4.matches(text)) text else null
+        // mihomo 的混合端口要认证，HTTPS 走 CONNECT 时设不了 Proxy-Authorization：
+        // 统一改走自己的 SOCKS5 通道（ProxyFetch），端口模式仍用原来的 SOCKS 代理路径。
+        val text = if (MihomoEngine.isRunning) {
+            ProxyFetch.httpsGet(EXIT_IP_URL)?.body?.trim()
+        } else {
+            fetchHttpText(EXIT_IP_URL, proxy)?.trim()
+        }
+        return if (text != null && IPV4.matches(text)) text else null
     }
 
     private fun fetchHttpText(url: String, proxy: Proxy? = null, timeoutMs: Int = 5000): String? = runCatching {
@@ -1009,10 +1014,6 @@ class MainActivity : AppCompatActivity() {
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = false
-        // mihomo 混合端口带认证：不带这个头会直接 407
-        if (proxy != null) {
-            MihomoEngine.proxyAuthHeader?.let { conn.setRequestProperty("Proxy-Authorization", it) }
-        }
         try {
             if (conn.responseCode in 200..399) {
                 conn.inputStream.bufferedReader().use { it.readText().take(4096) }
@@ -1025,13 +1026,20 @@ class MainActivity : AppCompatActivity() {
     }.onFailure { android.util.Log.w("ourplay-main", "fetchHttpText $url 失败: $it") }.getOrNull()
 
     /** 到站点完成一次请求的总耗时（TCP+TLS+HTTP，经本地代理）；超时/失败返回 -1。 */
-    private fun probeSiteLatency(url: String, proxy: Proxy, timeoutMs: Int = 5000): Int = runCatching {
+    private fun probeSiteLatency(url: String, proxy: Proxy, timeoutMs: Int = 5000): Int {
+        if (MihomoEngine.isRunning) {
+            val response = ProxyFetch.httpsGet(url, timeoutMs) ?: return -1
+            return if (response.code in 200..399) response.elapsedMs.toInt() else -1
+        }
+        return probeSiteLatencyViaProxy(url, proxy, timeoutMs)
+    }
+
+    private fun probeSiteLatencyViaProxy(url: String, proxy: Proxy, timeoutMs: Int): Int = runCatching {
         val start = SystemClock.elapsedRealtime()
         val conn = URL(url).openConnection(proxy) as HttpURLConnection
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = false
-        MihomoEngine.proxyAuthHeader?.let { conn.setRequestProperty("Proxy-Authorization", it) }
         try {
             if (conn.responseCode in 200..399) {
                 (SystemClock.elapsedRealtime() - start).toInt()
@@ -1098,11 +1106,11 @@ class MainActivity : AppCompatActivity() {
                     )
                     nodeSampleFails = 0
                     onStopClicked()
-                    Toast.makeText(
+                    AppToast.show(
                         this@MainActivity,
                         "节点已失效，已自动断开；请在「节点」页换一个",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                        long = true,
+                    )
                 }
                 return@launch
             }
@@ -1126,7 +1134,7 @@ class MainActivity : AppCompatActivity() {
     private fun addSubscription(name: String, url: String, intervalHours: Int) {
         val clean = url.trim()
         if (clean.isBlank()) {
-            Toast.makeText(this, "订阅链接不能为空", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "订阅链接不能为空")
             return
         }
         val profile = SubscriptionProfile(
@@ -1153,7 +1161,7 @@ class MainActivity : AppCompatActivity() {
             OurplayVpnService.appendLog(
                 "subscription ${DiagnosticLogs.redactUrl(profile.url)}: ${result.message}",
             )
-            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+            AppToast.show(this@MainActivity, result.message)
             // 更新后 expire 可能变了（续费/新档），立刻按新值查一次提醒
             SubscriptionExpiryNotifier.check(this@MainActivity, subscriptions)
         }
@@ -1163,7 +1171,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateAllSubscriptions() {
         val due = subscriptions.filter { it.due() }
         if (due.isEmpty()) {
-            Toast.makeText(this, "没有需要更新的订阅", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "没有需要更新的订阅")
             return
         }
         due.forEach { updateSubscription(it.id) }
@@ -1206,7 +1214,7 @@ class MainActivity : AppCompatActivity() {
                 OurplayVpnService.appendLog("custom-test: ${node.addr} ok ${ms}ms")
             } else {
                 OurplayVpnService.appendLog("custom-test: ${node.addr} fail")
-                Toast.makeText(this@MainActivity, "连不上 ${node.addr}", Toast.LENGTH_SHORT).show()
+                AppToast.show(this@MainActivity, "连不上 ${node.addr}")
             }
         }
     }
@@ -1215,7 +1223,7 @@ class MainActivity : AppCompatActivity() {
     private fun testAllCustomNodes() {
         val list = customNodes
         if (list.isEmpty()) return
-        Toast.makeText(this, "正在测速 ${list.size} 个节点…", Toast.LENGTH_SHORT).show()
+        AppToast.show(this, "正在测速 ${list.size} 个节点…")
         customTestingAll = true
         lifecycleScope.launch {
             val results = withContext(Dispatchers.IO) {
@@ -1253,7 +1261,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun runUdpSelfTest() {
         if (!OurplayRuntime.running) {
-            Toast.makeText(this, "请先连接（自检走内核的 UDP 中继）", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "请先连接（自检走内核的 UDP 中继）")
             return
         }
         settingsState = settingsState.copy(udpTestText = "测试中…")
@@ -1272,7 +1280,7 @@ class MainActivity : AppCompatActivity() {
             OurplayVpnService.appendLog("udp-selftest: ok=${res.ok} rtt=${res.rttMs}ms ${res.detail}")
             settingsState = settingsState.copy(udpTestText = text)
             render()
-            Toast.makeText(this@MainActivity, res.detail, Toast.LENGTH_LONG).show()
+            AppToast.show(this@MainActivity, res.detail, long = true)
         }
     }
 
@@ -1286,7 +1294,7 @@ class MainActivity : AppCompatActivity() {
             OurplayVpnService.appendLog("dns-leak-check: ok=${res.ok} ${res.detail.replace("\n", " | ")}")
             settingsState = settingsState.copy(dnsTestText = res.summary)
             render()
-            Toast.makeText(this@MainActivity, res.detail, Toast.LENGTH_LONG).show()
+            AppToast.show(this@MainActivity, res.detail, long = true)
         }
     }
 
@@ -1295,7 +1303,7 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- 重新测速
     private fun rescanBestNode() {
         if (isOn()) {
-            Toast.makeText(this, "连接中不测速，请先断开", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "连接中不测速，请先断开")
             return
         }
         probeJob?.cancel()
@@ -1435,7 +1443,7 @@ class MainActivity : AppCompatActivity() {
                 if (intent != null) {
                     startActivityForResult(intent, REQ_VPN)
                 } else {
-                    Toast.makeText(this, "VPN 授权已开启", Toast.LENGTH_SHORT).show()
+                    AppToast.show(this, "VPN 授权已开启")
                 }
             }
             PERM_POPUP -> {
@@ -1588,7 +1596,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val p = input.text.toString().trim().toIntOrNull()
                 if (p == null || p !in 1..65535) {
-                    Toast.makeText(this, R.string.port_invalid, Toast.LENGTH_SHORT).show()
+                    AppToast.show(this, R.string.port_invalid)
                     return@setPositiveButton
                 }
                 ConnMode.setPort(this, p)
@@ -1678,7 +1686,7 @@ class MainActivity : AppCompatActivity() {
                 dialog.dismiss()
                 RouteConfig.setMode(this, modes[which])
                 render()
-                Toast.makeText(this, "已切换分流模式，重连后生效", Toast.LENGTH_SHORT).show()
+                AppToast.show(this, "已切换分流模式，重连后生效")
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -1784,7 +1792,7 @@ class MainActivity : AppCompatActivity() {
         // 无网络时不要去连：官方路径内核的 SOCKS5 仍会监听但永远取不到节点（UI 会出现
         // 「已连接」假象）；自定义路径的 TCP 预检也必然失败，会被误报成「节点不可用」。
         if (mode != ConnMode.MODE_PORT && !hasInternet()) {
-            Toast.makeText(this, "当前无网络连接，无法连接", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "当前无网络连接，无法连接")
             return
         }
         // 自定义/推荐节点先做连通性预检：公共免费节点寿命很短，
@@ -1821,7 +1829,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 2 秒 TCP 预检：节点是否还活着。 */
     private fun preflightCustomNode(node: CustomNode, done: (Boolean) -> Unit) {
-        Toast.makeText(this, "检查节点可用性…", Toast.LENGTH_SHORT).show()
+        AppToast.show(this, "检查节点可用性…")
         lifecycleScope.launch {
             val ms = withContext(Dispatchers.IO) {
                 runCatching {
@@ -2051,7 +2059,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 wantVpn = false
                 render()
-                Toast.makeText(this, R.string.status_auth_denied, Toast.LENGTH_SHORT).show()
+                AppToast.show(this, R.string.status_auth_denied)
             }
         }
         @Suppress("DEPRECATION")

@@ -3,6 +3,20 @@
 本项目的重要变更记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### Fixed
+
+- 混合端口鉴权导致 App 内 HTTPS 探测全部失败（日志 `Failed to authenticate with proxy`）：
+  Java 的代理认证在 CONNECT 隧道上不生效，改由 [ProxyFetch] 自己实现 SOCKS5（RFC 1929）
+  用户名密码握手 + TLS 隧道，出口 IP / 站点延迟 / 带宽复选统一走它。
+  实测带宽复选恢复正常：印尼 315ms→671 KB/s、日本 346ms→596 KB/s、香港 457ms→488 KB/s。
+
+### Changed
+
+- Toast 跟随「新年」档：朱砂渐变 + 金边的节日样式，与顶栏/按钮同一套视觉；只在应用处于
+  前台时使用自定义样式，后台自动退回系统 Toast（Android 12+ 会忽略后台的自定义 view）。
+
 ## [1.5.5] - 2027-01-01
 
 ### Added
