@@ -128,17 +128,20 @@ fun PairingScreen() {
                     transitionSpec = { contentTransition },
                     label = "pair-content",
                 ) { finished ->
-                    if (finished) {
-                        PairingSuccess(pairing.status, reduce)
-                    } else {
-                        PairingInput(
-                            code = code,
-                            onCodeChange = { code = it },
-                            pairingBusy = pairing.busy,
-                            pairingActive = pairing.active,
-                            status = pairing.status,
-                            onSubmit = { AdbPairingService.submit(ctx, code) },
-                        )
+                    // AnimatedContent 的内容槽是 Box：不套 Column 的话输入框/按钮/提示会叠在一起
+                    Column(Modifier.fillMaxWidth()) {
+                        if (finished) {
+                            PairingSuccess(pairing.status, reduce)
+                        } else {
+                            PairingInput(
+                                code = code,
+                                onCodeChange = { code = it },
+                                pairingBusy = pairing.busy,
+                                pairingActive = pairing.active,
+                                status = pairing.status,
+                                onSubmit = { AdbPairingService.submit(ctx, code) },
+                            )
+                        }
                     }
                 }
             }
