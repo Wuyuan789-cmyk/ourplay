@@ -1345,6 +1345,10 @@ class MainActivity : AppCompatActivity() {
             key = PERM_BATTERY,
             title = "电池优化豁免",
             detail = when {
+                // MIUI 的省电策略（PowerKeeper）会重写系统白名单：授权可能被系统悄悄撤掉，
+                // 共享会话里每 60s 会自动补回，这里如实说明，免得用户以为是应用在乱改。
+                isIgnoringBatteryOptimizations() && miuiPowerKeeper ->
+                    "后台不被冻结（MIUI 可能撤销，共享期间自动补回）"
                 isIgnoringBatteryOptimizations() -> "后台不被冻结"
                 // 已引导过但系统仍报未豁免：部分 ROM 把授权记在自家白名单里，API 查不到
                 prefs().getBoolean(PREF_BATTERY_ASKED, false) -> "已申请过，可在列表核对"
@@ -2065,6 +2069,10 @@ class MainActivity : AppCompatActivity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
     }
+
+    /** MIUI 系 ROM：省电策略由 com.miui.powerkeeper 管，会覆盖系统的 deviceidle 白名单。 */
+    private val miuiPowerKeeper: Boolean
+        get() = Build.MANUFACTURER.equals("Xiaomi", true) || Build.MANUFACTURER.equals("Redmi", true)
 
     private fun isIgnoringBatteryOptimizations(): Boolean = runCatching {
         getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)

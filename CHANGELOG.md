@@ -3,6 +3,15 @@
 本项目的重要变更记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### Fixed
+
+- MIUI 上「电池优化豁免」会自己掉：实为 `com.miui.powerkeeper` 里的 DeviceIdleController 按自家
+  省电策略重写 deviceidle 白名单（logcat: `DeviceIdleController removeList=[10356]`，开共享时
+  网络变化触发同步）。共享会话期间每 60s 检查一次，掉了就用 shell 通道
+  `cmd deviceidle whitelist +pkg` 补回并写 SessionLog；权限行在小米 ROM 上补一句说明。
+
 ## [1.5.6] - 2027-01-01
 
 ### Fixed

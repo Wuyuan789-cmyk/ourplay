@@ -2,9 +2,11 @@ package dev.shizzi
 
 import android.content.Context
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class SessionState { IDLE, STARTING, ACTIVE, PAUSED, ERROR }
@@ -24,6 +26,7 @@ class TetherSession(private val context: Context) {
     private var watchdog: SessionWatchdog? = null
     private var vpnReturnWatch: Thread? = null
     private var hotspotWatchdog: HotspotWatchdog? = null
+    private var batteryGuard: Thread? = null
     private var upstreamMonitor: TetheringUpstreamMonitor? = null
     private var generation = 0L
     private var hotspotClosed = AtomicBoolean(false)
@@ -180,6 +183,48 @@ class TetherSession(private val context: Context) {
         }
         watchdog = guard
         guard.start()
+        startBatteryGuard()
+    }
+
+    /**
+     * 共享期间盯住「电池优化豁免」。
+     *
+     * MIUI 的 DeviceIdleController 在 com.miui.powerkeeper 进程里，它会按自己那份省电策略重写
+     * deviceidle 白名单——实测开共享（网络变化触发一轮策略同步）就把本应用从白名单里删了
+     * （logcat: DeviceIdleController removeList=[10356]），前台服务随后会被冻。这里每 60s 查一次，
+     * 掉了就用 shell 通道补回去（本进程是 shell/root，有 DEVICE_POWER）。
+     */
+    private fun startBatteryGuard() {
+        batteryGuard?.interrupt()
+        batteryGuard = Thread({
+            while (true) {
+                ensureBatteryExempt()
+                try {
+                    Thread.sleep(BATTERY_GUARD_INTERVAL_MS)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }, "battery-guard").apply { isDaemon = true; start() }
+    }
+
+    private fun ensureBatteryExempt() {
+        val power = context.getSystemService(PowerManager::class.java) ?: return
+        val pkg = context.packageName
+        val ignoring = runCatching { power.isIgnoringBatteryOptimizations(pkg) }.getOrDefault(true)
+        if (ignoring) return
+        runCatching {
+            ProcessBuilder("cmd", "deviceidle", "whitelist", "+$pkg")
+                .redirectErrorStream(true)
+                .start()
+                .waitFor(2, TimeUnit.SECONDS)
+        }
+        val restored = runCatching { power.isIgnoringBatteryOptimizations(pkg) }.getOrDefault(false)
+        if (restored) {
+            SessionLog.warn("battery: 系统撤销了电池优化豁免，已重新加回白名单")
+        } else {
+            SessionLog.warn("battery: 电池优化豁免丢失且补回失败（需要 shell/root 通道）")
+        }
     }
 
     private fun createVpnMonitor(attempt: Long) = VpnUpstream(context) { problem ->
@@ -426,6 +471,8 @@ class TetherSession(private val context: Context) {
         hotspotWatchdog = null
         watchdog?.stop()
         watchdog = null
+        batteryGuard?.interrupt()
+        batteryGuard = null
         vpn.stop()
         teardown.removeShutdownHook()
 
@@ -699,5 +746,8 @@ class TetherSession(private val context: Context) {
         const val DOWNSTREAM_POLL_MS = 200L
 
         const val VPN_RETURN_POLL_MS = 2_000L
+
+        /** MIUI 的省电策略同步没有固定周期，60s 查一次足够，代价只是一次 binder 查询。 */
+        const val BATTERY_GUARD_INTERVAL_MS = 60_000L
     }
 }
