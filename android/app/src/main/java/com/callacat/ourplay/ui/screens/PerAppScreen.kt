@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.screens
 
+import kotlinx.collections.immutable.ImmutableList
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -72,7 +73,7 @@ import com.callacat.ourplay.ui.components.ShimmerBlock
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PerAppScreen(
-    apps: List<AppItemUi>,
+    apps: ImmutableList<AppItemUi>,
     mode: String,
     loading: Boolean,
     summary: String,

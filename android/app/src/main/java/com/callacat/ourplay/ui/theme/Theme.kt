@@ -174,6 +174,13 @@ val NewYearNight = OurplayPalette(
     isNewYear = true,
 )
 
+/** 新年深色的 AMOLED 变体：底与卡片纯黑，其余（朱砂/鎏金/文本）沿用暖黑版。 */
+private val NewYearNightAmoled = NewYearNight.copy(
+    bgRoot = Color(0xFF000000),
+    bgCard = Color(0xFF000000),
+    bgCardMuted = Color(0xFF000000),
+)
+
 val LocalPalette = staticCompositionLocalOf { FlClashDay }
 
 /** 减少动效：true 时组件不再起呼吸/旋转等持续动画。 */
@@ -196,6 +203,7 @@ fun currentPalette(context: Context): OurplayPalette {
         Configuration.UI_MODE_NIGHT_YES
     val festive = Appearance.isNewYear(context)
     return when {
+        festive && night && Appearance.pureBlackNight(context) -> NewYearNightAmoled
         festive && night -> NewYearNight
         festive -> NewYearDay
         night -> FlClashNight
@@ -347,7 +355,9 @@ fun OurplayTheme(
     // 避免每次重组都去读一遍 SharedPreferences。
     val context = LocalContext.current
     val festive = remember(context) { Appearance.isNewYear(context) }
+    val pureBlack = remember(context) { Appearance.pureBlackNight(context) }
     val palette = when {
+        festive && darkTheme && pureBlack -> NewYearNightAmoled
         festive && darkTheme -> NewYearNight
         festive -> NewYearDay
         darkTheme -> FlClashNight

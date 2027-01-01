@@ -1,5 +1,11 @@
 package com.callacat.ourplay.ui
 
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -99,7 +105,7 @@ fun AppScaffold(
     onTabSelected: (AppTab) -> Unit,
     /** 切页动画：true=滑动（FlClash slide），false=淡入淡出（默认）。 */
     tabSlide: Boolean = false,
-    customNodes: List<CustomNode>,
+    customNodes: ImmutableList<CustomNode>,
     customSelected: String?,
     /** 自动选优（url-test 组）是否开启。 */
     customAuto: Boolean = false,
@@ -107,11 +113,11 @@ fun AppScaffold(
     /** 自定义节点一键测速进行中。 */
     customTestingAll: Boolean = false,
     /** 一键测速失败的节点地址：卡片延迟位显示红色「失败」。 */
-    customTestFailed: Set<String> = emptySet(),
+    customTestFailed: ImmutableSet<String> = persistentSetOf(),
     /** 订阅（配置档）列表。 */
-    subscriptions: List<com.callacat.ourplay.SubscriptionProfile> = emptyList(),
+    subscriptions: ImmutableList<com.callacat.ourplay.SubscriptionProfile> = persistentListOf(),
     /** 正在更新的订阅 id。 */
-    updatingSubscriptions: Set<String> = emptySet(),
+    updatingSubscriptions: ImmutableSet<String> = persistentSetOf(),
 ) {
     PredictiveBackHandler(enabled = tab != AppTab.Connect) { progress ->
         // 必须消费 progress flow，否则返回手势触发时抛 IllegalStateException
@@ -179,7 +185,7 @@ fun AppScaffold(
                         NavigationDock(
                             destinations = AppTab.entries.map {
                                 DockDestination(it.iconRes, stringResource(it.labelRes))
-                            },
+                            }.toImmutableList(),
                             selectedIndex = AppTab.entries.indexOf(tab),
                             onSelected = { onTabSelected(AppTab.entries[it]) },
                         )
@@ -286,7 +292,7 @@ private fun NewYearTopBar(title: String, connect: ConnectUiState) {
     val palette = AppTheme
     val badge = remember { SeasonalWindow.badgeText() }
     NewYearHeaderBackdrop(
-        gradient = listOf(palette.headerStart, palette.headerMid, palette.headerEnd),
+        gradient = persistentListOf(palette.headerStart, palette.headerMid, palette.headerEnd),
         modifier = Modifier.statusBarsPadding().height(TopBarHeight),
     ) {
         Row(

@@ -3,7 +3,7 @@
 本项目的重要变更记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [1.5.7] - 2027-01-02
 
 ### Fixed
 
@@ -14,6 +14,12 @@
 
 ### Changed
 
+- 不稳定列表参数收尾：AppScaffold / CustomNodesScreen / NavigationDock / PerAppScreen /
+  UsageBars / ServiceProbeGrid / 新年顶栏渐变的 `List`/`Set` 参数全部换成
+  `ImmutableList`/`ImmutableSet`（调用侧 `.toImmutableList()`），`ComposeUnstableCollections`
+  lint 警告从 15 处清零。
+- 新增「深色纯黑底」开关（设置 → 外观区下方）：默认关（新年深色保持暖黑 #110E0D），
+  打开后夜间底与卡片换回 AMOLED 纯黑，保留朱砂/鎏金强调色。
 - 划掉最近任务后不再无限期保留隧道：`onTaskRemoved` 只给 30 秒宽限，期间回到前台就继续
   （用 Activity 计数判断），否则自动断开 VPN；若正在共享会连共享会话一起停掉
   （VPN 一断，热点留着也没网）。此前是"永远保留"，只能靠通知栏或系统强停结束。

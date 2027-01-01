@@ -1,5 +1,11 @@
 package com.callacat.ourplay.ui.screens
 
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import com.callacat.ourplay.ui.components.LocalTopBarInset
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -92,11 +98,11 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun CustomNodesScreen(
-    nodes: List<CustomNode>,
+    nodes: ImmutableList<CustomNode>,
     selectedAddr: String?,
     latencyOf: (String) -> Long?,
-    subscriptions: List<SubscriptionProfile> = emptyList(),
-    updatingSubscriptions: Set<String> = emptySet(),
+    subscriptions: ImmutableList<SubscriptionProfile> = persistentListOf(),
+    updatingSubscriptions: ImmutableSet<String> = persistentSetOf(),
     onSubscriptionAdd: (name: String, url: String, intervalHours: Int) -> Unit = { _, _, _ -> },
     onSubscriptionUpdate: (id: String) -> Unit = {},
     onSubscriptionUpdateAll: () -> Unit = {},
@@ -111,7 +117,7 @@ fun CustomNodesScreen(
     /** 一键测速进行中：节点头部的测速控件显示转圈并禁用。 */
     customTestingAll: Boolean = false,
     /** 一键测速失败的节点地址：延迟位显示红色「失败」，与「未测速」区分。 */
-    failedAddrs: Set<String> = emptySet(),
+    failedAddrs: ImmutableSet<String> = persistentSetOf(),
 ) {
     val scheme = MaterialTheme.colorScheme
     var showProfile by remember { mutableStateOf(false) }

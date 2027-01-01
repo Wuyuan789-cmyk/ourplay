@@ -1,5 +1,6 @@
 package com.callacat.ourplay
 
+import kotlinx.collections.immutable.toImmutableList
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -51,7 +52,7 @@ class PerAppProxyActivity : AppCompatActivity() {
         setContent {
             OurplayTheme {
                 PerAppScreen(
-                    apps = apps,
+                    apps = apps.toImmutableList(),
                     mode = mode,
                     loading = loading,
                     summary = summary,

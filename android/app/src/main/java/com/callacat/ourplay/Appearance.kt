@@ -76,6 +76,21 @@ object Appearance {
     /** 当前是否「新年」色板（决定色板、顶栏/连接卡装饰与窗口背景样式）。 */
     fun isNewYear(ctx: Context): Boolean = usesNewYear(ctx, mode(ctx))
 
+    // ---- 深色纯黑底（AMOLED 省电）----
+    const val KEY_PURE_BLACK = "night_pure_black"
+
+    /**
+     * 深色是否用纯黑底。默认关：新年深色是暖黑 #110E0D（更有年味）；
+     * 打开后夜间底/卡片换回 AMOLED 纯黑，和普通档一致。
+     */
+    fun pureBlackNight(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PURE_BLACK, false)
+
+    fun setPureBlackNight(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_PURE_BLACK, enabled).apply()
+    }
+
     // ---- 切页动画（FlClash TabAnimation）：slide 滑动 / fade 淡入淡出（默认 fade） ----
     const val KEY_TAB_ANIM = "tab_anim"
     const val TAB_SLIDE = "slide"

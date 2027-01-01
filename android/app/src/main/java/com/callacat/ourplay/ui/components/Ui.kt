@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.components
 
+import kotlinx.collections.immutable.persistentListOf
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -351,7 +352,7 @@ private fun NewYearPageHeader(
 ) {
     val palette = AppTheme
     NewYearHeaderBackdrop(
-        gradient = listOf(palette.headerStart, palette.headerMid),
+        gradient = persistentListOf(palette.headerStart, palette.headerMid),
         modifier = modifier
             .statusBarsPadding()
             .height(TopBarHeight)

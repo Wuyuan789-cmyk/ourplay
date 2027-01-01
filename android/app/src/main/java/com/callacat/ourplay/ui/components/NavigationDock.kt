@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.components
 
+import kotlinx.collections.immutable.ImmutableList
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -53,7 +54,7 @@ data class DockDestination(@DrawableRes val iconRes: Int, val label: String)
  */
 @Composable
 fun NavigationDock(
-    destinations: List<DockDestination>,
+    destinations: ImmutableList<DockDestination>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,

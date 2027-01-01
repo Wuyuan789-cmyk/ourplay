@@ -647,7 +647,7 @@ private fun StatusBanner(
 /** 站点连通性：2 列小格，每格一站名 + 延迟（超时红色）。 */
 @Composable
 private fun ServiceProbeGrid(
-    probes: List<ServiceProbeUi>,
+    probes: ImmutableList<ServiceProbeUi>,
     probing: Boolean,
     modifier: Modifier = Modifier,
 ) {

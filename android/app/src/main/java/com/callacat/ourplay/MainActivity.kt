@@ -1,5 +1,6 @@
 package com.callacat.ourplay
 
+import kotlinx.collections.immutable.toImmutableSet
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -147,6 +148,12 @@ class MainActivity : AppCompatActivity() {
             tabSlide = !tabSlide
             Appearance.setTabAnim(this, if (tabSlide) Appearance.TAB_SLIDE else Appearance.TAB_FADE)
             render()
+        },
+        onPureBlackNightToggle = {
+            Appearance.setPureBlackNight(this, !Appearance.pureBlackNight(this))
+            render()
+            // 色板选择在 OurplayTheme 里 remember，改完重建一次
+            recreate()
         },
         onSeasonalThemeToggle = {
             val before = Appearance.isNewYear(this)
@@ -375,14 +382,14 @@ class MainActivity : AppCompatActivity() {
                     tab = tab,
                     onTabSelected = { tab = it },
                     tabSlide = tabSlide,
-                    customNodes = customNodes,
+                    customNodes = customNodes.toImmutableList(),
                     customSelected = customSelected,
                     customAuto = CustomNodeStore.autoEnabled(this),
                     customLatency = { addr -> customLatency[addr] },
                     customTestingAll = customTestingAll,
-                    customTestFailed = customTestFailed,
-                    subscriptions = subscriptions,
-                    updatingSubscriptions = updatingSubscriptions,
+                    customTestFailed = customTestFailed.toImmutableSet(),
+                    subscriptions = subscriptions.toImmutableList(),
+                    updatingSubscriptions = updatingSubscriptions.toImmutableSet(),
                 )
                 if (!termsAccepted) {
                     FirstRunTermsDialog(
@@ -732,6 +739,7 @@ class MainActivity : AppCompatActivity() {
         settingsState = settingsState.copy(
             reduceMotion = reduceMotion,
             seasonalTheme = Appearance.seasonalTheme(this),
+            pureBlackNight = Appearance.pureBlackNight(this),
             tabAnimText = if (tabSlide) "滑动" else "淡入淡出",
             routeText = RouteConfig.mode(this).label,
             permissions = buildPermissions().toImmutableList(),

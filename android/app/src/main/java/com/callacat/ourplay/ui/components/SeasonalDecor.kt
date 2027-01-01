@@ -1,5 +1,6 @@
 package com.callacat.ourplay.ui.components
 
+import kotlinx.collections.immutable.ImmutableList
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -186,7 +187,7 @@ val NewYearHeaderSub = Color(0xFFFFE5A3)
  */
 @Composable
 fun NewYearHeaderBackdrop(
-    gradient: List<Color>,
+    gradient: ImmutableList<Color>,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {

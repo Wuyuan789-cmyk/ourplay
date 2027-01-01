@@ -193,6 +193,13 @@ fun SettingsScreen(
                     value = if (state.seasonalTheme) "元旦/春节自动启用新年配色" else "关闭",
                     onClick = actions.onSeasonalThemeToggle,
                 )
+                RowDivider()
+                SettingRow(
+                    iconRes = R.drawable.ic_style,
+                    title = "深色纯黑底",
+                    value = if (state.pureBlackNight) "AMOLED 纯黑（省电）" else "暖黑（默认）",
+                    onClick = actions.onPureBlackNightToggle,
+                )
         }
 
         GroupLabel(stringResource(R.string.group_about))

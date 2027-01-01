@@ -1,5 +1,7 @@
 package com.callacat.ourplay.ui.screens
 
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -151,7 +153,7 @@ fun UsageScreen(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(D.s16))
                     UsageBars(
-                        days = days,
+                        days = days.toImmutableList(),
                         selected = sel,
                         onSelect = { idx -> selected = if (sel == idx) null else idx },
                     )
@@ -215,7 +217,7 @@ fun UsageScreen(onBack: () -> Unit) {
 /** 7 天堆叠柱状图：下段下行（primary）、上段上行（同色系淡一档）；点柱子选中。 */
 @Composable
 private fun UsageBars(
-    days: List<UsageStore.UsageDay>,
+    days: ImmutableList<UsageStore.UsageDay>,
     selected: Int?,
     onSelect: (Int) -> Unit,
 ) {
