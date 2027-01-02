@@ -7,6 +7,9 @@
 
 ### Changed
 
+- 横屏/平板分栏（第一批）：`AdaptiveTwoPane` 改用官方 WindowSizeClass（expanded 才并排，
+  medium 含 10" 平板竖屏 800dp 保持单列）；用量页「汇总+柱状图 / 每日明细」、
+  共享页「主卡 / 设备列表」已按两栏排布（竖屏仍上下堆叠，共享页未共享时右栏给提示）。
 - 自适应骨架：引入 `androidx.compose.material3.adaptive` 1.2.0 + `androidx.window` 1.5.1，
   判据从「`maxWidth < 600.dp`」换成官方 `currentWindowAdaptiveInfo()` 的 WindowSizeClass，
   并按 `windowPosture.isTabletop` 在悬停姿态回退到底栏；非 compact 下内容统一限宽 1000dp 居中，

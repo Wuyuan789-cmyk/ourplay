@@ -30,7 +30,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
+import androidx.window.core.layout.WindowWidthSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import com.callacat.ourplay.ui.theme.AnimatedValueText
@@ -108,8 +110,9 @@ fun AdaptiveTwoPane(
     left: @Composable ColumnScope.() -> Unit,
     right: @Composable ColumnScope.() -> Unit,
 ) {
-    val cfg = LocalConfiguration.current
-    if (cfg.screenWidthDp >= 840 && cfg.screenHeightDp >= 480) {
+    // 官方判据：expanded（≥840dp 宽）才并排；medium（600–839，含 10" 平板竖屏 800dp）保持单列
+    val widthClass = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass
+    if (widthClass == WindowWidthSizeClass.EXPANDED) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(D.gap),

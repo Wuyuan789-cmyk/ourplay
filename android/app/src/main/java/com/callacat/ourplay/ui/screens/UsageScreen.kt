@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.UsageStore
 import com.callacat.ourplay.ui.components.newYearCardBorder
 import com.callacat.ourplay.ui.components.D
+import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.PageHeader
 import com.callacat.ourplay.ui.theme.MonoDigits
 import com.callacat.ourplay.ui.theme.digits
@@ -96,142 +97,148 @@ fun UsageScreen(onBack: () -> Unit) {
                 .padding(horizontal = D.screenH, vertical = D.gap),
             verticalArrangement = Arrangement.spacedBy(D.gap),
         ) {
-            // ---- 汇总 + 柱状图（FlClash UsageSummary 卡） ----
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
-                border = newYearCardBorder(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(D.cardPad),
+            // 横屏/平板（expanded）左右两栏；竖屏按原顺序堆叠
+            AdaptiveTwoPane(
+                left = {
+                // ---- 汇总 + 柱状图（FlClash UsageSummary 卡） ----
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+                    border = newYearCardBorder(),
                 ) {
-                    Text(
-                        text = when {
-                            sel != null -> dayTitle(days[sel].date)
-                            days.isEmpty() -> "暂无记录"
-                            days.size == 1 -> "今天"
-                            else -> "最近 ${days.size} 天"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = scheme.onSurface,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = when {
-                            sel != null -> "当日用量（点柱子可切换）"
-                            days.isEmpty() -> "连上 VPN 或共享后开始累计"
-                            days.size == 1 -> days.last().date
-                            else -> "${days.first().date.takeLast(5)} – ${days.last().date.takeLast(5)}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(D.s16))
-                    val (value, unit) = bytesParts(total)
-                    Row {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(D.cardPad),
+                    ) {
                         Text(
-                            text = value,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontFamily = MonoDigits,
-                                fontFeatureSettings = "tnum",
-                            ),
+                            text = when {
+                                sel != null -> dayTitle(days[sel].date)
+                                days.isEmpty() -> "暂无记录"
+                                days.size == 1 -> "今天"
+                                else -> "最近 ${days.size} 天"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
                             color = scheme.onSurface,
-                            modifier = Modifier.alignByBaseline(),
                         )
-                        Spacer(Modifier.width(D.s4))
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            text = unit,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.alignByBaseline(),
-                        )
-                    }
-                    Spacer(Modifier.height(D.s4))
-                    Row(horizontalArrangement = Arrangement.spacedBy(D.s12)) {
-                        val secondary = MaterialTheme.typography.bodySmall.digits()
-                        Text(
-                            text = "↓ ${formatBytes(sumDown)}",
-                            style = secondary,
-                            color = scheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "↑ ${formatBytes(sumUp)}",
-                            style = secondary,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                    if (days.isNotEmpty()) {
-                        Spacer(Modifier.height(D.s16))
-                        UsageBars(
-                            days = days.toImmutableList(),
-                            selected = sel,
-                            onSelect = { idx -> selected = if (sel == idx) null else idx },
-                        )
-                    }
-                }
-            }
-
-            // ---- 每日明细（FlClash 分组列表） ----
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
-                border = newYearCardBorder(),
-            ) {
-                Column {
-                    if (days.isEmpty()) {
-                        Text(
-                            text = "还没有用量记录：连上 VPN 或开始共享后按天累计",
+                            text = when {
+                                sel != null -> "当日用量（点柱子可切换）"
+                                days.isEmpty() -> "连上 VPN 或共享后开始累计"
+                                days.size == 1 -> days.last().date
+                                else -> "${days.first().date.takeLast(5)} – ${days.last().date.takeLast(5)}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = D.s16, vertical = D.s16),
                         )
-                    }
-                    days.asReversed().forEachIndexed { i, d ->
-                        val idx = days.lastIndex - i
-                        val chosen = sel == idx
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (chosen) scheme.secondaryContainer else Color.Transparent)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { selected = if (chosen) null else idx }
-                                .padding(horizontal = D.s16, vertical = D.s12),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        Spacer(Modifier.height(D.s16))
+                        val (value, unit) = bytesParts(total)
+                        Row {
                             Text(
-                                text = if (idx == days.lastIndex) "今天" else d.date.takeLast(5),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (chosen) scheme.onSecondaryContainer else scheme.onSurface,
-                                modifier = Modifier.weight(1f),
+                                text = value,
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontFamily = MonoDigits,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = scheme.onSurface,
+                                modifier = Modifier.alignByBaseline(),
                             )
-                            Column(horizontalAlignment = Alignment.End) {
+                            Spacer(Modifier.width(D.s4))
+                            Text(
+                                text = unit,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.alignByBaseline(),
+                            )
+                        }
+                        Spacer(Modifier.height(D.s4))
+                        Row(horizontalArrangement = Arrangement.spacedBy(D.s12)) {
+                            val secondary = MaterialTheme.typography.bodySmall.digits()
+                            Text(
+                                text = "↓ ${formatBytes(sumDown)}",
+                                style = secondary,
+                                color = scheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "↑ ${formatBytes(sumUp)}",
+                                style = secondary,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        if (days.isNotEmpty()) {
+                            Spacer(Modifier.height(D.s16))
+                            UsageBars(
+                                days = days.toImmutableList(),
+                                selected = sel,
+                                onSelect = { idx -> selected = if (sel == idx) null else idx },
+                            )
+                        }
+                    }
+                }
+                },
+                right = {
+                // ---- 每日明细（FlClash 分组列表） ----
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+                    border = newYearCardBorder(),
+                ) {
+                    Column {
+                        if (days.isEmpty()) {
+                            Text(
+                                text = "还没有用量记录：连上 VPN 或开始共享后按天累计",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = D.s16, vertical = D.s16),
+                            )
+                        }
+                        days.asReversed().forEachIndexed { i, d ->
+                            val idx = days.lastIndex - i
+                            val chosen = sel == idx
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (chosen) scheme.secondaryContainer else Color.Transparent)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { selected = if (chosen) null else idx }
+                                    .padding(horizontal = D.s16, vertical = D.s12),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = formatBytes(d.total),
-                                    style = MaterialTheme.typography.bodyMedium.digits(),
+                                    text = if (idx == days.lastIndex) "今天" else d.date.takeLast(5),
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = if (chosen) scheme.onSecondaryContainer else scheme.onSurface,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Text(
-                                    text = "↑${formatBytes(d.up)} ↓${formatBytes(d.down)}",
-                                    style = MaterialTheme.typography.labelMedium.digits(),
-                                    color = scheme.onSurfaceVariant,
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = formatBytes(d.total),
+                                        style = MaterialTheme.typography.bodyMedium.digits(),
+                                        color = if (chosen) scheme.onSecondaryContainer else scheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "↑${formatBytes(d.up)} ↓${formatBytes(d.down)}",
+                                        style = MaterialTheme.typography.labelMedium.digits(),
+                                        color = scheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (i != days.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = D.s16),
+                                    color = scheme.outlineVariant,
                                 )
                             }
                         }
-                        if (i != days.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = D.s16),
-                                color = scheme.outlineVariant,
-                            )
-                        }
                     }
                 }
-            }
+                },
+            )
         }
     }
 }

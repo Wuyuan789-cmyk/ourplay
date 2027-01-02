@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.R
 import com.callacat.ourplay.Haptics
+import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.LocalTopBarInset
 import com.callacat.ourplay.ui.theme.AnimatedSpeedText
@@ -200,214 +201,221 @@ fun HotspotScreen(
     ) {
         Spacer(Modifier.height(D.gap + LocalTopBarInset.current))
 
-        // ---------- 状态主卡 ----------
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
-            border = nightStroke,
-        ) {
-            Column(Modifier.fillMaxWidth().padding(D.cardPad)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HotspotBadge(stage, busy = shareBusy || adb.busy)
-                    Spacer(Modifier.width(D.s8))
-                    Column(Modifier.weight(1f)) {
-                        val title = when (stage) {
-                            HotspotStage.Port -> "端口模式"
-                            HotspotStage.WirelessOff -> "无线调试未开启"
-                            HotspotStage.Pair -> "分屏配对"
-                            HotspotStage.ConnectAdb -> "连接 ADB 服务"
-                            HotspotStage.Sharing -> "共享中"
-                            HotspotStage.Paused -> "共享已暂停"
-                            HotspotStage.Ready -> "准备共享"
-                        }
-                        val titleColor by animateColorAsState(
-                            targetValue = when (stage) {
-                                HotspotStage.Sharing -> AppTheme.stateConnected
-                                HotspotStage.Paused -> AppTheme.stateConnecting
-                                HotspotStage.WirelessOff -> scheme.error
-                                else -> scheme.onSurface
-                            },
-                            animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
-                            label = "share-headline-color",
-                        )
-                        val textSwap = swapTransition()
-                        AnimatedContent(
-                            targetState = title,
-                            transitionSpec = { textSwap },
-                            label = "share-headline",
-                        ) { text ->
-                            Text(
-                                text = text,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = titleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        val subtitle = when (stage) {
-                            HotspotStage.Port -> "端口模式没有 VPN 接口，共享不可用"
-                            HotspotStage.WirelessOff -> "分屏打开无线调试，开完回来自动连接"
-                            HotspotStage.Pair -> "第一步 · 分屏配对无线调试"
-                            HotspotStage.ConnectAdb -> "第二步 · 无线调试打开后会自动连接"
-                            HotspotStage.Sharing -> {
-                                val count = maxOf(session.clientCount, session.clients.size)
-                                val state = if (count > 0) "$count 台设备已连接" else "等待设备连接"
-                                val iface = session.interfaceName
-                                if (iface.isNotBlank()) "$state · $iface" else state
+        // 横屏/平板（expanded）：主卡与设备列表并排；竖屏保持上下堆叠
+        AdaptiveTwoPane(
+            left = {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+                border = nightStroke,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(D.cardPad)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        HotspotBadge(stage, busy = shareBusy || adb.busy)
+                        Spacer(Modifier.width(D.s8))
+                        Column(Modifier.weight(1f)) {
+                            val title = when (stage) {
+                                HotspotStage.Port -> "端口模式"
+                                HotspotStage.WirelessOff -> "无线调试未开启"
+                                HotspotStage.Pair -> "分屏配对"
+                                HotspotStage.ConnectAdb -> "连接 ADB 服务"
+                                HotspotStage.Sharing -> "共享中"
+                                HotspotStage.Paused -> "共享已暂停"
+                                HotspotStage.Ready -> "准备共享"
                             }
-                            HotspotStage.Paused -> "VPN 已断开，热点保持；重连后自动继续"
-                            HotspotStage.Ready -> "第三步 · 点下方开始共享"
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        AnimatedContent(
-                            targetState = subtitle,
-                            transitionSpec = { textSwap },
-                            label = "share-subtitle",
-                        ) { text ->
-                            Text(
-                                text = text,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                            val titleColor by animateColorAsState(
+                                targetValue = when (stage) {
+                                    HotspotStage.Sharing -> AppTheme.stateConnected
+                                    HotspotStage.Paused -> AppTheme.stateConnecting
+                                    HotspotStage.WirelessOff -> scheme.error
+                                    else -> scheme.onSurface
+                                },
+                                animationSpec = tween(Motion.ENTER, easing = Motion.EASE),
+                                label = "share-headline-color",
                             )
+                            val textSwap = swapTransition()
+                            AnimatedContent(
+                                targetState = title,
+                                transitionSpec = { textSwap },
+                                label = "share-headline",
+                            ) { text ->
+                                Text(
+                                    text = text,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = titleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val subtitle = when (stage) {
+                                HotspotStage.Port -> "端口模式没有 VPN 接口，共享不可用"
+                                HotspotStage.WirelessOff -> "分屏打开无线调试，开完回来自动连接"
+                                HotspotStage.Pair -> "第一步 · 分屏配对无线调试"
+                                HotspotStage.ConnectAdb -> "第二步 · 无线调试打开后会自动连接"
+                                HotspotStage.Sharing -> {
+                                    val count = maxOf(session.clientCount, session.clients.size)
+                                    val state = if (count > 0) "$count 台设备已连接" else "等待设备连接"
+                                    val iface = session.interfaceName
+                                    if (iface.isNotBlank()) "$state · $iface" else state
+                                }
+                                HotspotStage.Paused -> "VPN 已断开，热点保持；重连后自动继续"
+                                HotspotStage.Ready -> "第三步 · 点下方开始共享"
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            AnimatedContent(
+                                targetState = subtitle,
+                                transitionSpec = { textSwap },
+                                label = "share-subtitle",
+                            ) { text ->
+                                Text(
+                                    text = text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
-                }
 
-                Spacer(Modifier.height(D.s16))
+                    Spacer(Modifier.height(D.s16))
 
-                ShareSteps(
-                    paired = adb.paired,
-                    connected = adb.connected,
-                    sharing = shareUp || sharePaused,
-                    portMode = portMode,
-                )
+                    ShareSteps(
+                        paired = adb.paired,
+                        connected = adb.connected,
+                        sharing = shareUp || sharePaused,
+                        portMode = portMode,
+                    )
 
-                Spacer(Modifier.height(D.s16))
+                    Spacer(Modifier.height(D.s16))
 
-                val reduceStage = AppReduceMotion
-                val stageTransition = if (reduceStage) {
-                    fadeIn(tween(90)) togetherWith fadeOut(tween(60))
-                } else {
-                    (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
-                        slideInVertically(tween(Motion.ENTER, easing = Motion.EASE)) { it / 14 }) togetherWith
-                        (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
-                            slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 14 })
-                }
-                // 配对 → 连接 → 共享：每一步的操作区都做过渡，分屏回来时状态变化不硬切
-                AnimatedContent(
-                    targetState = stage,
-                    transitionSpec = { stageTransition },
-                    label = "share-stage-actions",
-                ) { current ->
-                    Column(Modifier.fillMaxWidth()) {
-                        when (current) {
-                            HotspotStage.Port -> Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
-                            HotspotStage.WirelessOff -> ActionButton("分屏打开无线调试") { openPairing() }
-                            HotspotStage.Pair -> {
-                                // 每次回到前台重查：用户去权限页授权后返回，提示要立即消失
-                                var blocked by remember { mutableStateOf<Boolean?>(AdbSettings.backgroundPopupBlocked(ctx)) }
-                                val lifecycleOwner = ctx as? androidx.lifecycle.LifecycleOwner
-                                if (lifecycleOwner != null) {
-                                    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-                                        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                                            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                                                blocked = AdbSettings.backgroundPopupBlocked(ctx)
+                    val reduceStage = AppReduceMotion
+                    val stageTransition = if (reduceStage) {
+                        fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+                    } else {
+                        (fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                            slideInVertically(tween(Motion.ENTER, easing = Motion.EASE)) { it / 14 }) togetherWith
+                            (fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                                slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 14 })
+                    }
+                    // 配对 → 连接 → 共享：每一步的操作区都做过渡，分屏回来时状态变化不硬切
+                    AnimatedContent(
+                        targetState = stage,
+                        transitionSpec = { stageTransition },
+                        label = "share-stage-actions",
+                    ) { current ->
+                        Column(Modifier.fillMaxWidth()) {
+                            when (current) {
+                                HotspotStage.Port -> Hint("请先在「设置 → 连接模式」切回 VPN 模式。")
+                                HotspotStage.WirelessOff -> ActionButton("分屏打开无线调试") { openPairing() }
+                                HotspotStage.Pair -> {
+                                    // 每次回到前台重查：用户去权限页授权后返回，提示要立即消失
+                                    var blocked by remember { mutableStateOf<Boolean?>(AdbSettings.backgroundPopupBlocked(ctx)) }
+                                    val lifecycleOwner = ctx as? androidx.lifecycle.LifecycleOwner
+                                    if (lifecycleOwner != null) {
+                                        androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+                                            val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                                                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                                    blocked = AdbSettings.backgroundPopupBlocked(ctx)
+                                                }
                                             }
+                                            lifecycleOwner.lifecycle.addObserver(obs)
+                                            onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
                                         }
-                                        lifecycleOwner.lifecycle.addObserver(obs)
-                                        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                                    }
+                                    ActionButton("分屏配对") { openPairing() }
+                                    if (blocked == true) {
+                                        Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
+                                        TextButton(
+                                            onClick = { AdbSettings.openPermEditor(ctx) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("去开启后台弹出界面") }
                                     }
                                 }
-                                ActionButton("分屏配对") { openPairing() }
-                                if (blocked == true) {
-                                    Hint("系统会静默忽略分屏请求：先允许「后台弹出界面」权限")
-                                    TextButton(
-                                        onClick = { AdbSettings.openPermEditor(ctx) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) { Text("去开启后台弹出界面") }
+                                HotspotStage.ConnectAdb -> {
+                                    if (adb.busy) {
+                                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
+                                    }
+                                    ActionButton("连接 ADB 服务", enabled = !adb.busy) {
+                                        AdbAccess.reconnect(force = true)
+                                    }
+                                    if (adb.error.isNotBlank()) {
+                                        Text(
+                                            text = adb.error,
+                                            color = scheme.error,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(top = D.s4),
+                                        )
+                                    }
+                                    Hint("无线调试打开后回本页会自动连接")
                                 }
-                            }
-                            HotspotStage.ConnectAdb -> {
-                                if (adb.busy) {
-                                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
+                                HotspotStage.Sharing, HotspotStage.Paused -> {
+                                    ShareStats(session)
+                                    if (current == HotspotStage.Paused) {
+                                        Hint("重新连接 VPN 后会自动恢复分享；热点保持开启")
+                                    }
+                                    // 文案如实描述行为：stop() 是 finishSession(closeHotspot = true)，
+                                    // 共享停止的同时会把系统热点一起关掉
+                                    ActionButton("停止共享并关闭热点") { SessionService.stop(ctx) }
                                 }
-                                ActionButton("连接 ADB 服务", enabled = !adb.busy) {
-                                    AdbAccess.reconnect(force = true)
-                                }
-                                if (adb.error.isNotBlank()) {
-                                    Text(
-                                        text = adb.error,
-                                        color = scheme.error,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(top = D.s4),
-                                    )
-                                }
-                                Hint("无线调试打开后回本页会自动连接")
-                            }
-                            HotspotStage.Sharing, HotspotStage.Paused -> {
-                                ShareStats(session)
-                                if (current == HotspotStage.Paused) {
-                                    Hint("重新连接 VPN 后会自动恢复分享；热点保持开启")
-                                }
-                                // 文案如实描述行为：stop() 是 finishSession(closeHotspot = true)，
-                                // 共享停止的同时会把系统热点一起关掉
-                                ActionButton("停止共享并关闭热点") { SessionService.stop(ctx) }
-                            }
-                            HotspotStage.Ready -> {
-                                if (shareBusy) {
-                                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
-                                }
-                                ActionButton(
-                                    text = if (shareBusy) "正在开启…" else "开始共享",
-                                    enabled = vpnConnected && !shareBusy && customNodeReady,
-                                ) {
-                                    lastShareClickAt = SystemClock.elapsedRealtime()
-                                    SessionService.start(ctx)
-                                }
-                                if (!vpnConnected) Hint("需要先在连接页连上 VPN")
-                                if (vpnConnected && !customNodeReady) {
-                                    Hint("共享仅支持自定义节点：请在节点页选一个自定义节点或开启自动选优")
+                                HotspotStage.Ready -> {
+                                    if (shareBusy) {
+                                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = D.s8))
+                                    }
+                                    ActionButton(
+                                        text = if (shareBusy) "正在开启…" else "开始共享",
+                                        enabled = vpnConnected && !shareBusy && customNodeReady,
+                                    ) {
+                                        lastShareClickAt = SystemClock.elapsedRealtime()
+                                        SessionService.start(ctx)
+                                    }
+                                    if (!vpnConnected) Hint("需要先在连接页连上 VPN")
+                                    if (vpnConnected && !customNodeReady) {
+                                        Hint("共享仅支持自定义节点：请在节点页选一个自定义节点或开启自动选优")
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // lastError 是 TetherSession 异常停止后的终态：只在真正尝试共享或刚失败时展示
-                AnimatedVisibility(
-                    visible = showShareError,
-                    enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
-                        expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
-                    exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
-                        shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
-                ) {
-                    ErrorNote(shareErrorSummary(session.lastError))
-                }
+                    // lastError 是 TetherSession 异常停止后的终态：只在真正尝试共享或刚失败时展示
+                    AnimatedVisibility(
+                        visible = showShareError,
+                        enter = fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) +
+                            expandVertically(tween(Motion.ENTER, easing = Motion.EASE)),
+                        exit = fadeOut(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) +
+                            shrinkVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)),
+                    ) {
+                        ErrorNote(shareErrorSummary(session.lastError))
+                    }
 
-                // 次要操作收进一行安静的文字按钮（FlClash：主卡只留主操作）
-                Row(horizontalArrangement = Arrangement.spacedBy(D.s8)) {
-                    if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !sharePaused && !adb.busy) {
-                        TextButton(onClick = rePair) { Text("重新配对") }
+                    // 次要操作收进一行安静的文字按钮（FlClash：主卡只留主操作）
+                    Row(horizontalArrangement = Arrangement.spacedBy(D.s8)) {
+                        if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !sharePaused && !adb.busy) {
+                            TextButton(onClick = rePair) { Text("重新配对") }
+                        }
                     }
                 }
             }
-        }
-
-        // ---------- 连接的设备（FlClash 连接列表卡） ----------
-        if (!portMode && adb.connected &&
-            (session.clients.isNotEmpty() || shareUp || sharePaused)
-        ) {
-            Spacer(Modifier.height(D.gap))
-            DevicesCard(
-                session = session,
-                onDeviceClick = { detailIp = it.ip },
-                transitionScope = this@SharedTransitionLayout,
-                visibilityScope = listScope,
-            )
-        }
+            },
+            right = {
+            if (!portMode && adb.connected &&
+                (session.clients.isNotEmpty() || shareUp || sharePaused)
+            ) {
+                Spacer(Modifier.height(D.gap))
+                DevicesCard(
+                    session = session,
+                    onDeviceClick = { detailIp = it.ip },
+                    transitionScope = this@SharedTransitionLayout,
+                    visibilityScope = listScope,
+                )
+            }
+                if (!(!portMode && adb.connected && (session.clients.isNotEmpty() || shareUp || sharePaused))) {
+                    Hint("共享开始后，这里会列出已连接的设备")
+                }
+            },
+        )
 
         Spacer(Modifier.height(D.gap))
     }
