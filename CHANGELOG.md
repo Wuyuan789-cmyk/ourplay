@@ -7,6 +7,15 @@
 
 ### Changed
 
+- 「深色纯黑底」开关即时生效：改由 `Appearance.revision` 驱动 Compose 重算色板，不再
+  `recreate()` 整个 Activity（那一下整窗重绘就是肉眼可见的闪烁）。
+
+### Fixed
+
+- 流量统计从「第一次有记录的那天」开始算，不再用 0 去填安装/使用之前的日子：
+  `UsageStore.recent()` 以最早记录为起点、最多回看 7 天；无记录时返回空列表，
+  用量页显示空态（「暂无记录」+ 说明），标题按实际天数显示「今天 / 最近 N 天」。
+
 - 共享页主按钮文案改为「停止共享并关闭热点」：`stop()` 实际是 `finishSession(closeHotspot = true)`，
   会连系统热点一起关掉，原来只写「停止共享」与行为不符（通知里的动作按钮仍保持短文案）。
 - 字符串加密：引入 [StringFog](https://github.com/MegatronKing/StringFog) 5.2.0（Apache-2.0；

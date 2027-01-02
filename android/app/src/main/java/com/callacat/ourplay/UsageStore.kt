@@ -33,16 +33,32 @@ object UsageStore {
         prune(prefs)
     }
 
-    /** 最近 [days] 天（含今天，旧→新）的日用量，缺失的日期补 0。 */
+    /**
+     * 最近 [days] 天（含今天，旧→新）的日用量。
+     *
+     * 起点是「有记录的第一天」而不是 days 天前：统计从真正用起来的那天开始，
+     * 不用 0 去填安装/使用之前的日子。没有记录时返回空列表（UI 显示空态）。
+     */
     fun recent(ctx: Context, days: Int = 7): List<UsageDay> {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val cal = Calendar.getInstance()
+        val today = Calendar.getInstance()
+        val earliest = prefs.all.keys
+            .filter { it.startsWith(PREFIX) }
+            .minOrNull()
+            ?.removePrefix(PREFIX)
+            ?: return emptyList()
+        val start = fmt.parse(earliest)?.let { parsed ->
+            Calendar.getInstance().apply { time = parsed }
+        } ?: return emptyList()
+        // 只回看 days 天：记录再早也不超过窗口
+        val windowStart = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -(days - 1)) }
+        if (start.before(windowStart)) start.time = windowStart.time
+
         val out = ArrayList<UsageDay>(days)
-        for (i in days - 1 downTo 0) {
-            val c = cal.clone() as Calendar
-            c.add(Calendar.DAY_OF_YEAR, -i)
-            val key = fmt.format(c.time)
+        val cursor = start.clone() as Calendar
+        while (!cursor.after(today)) {
+            val key = fmt.format(cursor.time)
             val parts = prefs.getString(PREFIX + key, null)?.split(",")
             out.add(
                 UsageDay(
@@ -51,6 +67,7 @@ object UsageStore {
                     down = parts?.getOrNull(1)?.toLongOrNull() ?: 0L,
                 ),
             )
+            cursor.add(Calendar.DAY_OF_YEAR, 1)
         }
         return out
     }

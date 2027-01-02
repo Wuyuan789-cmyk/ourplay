@@ -106,14 +106,22 @@ fun UsageScreen(onBack: () -> Unit) {
                         .padding(D.cardPad),
                 ) {
                     Text(
-                        text = if (sel != null) dayTitle(days[sel].date) else "最近 7 天",
+                        text = when {
+                            sel != null -> dayTitle(days[sel].date)
+                            days.isEmpty() -> "暂无记录"
+                            days.size == 1 -> "今天"
+                            else -> "最近 ${days.size} 天"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = scheme.onSurface,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = if (sel != null) "当日用量（点柱子可切换）" else {
-                            "${days.first().date.takeLast(5)} – ${days.last().date.takeLast(5)}"
+                        text = when {
+                            sel != null -> "当日用量（点柱子可切换）"
+                            days.isEmpty() -> "连上 VPN 或共享后开始累计"
+                            days.size == 1 -> days.last().date
+                            else -> "${days.first().date.takeLast(5)} – ${days.last().date.takeLast(5)}"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
@@ -151,12 +159,14 @@ fun UsageScreen(onBack: () -> Unit) {
                             color = scheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.height(D.s16))
-                    UsageBars(
-                        days = days.toImmutableList(),
-                        selected = sel,
-                        onSelect = { idx -> selected = if (sel == idx) null else idx },
-                    )
+                    if (days.isNotEmpty()) {
+                        Spacer(Modifier.height(D.s16))
+                        UsageBars(
+                            days = days.toImmutableList(),
+                            selected = sel,
+                            onSelect = { idx -> selected = if (sel == idx) null else idx },
+                        )
+                    }
                 }
             }
 
@@ -168,6 +178,14 @@ fun UsageScreen(onBack: () -> Unit) {
                 border = newYearCardBorder(),
             ) {
                 Column {
+                    if (days.isEmpty()) {
+                        Text(
+                            text = "还没有用量记录：连上 VPN 或开始共享后按天累计",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = D.s16, vertical = D.s16),
+                        )
+                    }
                     days.asReversed().forEachIndexed { i, d ->
                         val idx = days.lastIndex - i
                         val chosen = sel == idx

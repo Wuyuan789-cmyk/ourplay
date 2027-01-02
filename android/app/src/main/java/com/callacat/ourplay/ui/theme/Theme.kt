@@ -355,7 +355,8 @@ fun OurplayTheme(
     // 避免每次重组都去读一遍 SharedPreferences。
     val context = LocalContext.current
     val festive = remember(context) { Appearance.isNewYear(context) }
-    val pureBlack = remember(context) { Appearance.pureBlackNight(context) }
+    // revision 让「深色纯黑底」这类开关即时生效，不必重建 Activity（重建会闪）
+    val pureBlack = remember(context, Appearance.revision) { Appearance.pureBlackNight(context) }
     val palette = when {
         festive && darkTheme && pureBlack -> NewYearNightAmoled
         festive && darkTheme -> NewYearNight

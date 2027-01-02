@@ -5,6 +5,9 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * 外观四档：跟随系统 / 白天 / 夜间 / 新年。
@@ -86,9 +89,21 @@ object Appearance {
     fun pureBlackNight(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PURE_BLACK, false)
 
+    /**
+     * 外观偏好版本号：改这类「不需要重建 Activity 就能生效」的偏好时自增，
+     * Compose 侧以它为 remember key 重算色板（重建 Activity 会整窗重绘、肉眼可见闪一下）。
+     */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    fun bumpRevision() {
+        revision++
+    }
+
     fun setPureBlackNight(ctx: Context, enabled: Boolean) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_PURE_BLACK, enabled).apply()
+        bumpRevision()
     }
 
     // ---- 切页动画（FlClash TabAnimation）：slide 滑动 / fade 淡入淡出（默认 fade） ----

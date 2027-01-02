@@ -150,10 +150,9 @@ class MainActivity : AppCompatActivity() {
             render()
         },
         onPureBlackNightToggle = {
+            // 色板由 Appearance.revision 驱动重算，不重建 Activity（重建会闪一下）
             Appearance.setPureBlackNight(this, !Appearance.pureBlackNight(this))
             render()
-            // 色板选择在 OurplayTheme 里 remember，改完重建一次
-            recreate()
         },
         onSeasonalThemeToggle = {
             val before = Appearance.isNewYear(this)
