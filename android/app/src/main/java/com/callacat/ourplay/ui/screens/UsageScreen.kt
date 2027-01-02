@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -246,70 +247,77 @@ private fun UsageBars(
     val track = scheme.surfaceContainerHighest
     val chartHeight = 110.dp
     val maxBarHeight = 100.dp
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        days.forEachIndexed { idx, d ->
-            val isToday = idx == days.lastIndex
-            val chosen = selected == idx
-            val dim = selected != null && !chosen
-            Column(
-                modifier = Modifier
-                    .width(36.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onSelect(idx) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
+    val gap = D.s8
+    val maxSlot = 40.dp
+    // 按天数据量自适应列宽：天数少时列不会摊到两端（两根柱子贴在最左最右很难看），
+    // 天数多时自动收窄以放下整行。整行居中。
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val slot = minOf(maxSlot, (maxWidth - gap * (days.size - 1).coerceAtLeast(0)) / days.size)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            days.forEachIndexed { idx, d ->
+                val isToday = idx == days.lastIndex
+                val chosen = selected == idx
+                val dim = selected != null && !chosen
+                Column(
                     modifier = Modifier
-                        .height(chartHeight)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.BottomCenter,
+                        .width(slot)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelect(idx) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val barHeight = if (d.total == 0L) 3.dp else {
-                        (maxBarHeight * (d.total.toFloat() / maxTotal)).coerceAtLeast(4.dp)
-                    }
-                    Column(
+                    Box(
                         modifier = Modifier
-                            .width(24.dp)
-                            .height(barHeight)
-                            .clip(RoundedCornerShape(8.dp))
-                            .alpha(if (dim) 0.35f else 1f),
+                            .height(chartHeight)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.BottomCenter,
                     ) {
-                        if (d.total == 0L) {
-                            Box(Modifier.fillMaxSize().background(track))
-                        } else {
-                            if (d.up > 0) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .weight(d.up.toFloat())
-                                        .background(upColor),
-                                )
-                            }
-                            if (d.down > 0) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .weight(d.down.toFloat())
-                                        .background(downColor),
-                                )
+                        val barHeight = if (d.total == 0L) 3.dp else {
+                            (maxBarHeight * (d.total.toFloat() / maxTotal)).coerceAtLeast(4.dp)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .width(slot * 0.62f)
+                                .height(barHeight)
+                                .clip(RoundedCornerShape(8.dp))
+                                .alpha(if (dim) 0.35f else 1f),
+                        ) {
+                            if (d.total == 0L) {
+                                Box(Modifier.fillMaxSize().background(track))
+                            } else {
+                                if (d.up > 0) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(d.up.toFloat())
+                                            .background(upColor),
+                                    )
+                                }
+                                if (d.down > 0) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .weight(d.down.toFloat())
+                                            .background(downColor),
+                                    )
+                                }
                             }
                         }
                     }
+                    Spacer(Modifier.height(D.s4))
+                    Text(
+                        text = if (isToday) "今天" else d.date.takeLast(2),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                        color = if (chosen) scheme.primary else scheme.onSurfaceVariant,
+                    )
                 }
-                Spacer(Modifier.height(D.s4))
-                Text(
-                    text = if (isToday) "今天" else d.date.takeLast(2),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                    color = if (chosen) scheme.primary else scheme.onSurfaceVariant,
-                )
             }
         }
     }

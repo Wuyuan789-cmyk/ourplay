@@ -7,6 +7,9 @@
 
 ### Changed
 
+- 用量页柱状图改为自适应列宽并整行居中：原来用 `SpaceBetween` + 固定 36dp 列宽，只有两天数据时
+  两根柱子会被顶到最左/最右，中间一片空白；现在列宽 = min(40dp, 可用宽/天数)，间距 8dp，
+  天数少时聚在中间，7 天时自动收窄放得下。
 - 图标去重（沿用 tools/icons/gen_material_icons.py 从官方 Material Icons 生成）：
   分流模式 → `call_split`、页面切换 → `swap_horiz`、减少动效 → `slow_motion_video`、
   节日主题 → `auto_awesome`（星光；`celebration` 礼花筒在 24dp 下辨识度差）、深色纯黑底 → `dark_mode`、实时连接 → `link`、
