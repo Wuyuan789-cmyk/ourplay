@@ -146,3 +146,57 @@ dependencies {
     implementation "org.lsposed.hiddenapibypass:hiddenapibypass:4.3"
     testImplementation "junit:junit:4.13.2"
 }
+
+// ---- prebuilt .so strip ----
+// datapath.aar 里的 libgojni.so（9.0MB）和 spake2 的 libspake2.so 带 .symtab，是第三方
+// gomobile/预编译产物；打包前用 NDK 的 llvm-strip 处理一遍：libgojni 9.0MB → 6.3MB。
+// NDK 路径依次取 ANDROID_NDK_HOME / ANDROID_SDK_ROOT / ANDROID_HOME / local.properties 的 sdk.dir。
+def ndkStripBinary = {
+    def roots = []
+    for (env in ['ANDROID_NDK_HOME', 'ANDROID_SDK_ROOT', 'ANDROID_HOME']) {
+        def v = System.getenv(env)
+        if (v) roots << v
+    }
+    def localProps = rootProject.file('local.properties')
+    if (localProps.exists()) {
+        def props = new Properties()
+        localProps.withInputStream { props.load(it) }
+        def sdk = props.getProperty('sdk.dir')
+        if (sdk) roots << sdk
+    }
+    for (base in roots) {
+        def dirs = []
+        if (new File(base, 'toolchains/llvm/prebuilt').isDirectory()) dirs << new File(base)
+        def ndkRoot = new File(base, 'ndk')
+        if (ndkRoot.isDirectory()) {
+            ndkRoot.listFiles()?.sort { it.name }?.reverse()?.each { d ->
+                if (new File(d, 'toolchains/llvm/prebuilt').isDirectory()) dirs << d
+            }
+        }
+        for (ndk in dirs) {
+            def prebuilt = new File(ndk, 'toolchains/llvm/prebuilt').listFiles()?.find { it.isDirectory() }
+            def strip = prebuilt == null ? null : new File(prebuilt, 'bin/llvm-strip')
+            if (strip != null && strip.canExecute()) return strip
+        }
+    }
+    return null
+}.call()
+
+tasks.configureEach { task ->
+    if (task.name == 'mergeDebugNativeLibs' || task.name == 'mergeReleaseNativeLibs') {
+        task.doLast {
+            if (ndkStripBinary == null) {
+                logger.lifecycle("${task.name}: no NDK llvm-strip, skip stripping prebuilt .so")
+                return
+            }
+            def outDir = task.hasProperty('outputDir') ? task.outputDir.get().asFile : null
+            if (outDir == null || !outDir.isDirectory()) return
+            // 只碰这两个第三方预编译库：libourplay/libmihomo 是我们自己的产物，
+            // 有自己的构建/校验链（check_invariants 比对 APK 内 .so 与 jniLibs 一致），不要动。
+            fileTree(outDir).matching { include '**/libgojni.so', '**/libspake2.so' }.each { f ->
+                exec { commandLine ndkStripBinary.absolutePath, '--strip-unneeded', f.absolutePath }
+            }
+            logger.lifecycle("${task.name}: stripped prebuilt .so in ${outDir}")
+        }
+    }
+}

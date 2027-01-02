@@ -224,6 +224,11 @@ jobs:
             cp android/app/build/outputs/apk/debug/ourplay-*-debug.apk apk/
           fi
           sha256sum apk/ourplay-*.apk | tee apk/ourplay-apk.sha256
+          # 混淆映射：release 包的崩溃栈需要它才能还原（rolling 预览也带上，覆盖同名文件）
+          if [ -f android/app/build/outputs/mapping/release/mapping.txt ]; then
+            gzip -9 -c android/app/build/outputs/mapping/release/mapping.txt > apk/ourplay-mapping.txt.gz
+            sha256sum apk/ourplay-mapping.txt.gz | tee -a apk/ourplay-apk.sha256
+          fi
           printf '{"version":"%s","url":"%s"}\n' "$V_NAME" \
             "https://github.com/${{ github.repository }}/releases/tag/ci-latest" > apk/ourplay-version.json
           cat apk/ourplay-version.json
@@ -233,11 +238,15 @@ jobs:
               | grep -E '^ourplay-.*\.apk$' \
               | grep -v -e "ourplay-${V_NAME}-debug.apk" -e "ourplay-${V_NAME}-release.apk" \
               | while read -r old; do gh release delete-asset ci-latest "$old" -y; done
-            gh release upload ci-latest apk/ourplay-*.apk apk/ourplay-apk.sha256 apk/ourplay-version.json --clobber
+            EXTRA=()
+            [ -f apk/ourplay-mapping.txt.gz ] && EXTRA+=(apk/ourplay-mapping.txt.gz)
+            gh release upload ci-latest apk/ourplay-*.apk apk/ourplay-apk.sha256 apk/ourplay-version.json "${EXTRA[@]}" --clobber
           else
+            EXTRA=()
+            [ -f apk/ourplay-mapping.txt.gz ] && EXTRA+=(apk/ourplay-mapping.txt.gz)
             gh release create ci-latest --prerelease --title "CI 滚动预览构建（非发版）" \
               --notes "每次 main 推送自动覆盖为最新 APK；正式发布见 v* tag。" \
-              apk/ourplay-*.apk apk/ourplay-apk.sha256 apk/ourplay-version.json
+              apk/ourplay-*.apk apk/ourplay-apk.sha256 apk/ourplay-version.json "${EXTRA[@]}"
           fi
 
   release:
@@ -357,6 +366,15 @@ jobs:
             cp android/app/build/outputs/apk/debug/ourplay-*-debug.apk apk/
           fi
           sha256sum apk/ourplay-*.apk | tee apk/ourplay-apk.sha256
+      - name: Package mapping.txt
+        if: steps.relkey.outputs.has == '1'
+        run: |
+          set -e
+          M="android/app/build/outputs/mapping/release/mapping.txt"
+          [ -f "$M" ] || { echo "FATAL: 缺少 mapping.txt（release 混淆映射）"; exit 1; }
+          gzip -9 -c "$M" > apk/ourplay-mapping.txt.gz
+          sha256sum apk/ourplay-mapping.txt.gz | tee -a apk/ourplay-apk.sha256
+          ls -la apk/
       - name: Create Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -390,9 +408,12 @@ jobs:
           else
             PUB_APK=(apk/ourplay-*-debug.apk)
           fi
+          MAPPING=()
+          [ -f apk/ourplay-mapping.txt.gz ] && MAPPING+=(apk/ourplay-mapping.txt.gz)
           gh release create "$TAG" \
             --title "ourplay-cli $TAG" \
             --notes-file /tmp/release_notes.txt \
             dist/* \
             "${PUB_APK[@]}" \
-            apk/ourplay-apk.sha256
+            apk/ourplay-apk.sha256 \
+            "${MAPPING[@]}"

@@ -14,6 +14,14 @@
 
 ### Changed
 
+- 混淆加固（P0）：
+  - CI 的 tag 发布与 ci-latest 滚动预览现在都附带 `ourplay-mapping.txt.gz`（release asset，
+    sha256 一并写入清单）：混淆后的崩溃栈终于能还原。
+  - proguard 规则收紧：服务/入口类由 `{ *; }` 改成 `-keepnames`（只保类名，成员照常压缩改名），
+    新增 `-allowaccessmodification` 让 R8 能跨包优化。
+  - 打包前用 NDK `llvm-strip` 处理第三方预编译库 `libgojni.so` / `libspake2.so`
+    （9.0MB → 6.3MB / 32KB → 29KB），APK 36.9MB → 34.8MB；自研 `libourplay.so` /
+    `libmihomo.so` 不动，`check_invariants` 的 .so 一致性校验仍通过。
 - 不稳定列表参数收尾：AppScaffold / CustomNodesScreen / NavigationDock / PerAppScreen /
   UsageBars / ServiceProbeGrid / 新年顶栏渐变的 `List`/`Set` 参数全部换成
   `ImmutableList`/`ImmutableSet`（调用侧 `.toImmutableList()`），`ComposeUnstableCollections`
