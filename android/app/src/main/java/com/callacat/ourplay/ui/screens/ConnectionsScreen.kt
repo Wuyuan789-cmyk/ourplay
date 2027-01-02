@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,12 +51,16 @@ import java.util.Locale
 
 /**
  * 实时连接页：经 mihomo REST API 读取当前活动连接（仅自定义节点可用）。
+ *
+ * /connections 只返回「此刻还开着」的连接，请求一结束条目就消失，1.5s 一轮经常看不见东西。
+ * 所以这里按连接 id 跨轮次合并：消失的连接保留 [CLOSED_LINGER_MS] 并标灰「已结束」，
+ * 让短连接（DNS/TLS 握手、单次 HTTPS）也有时间被看见。
  * 版式照 FlClash 连接列表：分组卡片 + 48dp 行（40dp 协议井 / 目标名 / 规则·节点 / 右对齐流量）。
  */
 @Composable
 fun ConnectionsScreen(onBack: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    var list by remember { mutableStateOf<List<MihomoApi.ConnectionUi>?>(null) }
+    var rows by remember { mutableStateOf<List<LiveRow>?>(null) }
     var running by remember { mutableStateOf(MihomoEngine.isRunning) }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
@@ -63,7 +68,8 @@ fun ConnectionsScreen(onBack: () -> Unit) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 running = MihomoEngine.isRunning
-                list = if (running) withContext(Dispatchers.IO) { MihomoApi.connections() } else null
+                val fresh = if (running) withContext(Dispatchers.IO) { MihomoApi.connections() } else null
+                rows = if (fresh == null) null else mergeRows(rows.orEmpty(), fresh, System.currentTimeMillis())
                 delay(1500)
             }
         }
@@ -75,15 +81,19 @@ fun ConnectionsScreen(onBack: () -> Unit) {
                 title = "实时连接",
                 subtitle = when {
                     !running -> "仅自定义节点连接时可用"
-                    list == null -> "正在读取…"
-                    else -> "${list?.size ?: 0} 条活动连接"
+                    rows == null -> "正在读取…"
+                    else -> {
+                        val live = rows.orEmpty().count { it.closedAt == null }
+                        val closed = rows.orEmpty().size - live
+                        if (closed > 0) "$live 条活动连接 · $closed 条刚结束" else "$live 条活动连接"
+                    }
                 },
                 onBack = onBack,
             )
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
-            val items = list
+            val items = rows
             when {
                 !running -> EmptyState(
                     iconRes = R.drawable.ic_link,
@@ -112,8 +122,8 @@ fun ConnectionsScreen(onBack: () -> Unit) {
                         border = newYearCardBorder(),
                     ) {
                         Column {
-                            items.forEachIndexed { idx, c ->
-                                ConnectionRow(c)
+                            items.forEachIndexed { idx, row ->
+                                ConnectionRow(row.ui, closed = row.closedAt != null)
                                 if (idx != items.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 68.dp),
@@ -131,11 +141,12 @@ fun ConnectionsScreen(onBack: () -> Unit) {
 
 /** 一条连接行：协议井 + 目标 host + 规则/节点 + 右侧 ↓↑ 流量。 */
 @Composable
-private fun ConnectionRow(c: MihomoApi.ConnectionUi) {
+private fun ConnectionRow(c: MihomoApi.ConnectionUi, closed: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (closed) 0.45f else 1f)
             .padding(horizontal = D.s16, vertical = D.s12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -165,6 +176,7 @@ private fun ConnectionRow(c: MihomoApi.ConnectionUi) {
             val sub = buildList {
                 if (c.rule.isNotBlank()) add(c.rule)
                 if (c.chains.isNotBlank()) add(c.chains.substringBefore(" → "))
+                if (closed) add("已结束")
             }.joinToString(" · ")
             if (sub.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
@@ -202,4 +214,37 @@ private fun formatBytes(v: Long): String = when {
     v >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", v / 1048576.0)
     v >= 1024L -> String.format(Locale.US, "%.0f KB", v / 1024.0)
     else -> "${v} B"
+}
+
+/** 已结束的连接在列表里保留多久：短连接（DNS/TLS 握手、单次 HTTPS）也能被看见。 */
+private const val CLOSED_LINGER_MS = 6000L
+
+/** 列表行：closedAt 为 null 表示还在进行中，否则是「上一轮还在、这一轮消失」的时间。 */
+private data class LiveRow(val ui: MihomoApi.ConnectionUi, val closedAt: Long?)
+
+private val MihomoApi.ConnectionUi.key: String
+    get() = id.ifBlank { "$host|$network|$chains" }
+
+/**
+ * 按连接 key 跨轮次合并出「活动 + 刚结束」的行列表。
+ *
+ * /connections 只给当前活着的条目，短连接在两次轮询之间就结束了；这里把它们保留
+ * [CLOSED_LINGER_MS]，停在消失前最后一次快照（流量不再变），并排到列表末尾。
+ */
+private fun mergeRows(old: List<LiveRow>, fresh: List<MihomoApi.ConnectionUi>, now: Long): List<LiveRow> {
+    val freshByKey = fresh.associateBy { it.key }
+    val oldKeys = old.mapTo(HashSet()) { it.ui.key }
+    val out = ArrayList<LiveRow>(fresh.size + old.size)
+    old.forEach { row ->
+        if (row.closedAt == null) freshByKey[row.ui.key]?.let { out.add(LiveRow(it, null)) }
+    }
+    fresh.forEach { if (it.key !in oldKeys) out.add(LiveRow(it, null)) }
+    old.forEach { row ->
+        if (row.closedAt == null && freshByKey[row.ui.key] == null) out.add(LiveRow(row.ui, now))
+    }
+    old.forEach { row ->
+        val closedAt = row.closedAt ?: return@forEach
+        if (now - closedAt <= CLOSED_LINGER_MS) out.add(row)
+    }
+    return out
 }

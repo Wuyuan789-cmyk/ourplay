@@ -14,6 +14,8 @@ object MihomoApi {
 
     /** 一条活动连接（/connections 的 connections[] 摘要）。 */
     data class ConnectionUi(
+        /** mihomo 的连接 uuid；用于跨轮次合并（上一轮还在、这一轮消失 = 已结束）。 */
+        val id: String,
         val host: String,
         val network: String,
         val rule: String,
@@ -43,6 +45,7 @@ object MihomoApi {
                     }
                     add(
                         ConnectionUi(
+                            id = o.optString("id"),
                             host = host,
                             network = meta.optString("network").uppercase(),
                             rule = o.optString("rule"),
