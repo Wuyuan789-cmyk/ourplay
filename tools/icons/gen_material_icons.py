@@ -37,7 +37,7 @@ ICONS = [
     ("ic_route", "call_split.svg"),          # 分流模式：分叉
     ("ic_transition", "swap_horiz.svg"),     # 页面切换动画
     ("ic_motion", "slow_motion_video.svg"),  # 减少动效
-    ("ic_festival", "celebration.svg"),      # 节日主题
+    ("ic_festival", "auto_awesome.svg"),     # 节日主题：星光（celebration 礼花筒在小尺寸下辨识度差）
     ("ic_dark_mode", "dark_mode.svg"),       # 深色纯黑底
     ("ic_link", "link.svg"),                 # 实时连接
     ("ic_license", "article.svg"),           # 许可证全文
