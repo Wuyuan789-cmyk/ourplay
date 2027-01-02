@@ -49,6 +49,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.window.core.layout.WindowWidthSizeClass
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -165,7 +167,9 @@ fun HotspotScreen(
 
     val nightStroke = if (AppTheme.isNight) BorderStroke(1.dp, scheme.outlineVariant) else null
 
-    // 设备详情（点「连接的设备」某一行进入）：与列表行之间做共享元素过渡
+    // 设备详情（点「连接的设备」某一行进入）：与列表行之间做共享元素过渡；
+    // 平板/横屏（expanded）时详情直接进右栏，不再全屏切换
+    val expanded = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED
     var detailIp by rememberSaveable { mutableStateOf<String?>(null) }
     val detailClient = detailIp?.let { ip -> session.clients.firstOrNull { it.ip == ip } }
     // 设备掉线/共享停止后详情页没有数据可展示，直接退回列表
@@ -173,7 +177,7 @@ fun HotspotScreen(
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         AnimatedContent(
-            targetState = detailClient,
+            targetState = if (expanded) null else detailClient,
             label = "device-detail",
             transitionSpec = {
                 fadeIn(tween(Motion.ENTER, easing = Motion.EASE)) togetherWith
@@ -400,19 +404,27 @@ fun HotspotScreen(
             }
             },
             right = {
-            if (!portMode && adb.connected &&
-                (session.clients.isNotEmpty() || shareUp || sharePaused)
-            ) {
-                Spacer(Modifier.height(D.gap))
-                DevicesCard(
-                    session = session,
-                    onDeviceClick = { detailIp = it.ip },
-                    transitionScope = this@SharedTransitionLayout,
-                    visibilityScope = listScope,
-                )
-            }
-                if (!(!portMode && adb.connected && (session.clients.isNotEmpty() || shareUp || sharePaused))) {
-                    Hint("共享开始后，这里会列出已连接的设备")
+                val paneDetail = detailClient
+                if (expanded && paneDetail != null) {
+                    // 平板：设备详情占据右栏，左侧列表继续可见（点别的设备直接切换）
+                    DeviceDetailScreen(
+                        client = paneDetail,
+                        onBack = { detailIp = null },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    if (!portMode && adb.connected &&
+                        (session.clients.isNotEmpty() || shareUp || sharePaused)
+                    ) {
+                        DevicesCard(
+                            session = session,
+                            onDeviceClick = { detailIp = it.ip },
+                            transitionScope = this@SharedTransitionLayout,
+                            visibilityScope = listScope,
+                        )
+                    } else {
+                        Hint("共享开始后，这里会列出已连接的设备")
+                    }
                 }
             },
         )

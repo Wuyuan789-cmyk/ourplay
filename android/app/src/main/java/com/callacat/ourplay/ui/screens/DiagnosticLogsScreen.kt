@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -308,8 +309,11 @@ private fun LogSectionCard(title: String, body: String) {
                 }
                 val logStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                 LazyColumn(
+                    // 日志是长行文本：比全局 1000dp 再收窄到 840dp 并居中，行长更适合阅读
                     modifier = Modifier
                         .fillMaxSize()
+                        .widthIn(max = 840.dp)
+                        .align(Alignment.CenterHorizontally)
                         .padding(horizontal = D.cardPad),
                     contentPadding = PaddingValues(vertical = D.s8),
                 ) {
