@@ -5,6 +5,16 @@
 
 ## [未发布]
 
+### Changed
+
+- 字符串加密：引入 [StringFog](https://github.com/MegatronKing/StringFog) 5.2.0（Apache-2.0；
+  StringFogPro 的 LICENSE 是 PolyForm Noncommercial，禁用），只加密 `com.callacat.ourplay` 与
+  `dev.shizzi` 两个包的字符串常量（不碰 AndroidX/Compose/第三方），每串随机密钥 + `bytes`
+  形态（dex 里不出现 Base64 特征），仅 release 生效、debug 保持明文。
+  验证：release dex 内 `api.ipify.org`、`com.callacat.ourplay.LauncherNewYear`、「无线调试不可用」
+  等明文计数均为 0；APK +274KB（34,747,907 → 35,027,871）；冷启动对照组 150.5ms vs 加密组
+  156ms（噪声内）；装机后起停 VPN、界面与日志字符串正常（解密链路 OK）。
+
 ### Fixed
 
 - 自动选优（mihomo）下连接卡不显示延迟、站外 IP 为空：

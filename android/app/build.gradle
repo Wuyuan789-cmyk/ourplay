@@ -2,6 +2,17 @@ apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 // Kotlin 2.0+ 的 Compose 编译器插件（替代 composeOptions.kotlinCompilerExtensionVersion）
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+apply plugin: 'stringfog'
+
+// 字符串加密：只作用于我们自己的包（不碰 AndroidX / Compose / 第三方），
+// 每串随机密钥、bytes 形态（dex 里不出现 Base64 文本特征）。仅 release 生效。
+stringfog {
+    implementation 'com.github.megatronking.stringfog.xor.StringFogImpl'
+    fogPackages = ['com.callacat.ourplay', 'dev.shizzi']
+    enable true
+    kg new com.github.megatronking.stringfog.plugin.kg.RandomKeyGenerator()
+    mode com.github.megatronking.stringfog.plugin.StringFogMode.bytes
+}
 
 // 版本号单源：versionName / versionCode 由 CI 注入（build.yml「Compute version」），
 // 本地无参构建走 local 兜底。文件名 / versionName / 首页 BuildConfig.VERSION_NAME 同源。
@@ -117,6 +128,8 @@ android {
 }
 
 dependencies {
+    // StringFog 运行时解密（xor 算法，pure-java，十几 KB）
+    implementation 'com.github.megatronking.stringfog:xor:5.0.0'
     implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.24"
     implementation "androidx.annotation:annotation:1.7.0"
     implementation "androidx.core:core-ktx:1.13.1"
