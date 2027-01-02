@@ -33,7 +33,10 @@ object AutoNodePicker {
             if (tested >= quorum) break
             runCatching { Thread.sleep(1000) }.onFailure { return null }
         }
-        return pickBest()
+        val picked = pickBest()
+        // 拿不到候选（节点全挂/API 不通）时不能再让 UI 等下去：放行，让探测自己失败重试
+        if (picked == null) MihomoEngine.markWarm()
+        return picked
     }
 
     private fun pickBest(): String? {
@@ -60,6 +63,8 @@ object AutoNodePicker {
         val chosen = bestName ?: candidates.first().first
         MihomoApi.select(GROUP, chosen)
         Log.i(TAG, "带宽复选选定 $chosen（${bestSpeed / 1024} KB/s）")
+        // 选完节点才算预热完成：此前的 UI 探测会打到 proxies[0]（可能是死节点）
+        MihomoEngine.markWarm()
         return chosen
     }
 

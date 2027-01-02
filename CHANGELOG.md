@@ -3,6 +3,18 @@
 本项目的重要变更记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### Fixed
+
+- 自动选优（mihomo）下连接卡不显示延迟、站外 IP 为空：
+  - 延迟：原来只取「手选节点」和「官方内核」两条路，自动选优没有数据源。现在把看门狗的探针
+    结果缓存到 `MihomoEngine.lastProbeMillis`，卡片直接读缓存（抖动值在该模式下为空）。
+  - 站外 IP：探测原先在 mihomo 刚接管 TUN 的瞬间就发车，url-test 组还没有测速结果，内核拿
+    `proxies[0]`（可能是死节点）去拨，5 秒读超时 —— 日志里表现为 `probe: exitIp=-`。
+    现在加了「预热」门控：带宽复选选好节点（或手选节点启动成功 / 首个探针成功）前不发探测，
+    每 2.5s 重试；一轮拿不到出口 IP 时隔 3 秒自动补测一次。
+
 ## [1.5.7] - 2027-01-02
 
 ### Fixed

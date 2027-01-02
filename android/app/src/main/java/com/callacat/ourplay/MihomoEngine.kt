@@ -103,13 +103,44 @@ object MihomoEngine {
         return p.first + p.second
     }
 
+    /**
+     * 最近一次成功的探针延迟（毫秒），-1 表示还没有结果。
+     * 看门狗每 15s 调一次 [probeRaw]，这里顺手缓存，UI 直接读、不阻塞主线程。
+     */
+    @Volatile
+    var lastProbeMillis: Int = -1
+        private set
+
     /** 原始延迟值：>0 毫秒，-1 找不到代理，-2 拨号失败。 */
-    fun probeRaw(): Int = runCatching { MihomoNative.probe(currentNodeName) }.getOrDefault(-1)
+    fun probeRaw(): Int {
+        val result = runCatching { MihomoNative.probe(currentNodeName) }.getOrDefault(-1)
+        if (result > 0) {
+            lastProbeMillis = result
+            warm = true
+        }
+        return result
+    }
+
+    /** 当前节点/组的最近延迟（毫秒）；没测过返回 null。 */
+    fun lastDelayMs(): Long? = lastProbeMillis.takeIf { it > 0 }?.toLong()
 
 
     /** 看门狗最近一次端到端探测结果，供 UI 显示「数据面异常」。 */
     @Volatile
     var healthy: Boolean = false
+
+    /**
+     * 引擎是否「预热完成」：首轮健康检查/带宽复选出结果之前，url-test 组里没有任何延迟数据，
+     * mihomo 会拿 proxies[0] 去拨（可能是个死节点）——这时发 UI 探测必然全超时。
+     * 启动时置 false，首个探针成功或带宽复选结束后置 true。
+     */
+    @Volatile
+    var warm: Boolean = false
+        private set
+
+    fun markWarm() {
+        warm = true
+    }
 
     /**
      * 生成配置、注册 protect 回调并接管 TUN。
@@ -120,6 +151,8 @@ object MihomoEngine {
         currentNodeName = node.name
         apiSecret = java.util.UUID.randomUUID().toString().replace("-", "")
         proxyCredentials = "ourplay:" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        warm = false
+        lastProbeMillis = -1
         val configPath = try {
             writeConfig(ctx, node)
         } catch (e: Throwable) {
@@ -137,6 +170,8 @@ object MihomoEngine {
         }
         running = true
         healthy = false
+        // 手选节点没有 url-test 组的首轮竞态，起来就算预热完成
+        warm = true
         Log.i(TAG, "mihomo ${MihomoNative.version()} 已接管 TUN (fd=$tunFd, node=${node.name})")
         return true
     }
@@ -147,6 +182,8 @@ object MihomoEngine {
         currentNodeName = "PROXY"
         apiSecret = java.util.UUID.randomUUID().toString().replace("-", "")
         proxyCredentials = "ourplay:" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        warm = false
+        lastProbeMillis = -1
         val configPath = try {
             val f = File(ctx.filesDir, ".ourplay/$CONFIG")
             f.parentFile?.mkdirs()
@@ -174,6 +211,7 @@ object MihomoEngine {
 
     fun stop(ctx: Context) {
         if (running) runCatching { MihomoNative.stop() }
+        warm = false
         running = false
         healthy = false
         runCatching { MihomoNative.setVpn(null) }

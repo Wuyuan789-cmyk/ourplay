@@ -42,7 +42,7 @@ object ProxyFetch {
                 val body = text.substringAfter("\r\n\r\n", "")
                 Response(code, body, elapsedMs)
             }
-        }.onFailure { android.util.Log.d(TAG, "httpsGet $url 失败: $it") }.getOrNull()
+        }.onFailure { android.util.Log.w(TAG, "httpsGet $url 失败: $it") }.getOrNull()
     }
 
     /**
@@ -76,7 +76,7 @@ object ProxyFetch {
                 val elapsedMs = ((System.nanoTime() - started) / 1_000_000).coerceAtLeast(1L)
                 if (total <= 0) 0L else total * 1000 / elapsedMs
             }
-        }.onFailure { android.util.Log.d(TAG, "download $url 失败: $it") }.getOrDefault(0L)
+        }.onFailure { android.util.Log.w(TAG, "download $url 失败: $it") }.getOrDefault(0L)
     }
 
     // ---------------------------------------------------------------- 内部实现

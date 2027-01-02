@@ -696,13 +696,16 @@ class MainActivity : AppCompatActivity() {
             nodeLatency = run {
                 if (customSel != null) {
                     customLatency[customSel.addr]
+                } else if (MihomoEngine.isRunning) {
+                    // 自动选优：节点由 mihomo 的 url-test 组决定，延迟取看门狗缓存的探针值
+                    MihomoEngine.lastDelayMs()
                 } else {
                     val live = liveSamples[OurplayRuntime.coreFlow.value.node]
                     live?.lastOrNull() ?: nodeStats[OurplayRuntime.coreFlow.value.node]?.samples?.lastOrNull()
                 }
             },
             nodeJitter = run {
-                if (customSel != null) null else {
+                if (customSel != null || MihomoEngine.isRunning) null else {
                     val live = liveSamples[OurplayRuntime.coreFlow.value.node]
                     if (!live.isNullOrEmpty()) {
                         if (live.size < 2) null else {
@@ -945,11 +948,31 @@ class MainActivity : AppCompatActivity() {
      */
     private fun probeConnectivity(manual: Boolean = false) {
         if (siteProbing) return
+        // mihomo 自动选优刚起时组里还没有测速结果：先等预热，别把一次注定超时的探测写进 UI
+        if (MihomoEngine.isRunning && !MihomoEngine.warm) {
+            if (probeRetriesLeft > 0) {
+                probeRetriesLeft--
+                android.util.Log.i("ourplay-main", "probe deferred: engine warming up (left=$probeRetriesLeft)")
+                lifecycleScope.launch {
+                    delay(2500)
+                    if (isOn() && !siteProbing) probeConnectivity(manual)
+                }
+            } else {
+                android.util.Log.i("ourplay-main", "probe skipped: engine never warmed up")
+            }
+            return
+        }
         val proxy = localProxy()
         if (proxy == null) {
             if (manual) AppToast.show(this, "连接后才能测试")
+            android.util.Log.i("ourplay-main", "probe skipped: no local proxy (mihomo=${MihomoEngine.isRunning})")
             return
         }
+        android.util.Log.i(
+            "ourplay-main",
+            "probe start: proxy=$proxy mode=${RouteConfig.mode(this)} mihomo=${MihomoEngine.isRunning} " +
+                "authReady=${MihomoEngine.proxyLogin() != null}",
+        )
         siteProbing = true
         serviceProbes = SITE_PROBES.map { ServiceProbeUi(it.first) }
         render()
@@ -966,6 +989,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 localIp = localDeferred.await().orEmpty()
                 exitIp = exitDeferred.await().orEmpty()
+                android.util.Log.i(
+                    "ourplay-main",
+                    "probe: localIp=${localIp.ifBlank { "-" }} exitIp=${exitIp.ifBlank { "-" }} " +
+                        "mihomo=${MihomoEngine.isRunning} auth=${MihomoEngine.proxyLogin() != null}",
+                )
                 val results = probeDeferreds.awaitAll().toMap()
                 serviceProbes = SITE_PROBES.map { (name, _) ->
                     ServiceProbeUi(name, results[name] ?: -1)
@@ -978,6 +1006,14 @@ class MainActivity : AppCompatActivity() {
                 if (probeResultIncomplete() && isOn() && probeRetriesLeft > 0) {
                     probeRetriesLeft--
                     probeConnectivity()
+                }
+            } else if (probeResultIncomplete() && isOn() && probeRetriesLeft > 0) {
+                // 这一轮拿不到出口 IP（常见于节点刚切完/抖动）：隔 3s 再补一次，
+                // 而不是把「—」留在卡片上等下一次数据面广播
+                probeRetriesLeft--
+                lifecycleScope.launch {
+                    delay(3000)
+                    if (isOn() && !siteProbing) probeConnectivity()
                 }
             }
         }
