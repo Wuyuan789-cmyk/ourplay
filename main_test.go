@@ -479,7 +479,9 @@ func TestSSRekeyAtFrameLimit(t *testing.T) {
 	cli.wcount = chunkMax - 1
 	srv.rcount = chunkMax - 1
 
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		cli.Write([]byte("A")) // 触发边界 + 换钥
 		cli.Write([]byte("B")) // 换钥后必须仍可解密
 	}()
@@ -497,6 +499,8 @@ func TestSSRekeyAtFrameLimit(t *testing.T) {
 	if string(got) != "AB" {
 		t.Fatalf("内容错误: %q", string(got))
 	}
+	// 写计数在 Write 返回后才自增：必须等写协程收尾，否则会读到上一轮的 0（曾偶发失败）
+	<-done
 	if cli.wcount != 1 {
 		t.Fatalf("写计数应在新密钥上重新累计为 1，实际 %d", cli.wcount)
 	}
