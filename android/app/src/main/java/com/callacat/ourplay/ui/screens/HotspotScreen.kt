@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -98,8 +97,8 @@ import dev.shizzi.adb.AdbAccess
  *
  * 一张主卡：24dp 状态图标 + 状态标题/说明 → 三步进度 → 当前阶段唯一的主操作；
  * 共享中/暂停时在主卡内嵌双 tile 速率卡（↓/↑ 瞬时 + 累计）；设备列表单独成卡
- * （FlClash 连接列表同款：设备类型井 + 名称/IP + 右侧流量）。次要操作（重新配对/
- * 错误详情）收进底部一行安静的 TextButton。
+ * （FlClash 连接列表同款：设备类型井 + 名称/IP + 右侧流量）。次要操作（重新配对）
+ * 收进底部一行安静的 TextButton。
  *
  * 配对只走一条路：LAUNCH_ADJACENT + 分区边界把系统无线调试页拉到上半屏，
  * 本应用留在下半屏；「分屏打开无线调试」同样走分屏，开完开关回来自动连。
@@ -118,7 +117,6 @@ fun HotspotScreen(
     val adb by AdbAccess.state.collectAsState()
     val pairing by AdbPairingService.state.collectAsState()
     val session by SessionService.liveState.collectAsState()
-    var errorDetailOpen by rememberSaveable { mutableStateOf(false) }
 
     val shareUp = session.status == UiStatus.CONNECTED
     val sharePaused = session.status == UiStatus.PAUSED
@@ -389,21 +387,6 @@ fun HotspotScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(D.s8)) {
                     if (!portMode && adb.wirelessDebuggingEnabled && !pairingStage && !shareUp && !sharePaused && !adb.busy) {
                         TextButton(onClick = rePair) { Text("重新配对") }
-                    }
-                    if (showShareError || adb.error.isNotBlank()) {
-                        TextButton(onClick = { errorDetailOpen = !errorDetailOpen }) {
-                            Text(if (errorDetailOpen) "收起错误详情" else "错误详情")
-                        }
-                    }
-                }
-                if (errorDetailOpen) {
-                    SelectionContainer {
-                        Text(
-                            text = listOf(session.lastError, adb.error)
-                                .firstOrNull { it.isNotBlank() } ?: "",
-                            color = scheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
                     }
                 }
             }
@@ -760,7 +743,7 @@ private fun StepChip(index: Int, label: String, done: Boolean, current: Boolean)
     }
 }
 
-/** 错误原文里的异常名对用户没意义，映射成一句能行动的话；原文收在「错误详情」里。 */
+/** 错误原文里的异常名对用户没意义，映射成一句能行动的话；原文只进 vpn.log（诊断日志可导出）。 */
 private fun shareErrorSummary(raw: String): String = when {
     raw.contains("无线调试", ignoreCase = false) -> "无线调试不可用：用上面的「分屏打开无线调试」把开关打开"
     raw.contains("VPN", ignoreCase = true) -> "VPN 通道异常：请先在连接页连上 VPN 再开始共享"
