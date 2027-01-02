@@ -25,7 +25,7 @@ def ciVersionCode = project.hasProperty('versionCode')
 
 android {
     namespace 'com.callacat.ourplay'
-    compileSdk 35
+    compileSdk 36
     buildFeatures {
         buildConfig true
         compose true
@@ -130,7 +130,6 @@ android {
 dependencies {
     // StringFog 运行时解密（xor 算法，pure-java，十几 KB）
     implementation 'com.github.megatronking.stringfog:xor:5.0.0'
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.24"
     implementation "androidx.annotation:annotation:1.7.0"
     implementation "androidx.core:core-ktx:1.13.1"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
@@ -141,7 +140,7 @@ dependencies {
     // Clash/Mihomo 订阅 YAML 解析（微型 FlClash 客户端）；只用 SafeConstructor，不反序列化任意类
     implementation "org.yaml:snakeyaml:2.2"
     // Jetpack Compose（UI 重写用；BOM 与 Kotlin 1.9.24 / compose-compiler 1.5.14 匹配）
-    implementation platform("androidx.compose:compose-bom:2024.12.01")
+    implementation platform("androidx.compose:compose-bom:2026.02.01")
     // 真·背景模糊（RenderEffect）：顶栏/浮层玻璃质感。1.5.2 依赖 Compose UI 1.7.3，
     // 与当前 BOM 的 1.7.6 相容，不必把 Compose 升到 1.8/1.12。
     implementation "dev.chrisbanes.haze:haze:1.5.2"
@@ -149,6 +148,8 @@ dependencies {
     implementation "androidx.compose.ui:ui-graphics"
     implementation "androidx.compose.foundation:foundation"
     implementation "androidx.compose.material3:material3"
+    // Compose 1.10 起 material3 不再传递 icons-core，用到 Icons.* 的地方要显式声明
+    implementation "androidx.compose.material:material-icons-core"
     implementation "androidx.activity:activity-compose:1.8.2"
     implementation "androidx.lifecycle:lifecycle-runtime-compose:2.7.0"
     // 不稳定 List 参数会让带它的可组合在父级重组时跟着重组（Kotlin 1.9 没有 strong skipping）：

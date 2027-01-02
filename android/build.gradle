@@ -9,10 +9,10 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.7.3'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
+        classpath 'com.android.tools.build:gradle:8.13.2'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.21'
         // Kotlin 2.0 起 Compose 编译器随 Kotlin 发布，改用这个 Gradle 插件（不再写 composeOptions）
-        classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.0.21'
+        classpath 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.2.21'
         // StringFog：构建期把字符串常量换成「密文 + 运行时解密」调用。
         // 选它而不是 StringFogPro：后者 LICENSE 是 PolyForm Noncommercial（禁商用）。
         classpath 'com.github.megatronking.stringfog:gradle-plugin:5.2.0'

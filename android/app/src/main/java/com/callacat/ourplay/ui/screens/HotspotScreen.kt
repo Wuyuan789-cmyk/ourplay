@@ -184,7 +184,7 @@ fun HotspotScreen(
                     client = detail,
                     onBack = { detailIp = null },
                     modifier = Modifier.sharedElement(
-                        state = rememberSharedContentState(key = "device-${detail.ip}"),
+                        sharedContentState = rememberSharedContentState(key = "device-${detail.ip}"),
                         animatedVisibilityScope = this,
                     ),
                 )
@@ -588,7 +588,7 @@ private fun DevicesCard(
                         modifier = if (transitionScope != null && visibilityScope != null) {
                             with(transitionScope) {
                                 Modifier.sharedElement(
-                                    state = rememberSharedContentState(key = "device-${client.ip}"),
+                                    sharedContentState = rememberSharedContentState(key = "device-${client.ip}"),
                                     animatedVisibilityScope = visibilityScope,
                                 )
                             }
