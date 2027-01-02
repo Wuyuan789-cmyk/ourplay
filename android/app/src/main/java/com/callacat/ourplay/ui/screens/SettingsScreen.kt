@@ -91,7 +91,7 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 SettingRow(
-                    iconRes = R.drawable.ic_nodes,
+                    iconRes = R.drawable.ic_route,
                     title = "分流模式",
                     value = if (state.portMode) "端口模式不生效" else state.routeText,
                     onClick = actions.onRouteClick,
@@ -174,28 +174,28 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 SettingRow(
-                    iconRes = R.drawable.ic_refresh,
+                    iconRes = R.drawable.ic_transition,
                     title = "页面切换",
                     value = state.tabAnimText,
                     onClick = actions.onTabAnimToggle,
                 )
                 RowDivider()
                 SettingRow(
-                    iconRes = R.drawable.ic_style,
+                    iconRes = R.drawable.ic_motion,
                     title = "减少动效",
                     value = if (state.reduceMotion) "已开启" else "关闭",
                     onClick = actions.onReduceMotionToggle,
                 )
                 RowDivider()
                 SettingRow(
-                    iconRes = R.drawable.ic_theme,
+                    iconRes = R.drawable.ic_festival,
                     title = "节日主题",
                     value = if (state.seasonalTheme) "元旦/春节自动启用新年配色" else "关闭",
                     onClick = actions.onSeasonalThemeToggle,
                 )
                 RowDivider()
                 SettingRow(
-                    iconRes = R.drawable.ic_style,
+                    iconRes = R.drawable.ic_dark_mode,
                     title = "深色纯黑底",
                     value = if (state.pureBlackNight) "AMOLED 纯黑（省电）" else "暖黑（默认）",
                     onClick = actions.onPureBlackNightToggle,
@@ -212,7 +212,7 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 SettingRow(
-                    iconRes = R.drawable.ic_globe,
+                    iconRes = R.drawable.ic_link,
                     title = "实时连接",
                     value = "当前经代理的连接（自定义节点）",
                     onClick = { ctx.startActivity(Intent(ctx, ConnectionsActivity::class.java)) },
@@ -340,6 +340,6 @@ private fun permissionIcon(key: String): Int = when (key) {
     "battery" -> R.drawable.ic_perm_battery
     "vpn" -> R.drawable.ic_vpn_key
     "alarm" -> R.drawable.ic_perm_alarm
-    "popup" -> R.drawable.ic_style
+    "popup" -> R.drawable.ic_perm_popup
     else -> R.drawable.ic_perm_admin
 }

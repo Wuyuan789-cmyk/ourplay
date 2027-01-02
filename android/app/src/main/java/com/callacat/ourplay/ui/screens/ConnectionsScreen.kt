@@ -86,16 +86,16 @@ fun ConnectionsScreen(onBack: () -> Unit) {
             val items = list
             when {
                 !running -> EmptyState(
-                    iconRes = R.drawable.ic_globe,
+                    iconRes = R.drawable.ic_link,
                     title = "未连接自定义节点",
                     subtitle = "实时连接仅在自定义节点（mihomo）连接时可用",
                 )
                 items == null -> EmptyState(
-                    iconRes = R.drawable.ic_globe,
+                    iconRes = R.drawable.ic_link,
                     title = "正在读取…",
                 )
                 items.isEmpty() -> EmptyState(
-                    iconRes = R.drawable.ic_globe,
+                    iconRes = R.drawable.ic_link,
                     title = "暂无活动连接",
                     subtitle = "有应用经代理上网时会出现在这里",
                 )

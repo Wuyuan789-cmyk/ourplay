@@ -33,6 +33,15 @@ ICONS = [
     ("ic_check", "check.svg"),
     ("ic_refresh", "refresh.svg"),
     ("ic_power", "power.svg"),
+    # 设置页语义拆分：同类条目不再共用同一个图标
+    ("ic_route", "call_split.svg"),          # 分流模式：分叉
+    ("ic_transition", "swap_horiz.svg"),     # 页面切换动画
+    ("ic_motion", "slow_motion_video.svg"),  # 减少动效
+    ("ic_festival", "celebration.svg"),      # 节日主题
+    ("ic_dark_mode", "dark_mode.svg"),       # 深色纯黑底
+    ("ic_link", "link.svg"),                 # 实时连接
+    ("ic_license", "article.svg"),           # 许可证全文
+    ("ic_perm_popup", "open_in_new.svg"),    # 后台弹出界面
 ]
 
 BOX_RE = re.compile(r"^M0[ ,.]?\d*\.?\d*[ ,.]?\d*v?24v?H0(\.\d+)?[hH]?0?z?$", re.I)

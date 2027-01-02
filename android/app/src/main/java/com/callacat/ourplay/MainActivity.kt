@@ -1392,12 +1392,11 @@ class MainActivity : AppCompatActivity() {
             detail = when {
                 // MIUI 的省电策略（PowerKeeper）会重写系统白名单：授权可能被系统悄悄撤掉，
                 // 共享会话里每 60s 会自动补回，这里如实说明，免得用户以为是应用在乱改。
-                isIgnoringBatteryOptimizations() && miuiPowerKeeper ->
-                    "后台不被冻结（MIUI 可能撤销，共享期间自动补回）"
+                isIgnoringBatteryOptimizations() && miuiPowerKeeper -> "后台不被冻结（MIUI 会撤销，共享时自动补回）"
                 isIgnoringBatteryOptimizations() -> "后台不被冻结"
                 // 已引导过但系统仍报未豁免：部分 ROM 把授权记在自家白名单里，API 查不到
-                prefs().getBoolean(PREF_BATTERY_ASKED, false) -> "已申请过，可在列表核对"
-                else -> "需在电池优化页设为无限制"
+                prefs().getBoolean(PREF_BATTERY_ASKED, false) -> "已申请，可在列表核对"
+                else -> "设为「无限制」"
             },
             granted = isIgnoringBatteryOptimizations(),
         ),

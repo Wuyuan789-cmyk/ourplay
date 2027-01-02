@@ -245,7 +245,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                 }
             }
             item {
-                SectionCard(title = "许可证全文", icon = com.callacat.ourplay.R.drawable.ic_log) {
+                SectionCard(title = "许可证全文", icon = com.callacat.ourplay.R.drawable.ic_license) {
                     LICENSE_TEXTS.forEachIndexed { index, (title, asset) ->
                         if (index > 0) HorizontalDivider(color = scheme.outlineVariant)
                         Row(

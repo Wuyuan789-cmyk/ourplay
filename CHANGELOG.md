@@ -7,6 +7,14 @@
 
 ### Changed
 
+- 图标去重（沿用 tools/icons/gen_material_icons.py 从官方 Material Icons 生成）：
+  分流模式 → `call_split`、页面切换 → `swap_horiz`、减少动效 → `slow_motion_video`、
+  节日主题 → `celebration`、深色纯黑底 → `dark_mode`、实时连接 → `link`、
+  许可证全文 → `article`、后台弹出界面权限 → `open_in_new`。之前这几组条目共用
+  `ic_style` / `ic_theme` / `ic_refresh` / `ic_globe` / `ic_log`，容易看混。
+- 权限检测里「电池优化豁免」的说明精简：已豁免未撤销 → 「后台不被冻结」；MIUI 会撤销 →
+  「后台不被冻结（MIUI 会撤销，共享时自动补回）」；已申请未生效 → 「已申请，可在列表核对」；
+  未申请 → 「设为「无限制」」。
 - 「深色纯黑底」开关即时生效：改由 `Appearance.revision` 驱动 Compose 重算色板，不再
   `recreate()` 整个 Activity（那一下整窗重绘就是肉眼可见的闪烁）。
 
