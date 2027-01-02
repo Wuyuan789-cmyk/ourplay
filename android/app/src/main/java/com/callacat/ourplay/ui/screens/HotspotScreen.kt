@@ -350,7 +350,9 @@ fun HotspotScreen(
                                 if (current == HotspotStage.Paused) {
                                     Hint("重新连接 VPN 后会自动恢复分享；热点保持开启")
                                 }
-                                ActionButton("停止共享") { SessionService.stop(ctx) }
+                                // 文案如实描述行为：stop() 是 finishSession(closeHotspot = true)，
+                                // 共享停止的同时会把系统热点一起关掉
+                                ActionButton("停止共享并关闭热点") { SessionService.stop(ctx) }
                             }
                             HotspotStage.Ready -> {
                                 if (shareBusy) {

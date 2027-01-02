@@ -7,6 +7,8 @@
 
 ### Changed
 
+- 共享页主按钮文案改为「停止共享并关闭热点」：`stop()` 实际是 `finishSession(closeHotspot = true)`，
+  会连系统热点一起关掉，原来只写「停止共享」与行为不符（通知里的动作按钮仍保持短文案）。
 - 字符串加密：引入 [StringFog](https://github.com/MegatronKing/StringFog) 5.2.0（Apache-2.0；
   StringFogPro 的 LICENSE 是 PolyForm Noncommercial，禁用），只加密 `com.callacat.ourplay` 与
   `dev.shizzi` 两个包的字符串常量（不碰 AndroidX/Compose/第三方），每串随机密钥 + `bytes`
