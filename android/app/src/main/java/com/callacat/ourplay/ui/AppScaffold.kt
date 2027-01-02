@@ -279,8 +279,8 @@ private fun AppTopBar(
             .then(glass)
             .background(
                 Brush.verticalGradient(
-                    0f to bg.copy(alpha = 0.9f),
-                    0.55f to bg.copy(alpha = 0.9f),
+                    0f to bg.copy(alpha = if (hazeState != null) 0.45f else 0.9f),
+                    0.6f to bg.copy(alpha = if (hazeState != null) 0.45f else 0.9f),
                     1f to bg.copy(alpha = 0f),
                 ),
             )
@@ -342,7 +342,9 @@ private fun NewYearTopBar(title: String, connect: ConnectUiState, hazeState: Haz
             palette.headerMid.copy(alpha = 0.9f),
             palette.headerEnd.copy(alpha = 0.9f),
         ),
-        modifier = Modifier.statusBarsPadding().height(TopBarHeight).then(glass),
+        // 注意顺序：glass 在 padding 之外，模糊要盖住状态栏那一条，
+        // 否则「状态栏区域不模糊、栏内模糊」，上下看着像被切开
+        modifier = Modifier.then(glass).statusBarsPadding().height(TopBarHeight),
     ) {
         Row(
             modifier = Modifier
