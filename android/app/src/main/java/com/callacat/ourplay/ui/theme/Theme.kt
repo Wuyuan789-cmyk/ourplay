@@ -1,5 +1,7 @@
 package com.callacat.ourplay.ui.theme
 
+import com.callacat.ourplay.R
+
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Immutable
@@ -333,6 +337,18 @@ private fun ourplayDarkScheme(p: OurplayPalette): ColorScheme = darkColorScheme(
  * labelSmall=caption2(11/400，徽章底字；强调处组件内加 w600)。
  * 未覆盖的档位（labelLarge 等）保持 M3 默认，按钮/chip 等组件内部样式不受影响。
  */
+/**
+ * 数字字体：JetBrains Mono（与 FlClash 同款，OFL-1.1）。
+ * 只用于数字/读数——中文正文继续走系统字体，避免行高与字重不匹配。
+ */
+val MonoDigits: FontFamily = FontFamily(
+    Font(R.font.jetbrains_mono_regular, weight = FontWeight.Normal),
+)
+
+/** 数字读数统一样式：等宽字形 + 等宽数字特性，频繁变化时宽度不抖。 */
+fun TextStyle.digits(): TextStyle =
+    copy(fontFamily = MonoDigits, fontFeatureSettings = "tnum")
+
 private val OurplayTypography = Typography(
     headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
     titleLarge = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),

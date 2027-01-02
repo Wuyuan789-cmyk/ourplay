@@ -52,6 +52,7 @@ private const val ASSET_MIT = "licenses/VPN-share-MIT-LICENSE.txt"
 private const val ASSET_GPL3 = "licenses/SPAKE2-GPL-3.0.txt"
 private const val ASSET_LGPL3 = "licenses/SPAKE2-LGPL-3.0.txt"
 private const val ASSET_BSD3 = "licenses/go-runtime-LICENSE.txt"
+private const val ASSET_OFL = "licenses/JetBrainsMono-OFL.txt"
 
 private data class OssEntry(
     val name: String,
@@ -194,6 +195,7 @@ private val LICENSE_TEXTS = listOf(
     "GNU General Public License v3.0" to ASSET_GPL3,
     "GNU Lesser General Public License v3.0" to ASSET_LGPL3,
     "BSD 3-Clause License" to ASSET_BSD3,
+    "SIL Open Font License 1.1（JetBrains Mono 数字字体）" to ASSET_OFL,
 )
 
 /** 开源许可页：分组列出第三方组件，底部可查看随包分发的许可证原文。 */

@@ -43,6 +43,8 @@ import com.callacat.ourplay.ui.components.newYearCardBorder
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.EmptyState
 import com.callacat.ourplay.ui.components.PageHeader
+import com.callacat.ourplay.ui.theme.MonoDigits
+import com.callacat.ourplay.ui.theme.digits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -195,14 +197,15 @@ private fun ConnectionRow(c: MihomoApi.ConnectionUi, closed: Boolean = false) {
                 text = "↓ ${formatBytes(c.download)}",
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum",
+                    fontFamily = MonoDigits,
+                                fontFeatureSettings = "tnum",
                 ),
                 color = scheme.onSurface,
                 maxLines = 1,
             )
             Text(
                 text = "↑ ${formatBytes(c.upload)}",
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.labelMedium.digits(),
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
             )

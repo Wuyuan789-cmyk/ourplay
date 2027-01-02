@@ -47,6 +47,8 @@ import com.callacat.ourplay.UsageStore
 import com.callacat.ourplay.ui.components.newYearCardBorder
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.PageHeader
+import com.callacat.ourplay.ui.theme.MonoDigits
+import com.callacat.ourplay.ui.theme.digits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
@@ -133,6 +135,7 @@ fun UsageScreen(onBack: () -> Unit) {
                         Text(
                             text = value,
                             style = MaterialTheme.typography.headlineLarge.copy(
+                                fontFamily = MonoDigits,
                                 fontFeatureSettings = "tnum",
                             ),
                             color = scheme.onSurface,
@@ -148,7 +151,7 @@ fun UsageScreen(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(D.s4))
                     Row(horizontalArrangement = Arrangement.spacedBy(D.s12)) {
-                        val secondary = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                        val secondary = MaterialTheme.typography.bodySmall.digits()
                         Text(
                             text = "↓ ${formatBytes(sumDown)}",
                             style = secondary,
@@ -210,12 +213,12 @@ fun UsageScreen(onBack: () -> Unit) {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = formatBytes(d.total),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    style = MaterialTheme.typography.bodyMedium.digits(),
                                     color = if (chosen) scheme.onSecondaryContainer else scheme.onSurface,
                                 )
                                 Text(
                                     text = "↑${formatBytes(d.up)} ↓${formatBytes(d.down)}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    style = MaterialTheme.typography.labelMedium.digits(),
                                     color = scheme.onSurfaceVariant,
                                 )
                             }

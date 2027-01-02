@@ -142,6 +142,9 @@ dependencies {
     implementation "org.yaml:snakeyaml:2.2"
     // Jetpack Compose（UI 重写用；BOM 与 Kotlin 1.9.24 / compose-compiler 1.5.14 匹配）
     implementation platform("androidx.compose:compose-bom:2024.12.01")
+    // 真·背景模糊（RenderEffect）：顶栏/浮层玻璃质感。1.5.2 依赖 Compose UI 1.7.3，
+    // 与当前 BOM 的 1.7.6 相容，不必把 Compose 升到 1.8/1.12。
+    implementation "dev.chrisbanes.haze:haze:1.5.2"
     implementation "androidx.compose.ui:ui"
     implementation "androidx.compose.ui:ui-graphics"
     implementation "androidx.compose.foundation:foundation"

@@ -61,6 +61,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.HazeStyle
 import com.callacat.ourplay.CustomNode
 import com.callacat.ourplay.R
 import com.callacat.ourplay.SeasonalWindow
@@ -178,9 +182,17 @@ fun AppScaffold(
                 .asPaddingValues()
                 .calculateTopPadding() + TopBarHeight
             CompositionLocalProvider(LocalTopBarInset provides topBarInset) {
+                // 顶栏真·背景模糊：内容滚动到栏下时被 RenderEffect 实时模糊（Haze）。
+                val hazeState = remember { HazeState() }
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
-                    topBar = { AppTopBar(title = stringResource(tab.labelRes), connect = connect) },
+                    topBar = {
+                        AppTopBar(
+                            title = stringResource(tab.labelRes),
+                            connect = connect,
+                            hazeState = hazeState,
+                        )
+                    },
                     bottomBar = {
                         NavigationDock(
                             destinations = AppTab.entries.map {
@@ -193,6 +205,7 @@ fun AppScaffold(
                 ) { inner ->
                     content(
                         Modifier
+                            .hazeSource(hazeState)
                             .padding(
                                 start = inner.calculateStartPadding(LocalLayoutDirection.current),
                                 end = inner.calculateEndPadding(LocalLayoutDirection.current),
@@ -236,16 +249,34 @@ fun AppScaffold(
  * 浮在内容上让滚动内容从栏下淡出。
  */
 @Composable
-private fun AppTopBar(title: String, connect: ConnectUiState) {
+private fun AppTopBar(
+    title: String,
+    connect: ConnectUiState,
+    hazeState: HazeState? = null,
+) {
     if (AppTheme.isNewYear) {
-        NewYearTopBar(title, connect)
+        NewYearTopBar(title, connect, hazeState)
         return
     }
     val scheme = MaterialTheme.colorScheme
     val bg = scheme.background
+    val glass = if (hazeState != null) {
+        Modifier.hazeEffect(
+            state = hazeState,
+            style = HazeStyle(
+                backgroundColor = bg.copy(alpha = 0.62f),
+                tint = null,
+                blurRadius = 18.dp,
+                noiseFactor = 0.05f,
+            ),
+        )
+    } else {
+        Modifier
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(glass)
             .background(
                 Brush.verticalGradient(
                     0f to bg.copy(alpha = 0.9f),
@@ -288,12 +319,30 @@ private fun AppTopBar(title: String, connect: ConnectUiState) {
  * 徽章只在节令窗口内出现（见 [SeasonalWindow]）。
  */
 @Composable
-private fun NewYearTopBar(title: String, connect: ConnectUiState) {
+private fun NewYearTopBar(title: String, connect: ConnectUiState, hazeState: HazeState? = null) {
     val palette = AppTheme
     val badge = remember { SeasonalWindow.badgeText() }
+    // 新年档也一样：底**半透明**，栏下内容透上来做模糊，再叠朱砂渐变保住年味
+    val glass = if (hazeState != null) {
+        Modifier.hazeEffect(
+            state = hazeState,
+            style = HazeStyle(
+                backgroundColor = palette.headerMid.copy(alpha = 0.72f),
+                tint = null,
+                blurRadius = 18.dp,
+                noiseFactor = 0.05f,
+            ),
+        )
+    } else {
+        Modifier
+    }
     NewYearHeaderBackdrop(
-        gradient = persistentListOf(palette.headerStart, palette.headerMid, palette.headerEnd),
-        modifier = Modifier.statusBarsPadding().height(TopBarHeight),
+        gradient = persistentListOf(
+            palette.headerStart.copy(alpha = 0.9f),
+            palette.headerMid.copy(alpha = 0.9f),
+            palette.headerEnd.copy(alpha = 0.9f),
+        ),
+        modifier = Modifier.statusBarsPadding().height(TopBarHeight).then(glass),
     ) {
         Row(
             modifier = Modifier

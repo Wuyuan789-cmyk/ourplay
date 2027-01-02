@@ -180,7 +180,7 @@ fun AnimatedSpeedText(
     Text(
         text = format(animated.toLong()),
         modifier = modifier,
-        style = style,
+        style = style.digits(),
         color = color,
         fontWeight = fontWeight,
         maxLines = 1,
@@ -228,7 +228,7 @@ fun AnimatedValueText(
     ) { value ->
         Text(
             text = value,
-            style = style.copy(fontFeatureSettings = "tnum"),
+            style = style.digits(),
             color = color,
             maxLines = maxLines,
             overflow = overflow,

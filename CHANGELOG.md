@@ -7,6 +7,13 @@
 
 ### Changed
 
+- 顶栏真·背景模糊：引入 [Haze](https://github.com/chrisbanes/haze) 1.5.2（依赖 Compose UI 1.7.3，
+  与当前 BOM 1.7.6 相容，无需升级 Compose）。内容滚动到栏下时被实时模糊，顶栏底色转半透明；
+  普通档与新年版顶栏都生效。
+- 数字字体：从 FlClash 取 JetBrains Mono（`assets/fonts/JetBrainsMono-Regular.ttf`，OFL-1.1），
+  新增 `MonoDigits` / `TextStyle.digits()`，用量页、实时连接页、共享速率、延迟、时长、
+  站内/站外 IP 一律用等宽数字；许可证入口补 `SIL Open Font License 1.1` 条目，
+  原文随包放 `assets/licenses/JetBrainsMono-OFL.txt`。
 - 物理手感第一批：
   - **按压物理**推广到全站：设置行（`rememberPressEffect`，缩放 + 阴影收敛）、
     Dock 图标、连接主按钮（缩放 + 投影）；共享页主按钮保留原按压缩放。

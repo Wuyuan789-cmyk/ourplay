@@ -91,6 +91,7 @@ import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.Haptics
 import com.callacat.ourplay.ui.theme.AppTheme
+import com.callacat.ourplay.ui.theme.digits
 import com.callacat.ourplay.ui.theme.rememberPressEffect
 import com.callacat.ourplay.ui.theme.Motion
 import com.callacat.ourplay.ui.theme.swapTransition
@@ -302,11 +303,12 @@ private fun ConnectScreenBody(
                             DetailRow("状态", state.statusText, valueColor = state.statusTextColor)
                             DetailRow("当前节点", state.nodeText.ifBlank { "自动选择" })
                             DetailRow(
-                                "节点延迟",
-                                buildString {
+                                label = "节点延迟",
+                                value = buildString {
                                     append(state.nodeLatency?.let { "${it}ms" } ?: "—")
                                     state.nodeJitter?.let { append("  ±${it}ms") }
                                 },
+                                mono = true,
                             )
                             DetailRow(
                                 "数据面",
@@ -323,7 +325,7 @@ private fun ConnectScreenBody(
                             )
                             DetailRow("会话", state.sessionText.ifBlank { "—" })
                             if (state.duration.isNotEmpty()) {
-                                DetailRow("时长", state.duration)
+                                DetailRow("时长", state.duration, mono = true)
                             }
                         }
                     }
@@ -563,8 +565,8 @@ private fun ConnectCard(
                             slideOutVertically(tween(Motion.EXIT, easing = Motion.EASE_EXIT)) { -it / 3 })
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(D.s4)) {
-                    DetailRow("站内 IP", state.localIp.ifBlank { "—" }, valueTransition = reveal)
-                    DetailRow("站外 IP", state.exitIp.ifBlank { "—" }, valueTransition = reveal)
+                    DetailRow("站内 IP", state.localIp.ifBlank { "—" }, valueTransition = reveal, mono = true)
+                    DetailRow("站外 IP", state.exitIp.ifBlank { "—" }, valueTransition = reveal, mono = true)
                 }
                 // 站点格由探测结果决定是否出现：整块淡入并撑开，不能凭空插入
                 AnimatedVisibility(
@@ -1153,6 +1155,7 @@ private fun DetailRow(
     value: String,
     valueColor: Color? = null,
     valueTransition: ContentTransform? = null,
+    mono: Boolean = false,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1173,7 +1176,7 @@ private fun DetailRow(
         )
         AnimatedValueText(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (mono) MaterialTheme.typography.bodyMedium.digits() else MaterialTheme.typography.bodyMedium,
             color = animatedColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
