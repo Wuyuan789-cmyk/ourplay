@@ -21,7 +21,7 @@ class SessionNotification(private val context: Context) {
             .setContentTitle(titleFor(state, isStopping))
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setSmallIcon(R.drawable.ic_tile_tethering)
+            .setSmallIcon(com.callacat.ourplay.Appearance.statIconRes(context))
             .setContentIntent(openAppIntent())
             .setOngoing(state.status != UiStatus.ERROR)
         if (state.status == UiStatus.CONNECTED || state.status == UiStatus.PAUSED ||

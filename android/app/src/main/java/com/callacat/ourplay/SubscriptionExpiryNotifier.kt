@@ -79,7 +79,7 @@ object SubscriptionExpiryNotifier {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val n = Notification.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_power)
+                .setSmallIcon(Appearance.statIconRes(ctx))
                 .setContentTitle("订阅「${p.name}」$msg")
                 .setContentText("到期日 ${fmt.format(Date(p.expireAt * 1000L))} · 点开查看订阅")
                 .setContentIntent(contentIntent)

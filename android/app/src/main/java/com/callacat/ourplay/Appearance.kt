@@ -79,6 +79,10 @@ object Appearance {
     /** 当前是否「新年」色板（决定色板、顶栏/连接卡装饰与窗口背景样式）。 */
     fun isNewYear(ctx: Context): Boolean = usesNewYear(ctx, mode(ctx))
 
+    /** 通知栏小图标：新年档用宫灯剪影，其余档用电源圈。小图标只能是单色剪影。 */
+    fun statIconRes(ctx: Context): Int =
+        if (isNewYear(ctx)) R.drawable.ic_stat_newyear else R.drawable.ic_stat_power
+
     // ---- 深色纯黑底（AMOLED 省电）----
     const val KEY_PURE_BLACK = "night_pure_black"
 

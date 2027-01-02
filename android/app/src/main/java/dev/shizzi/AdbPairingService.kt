@@ -181,7 +181,7 @@ class AdbPairingService : Service() {
             null
         }
         val builder = Notification.Builder(this, SEARCH_CHANNEL)
-            .setSmallIcon(R.drawable.ic_tile_tethering)
+            .setSmallIcon(com.callacat.ourplay.Appearance.statIconRes(this))
             .setContentTitle(when { ui.value.finished -> "已配对"; ui.value.busy -> "配对中"; ready -> "等待输入配对码"; else -> "等待配对窗口" })
             .setContentText(status)
             .setStyle(Notification.BigTextStyle().bigText(

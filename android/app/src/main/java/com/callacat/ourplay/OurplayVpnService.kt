@@ -1437,7 +1437,7 @@ class OurplayVpnService : VpnService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n: Notification = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_power)
+            .setSmallIcon(Appearance.statIconRes(this))
             .setContentTitle(
                 getString(
                     if (port == null) R.string.vpn_notification_title
