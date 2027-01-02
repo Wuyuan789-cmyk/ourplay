@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +44,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.window.core.layout.WindowWidthSizeClass
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -129,18 +132,29 @@ fun AppScaffold(
         onTabSelected(AppTab.Connect)
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = maxWidth < 600.dp
+    // 官方自适应判据：以窗口尺寸类 + 姿态为准（含折叠屏 tabletop），不再按屏幕宽手写阈值
+    val adaptiveInfo = currentWindowAdaptiveInfo()
+    val widthClass = adaptiveInfo.windowSizeClass.windowWidthSizeClass
+    val tabletop = adaptiveInfo.windowPosture.isTabletop
+    // tabletop（半折悬停）按官方建议回退到底栏：上下两半各自完整，侧栏反而破坏姿态
+    val compact = widthClass == WindowWidthSizeClass.COMPACT || tabletop
+
+    Box(Modifier.fillMaxSize()) {
 
         val content: @Composable (Modifier) -> Unit = { contentModifier ->
             val reduce = AppReduceMotion
+            // 大屏（平板/横屏）把内容居中并限宽：官方建议 expanded 下限制内容宽度，
+            // 否则卡片被拉满整行、阅读行长过长。双栏页面在 1000dp 内仍够分。
+            Box(contentModifier, contentAlignment = Alignment.TopCenter) {
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
                     tabTransition(initialState.ordinal, targetState.ordinal, tabSlide, reduce)
                 },
                 label = "tab-pages",
-                modifier = contentModifier,
+                modifier = Modifier
+                    .then(if (compact) Modifier else Modifier.widthIn(max = 1000.dp))
+                    .fillMaxWidth(),
             ) { targetTab ->
                 when (targetTab) {
                     AppTab.Connect -> ConnectScreen(connect, actions, Modifier.fillMaxSize())
@@ -172,6 +186,7 @@ fun AppScaffold(
                     )
                     AppTab.Settings -> SettingsScreen(settings, actions, Modifier.fillMaxSize())
                 }
+            }
             }
         }
 

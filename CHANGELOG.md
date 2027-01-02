@@ -7,6 +7,12 @@
 
 ### Changed
 
+- 自适应骨架：引入 `androidx.compose.material3.adaptive` 1.2.0 + `androidx.window` 1.5.1，
+  判据从「`maxWidth < 600.dp`」换成官方 `currentWindowAdaptiveInfo()` 的 WindowSizeClass，
+  并按 `windowPosture.isTabletop` 在悬停姿态回退到底栏；非 compact 下内容统一限宽 1000dp 居中，
+  避免平板/横屏把卡片拉满整行。
+  （adaptive 1.3.0 需要 AGP 9.1 + compileSdk 37，本轮先用 1.2.0——已含 ThreePaneScaffold
+  与 predictive back。）
 - 工具链跳级（为横屏/大屏改造铺路）：Gradle 8.14.3、AGP 8.13.2、Kotlin 2.2.21、
   compileSdk 36（targetSdk 仍 34）、Compose BOM 2026.02.01（UI 1.10.4 / Material3 1.4.0）。
   适配点：`material-icons-core` 需显式声明（M3 不再传递）；`Modifier.sharedElement` 的参数

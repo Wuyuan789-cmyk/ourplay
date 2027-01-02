@@ -150,6 +150,11 @@ dependencies {
     implementation "androidx.compose.material3:material3"
     // Compose 1.10 起 material3 不再传递 icons-core，用到 Icons.* 的地方要显式声明
     implementation "androidx.compose.material:material-icons-core"
+    // 官方自适应库：WindowSizeClass / ListDetailPaneScaffold / SupportingPaneScaffold
+    implementation "androidx.compose.material3.adaptive:adaptive:1.2.0"
+    implementation "androidx.compose.material3.adaptive:adaptive-layout:1.2.0"
+    implementation "androidx.compose.material3.adaptive:adaptive-navigation:1.2.0"
+    implementation "androidx.window:window:1.5.1"
     implementation "androidx.activity:activity-compose:1.8.2"
     implementation "androidx.lifecycle:lifecycle-runtime-compose:2.7.0"
     // 不稳定 List 参数会让带它的可组合在父级重组时跟着重组（Kotlin 1.9 没有 strong skipping）：
