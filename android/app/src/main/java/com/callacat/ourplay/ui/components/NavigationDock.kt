@@ -40,8 +40,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.annotation.DrawableRes
+import androidx.compose.ui.platform.LocalContext
+import com.callacat.ourplay.Haptics
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
+import com.callacat.ourplay.ui.theme.rememberPressScale
 
 /** 底部胶囊 Dock 的一项：图标 + 文字。 */
 data class DockDestination(@DrawableRes val iconRes: Int, val label: String)
@@ -60,6 +63,7 @@ fun NavigationDock(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     val reduce = AppReduceMotion
     val night = AppTheme.isNight
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -110,15 +114,20 @@ fun NavigationDock(
                 destinations.forEachIndexed { i, d ->
                     val selected = i == selectedIndex
                     val tint = if (selected) scheme.primary else scheme.onSurfaceVariant
+                    val (pressSource, pressModifier) = rememberPressScale(targetScale = 0.9f)
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(shape)
+                            .then(pressModifier)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = pressSource,
                                 indication = null,
-                            ) { onSelected(i) },
+                            ) {
+                                if (!selected) Haptics.tick(ctx)
+                                onSelected(i)
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                     ) {

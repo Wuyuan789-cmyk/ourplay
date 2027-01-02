@@ -89,7 +89,9 @@ import com.callacat.ourplay.ui.components.AdaptiveTwoPane
 import com.callacat.ourplay.ui.components.SectionCard
 import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppReduceMotion
+import com.callacat.ourplay.Haptics
 import com.callacat.ourplay.ui.theme.AppTheme
+import com.callacat.ourplay.ui.theme.rememberPressEffect
 import com.callacat.ourplay.ui.theme.Motion
 import com.callacat.ourplay.ui.theme.swapTransition
 
@@ -453,11 +455,23 @@ private fun ConnectCard(
                     )
                 },
             )
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val (pressSource, pressModifier) = rememberPressEffect(
+                targetScale = 0.98f,
+                shape = MaterialTheme.shapes.medium,
+                pressedShadow = 2.dp,
+            )
             Button(
-            onClick = actions.onConnectClick,
+            onClick = {
+                // 连接/断开都是显著动作：给一次「确认」触感
+                Haptics.confirm(ctx)
+                actions.onConnectClick()
+            },
+            interactionSource = pressSource,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
+                .then(pressModifier)
                 .then(
                     if (gradientIdle) {
                         Modifier.background(

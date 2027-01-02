@@ -75,8 +75,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.callacat.ourplay.R
+import com.callacat.ourplay.Haptics
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.LocalTopBarInset
+import com.callacat.ourplay.ui.theme.AnimatedSpeedText
 import com.callacat.ourplay.ui.theme.AnimatedValueText
 import com.callacat.ourplay.ui.theme.AppReduceMotion
 import com.callacat.ourplay.ui.theme.AppTheme
@@ -453,13 +455,13 @@ private fun ShareStats(session: SessionUiState) {
     ) {
         StatTile(
             label = "下载",
-            value = Traffic.formatSpeed(session.speed.down),
+            bytesPerSec = session.speed.down,
             sub = "累计 ${Traffic.format(session.traffic.down)}",
             modifier = Modifier.weight(1f),
         )
         StatTile(
             label = "上传",
-            value = Traffic.formatSpeed(session.speed.up),
+            bytesPerSec = session.speed.up,
             sub = "累计 ${Traffic.format(session.traffic.up)}",
             modifier = Modifier.weight(1f),
         )
@@ -469,7 +471,7 @@ private fun ShareStats(session: SessionUiState) {
 @Composable
 private fun StatTile(
     label: String,
-    value: String,
+    bytesPerSec: Long,
     sub: String,
     modifier: Modifier = Modifier,
 ) {
@@ -486,12 +488,13 @@ private fun StatTile(
             color = scheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(D.s4))
-        AnimatedValueText(
-            text = value,
+        // 速率读数是「滚上去」的（spring 补间 + 每帧格式化），不是整数跳变
+        AnimatedSpeedText(
+            bytesPerSec = bytesPerSec,
+            format = Traffic::formatSpeed,
             style = MaterialTheme.typography.titleMedium,
             color = scheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(2.dp))
         AnimatedValueText(
@@ -900,9 +903,13 @@ internal fun Hint(text: String) {
 /** 整行主操作按钮：M3 FilledTonalButton，禁用时自动降透明度并取消点击；按压缩放反馈。 */
 @Composable
 internal fun ActionButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val (source, press) = rememberPressScale()
     FilledTonalButton(
-        onClick = onClick,
+        onClick = {
+            Haptics.tick(ctx)
+            onClick()
+        },
         enabled = enabled,
         interactionSource = source,
         modifier = Modifier

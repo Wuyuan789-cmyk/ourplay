@@ -6,6 +6,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -24,8 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +62,9 @@ object Motion {
      * 按压回弹（prism_ui dropletSpring 的柔和版）：比原来的临界阻尼 1000 更软，
      * 松手时带一点回弹，接近 iOS 触感；ratio 0.75 保证不抖。
      */
+    /** 数值滚动/计数回弹用：比页面 spring 更稳，避免数字抖动。 */
+    val VALUE_SPRING = spring<Float>(dampingRatio = 0.92f, stiffness = 380f)
+
     val PRESS_SPRING = spring<Float>(dampingRatio = 0.75f, stiffness = 380f)
 
     /** 小元素弹出 spring：极轻微回弹，用于图标切换等。 */
@@ -115,6 +123,68 @@ fun rememberPressScale(targetScale: Float = 0.97f): Pair<MutableInteractionSourc
         scaleY = scale
     }
     return source to modifier
+}
+
+/**
+ * 按压物理（升级版）：按下时轻微缩小 + 阴影收敛，松手 spring 弹回。
+ * 比 [rememberPressScale] 多一个「被按实」的阴影变化，用在按钮/卡片这类有体积感的元素上。
+ */
+@Composable
+fun rememberPressEffect(
+    targetScale: Float = 0.97f,
+    shape: Shape = RectangleShape,
+    pressedShadow: Dp = 2.dp,
+): Pair<MutableInteractionSource, Modifier> {
+    val reduce = AppReduceMotion
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduce) targetScale else 1f,
+        animationSpec = Motion.PRESS_SPRING,
+        label = "press-scale2",
+    )
+    val shadow by animateDpAsState(
+        targetValue = if (pressed && !reduce) pressedShadow else 0.dp,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+        label = "press-shadow",
+    )
+    val modifier = if (reduce) Modifier else Modifier.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        this.shape = shape
+        shadowElevation = shadow.toPx()
+        clip = false
+    }
+    return source to modifier
+}
+
+/**
+ * 数值滚动：把新旧值按 spring 补间，格式化函数每帧取当前值——
+ * 流量/延迟这类读数看起来是「滚上去」的，而不是整数跳变。
+ */
+@Composable
+fun AnimatedSpeedText(
+    bytesPerSec: Long,
+    format: (Long) -> String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null,
+) {
+    val target = bytesPerSec.coerceAtLeast(0L).toFloat()
+    val animated by animateFloatAsState(
+        targetValue = target,
+        animationSpec = Motion.VALUE_SPRING,
+        label = "speed-roll",
+    )
+    Text(
+        text = format(animated.toLong()),
+        modifier = modifier,
+        style = style,
+        color = color,
+        fontWeight = fontWeight,
+        maxLines = 1,
+    )
 }
 
 /**

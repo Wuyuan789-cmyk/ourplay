@@ -47,9 +47,11 @@ import com.callacat.ourplay.R
 import com.callacat.ourplay.ui.AppActions
 import com.callacat.ourplay.ui.SettingsUiState
 import com.callacat.ourplay.ui.components.AdaptiveTwoPane
+import com.callacat.ourplay.Haptics
 import com.callacat.ourplay.ui.components.D
 import com.callacat.ourplay.ui.components.GroupLabel
 import com.callacat.ourplay.ui.theme.AnimatedValueText
+import com.callacat.ourplay.ui.theme.rememberPressEffect
 import com.callacat.ourplay.ui.theme.AppTheme
 
 /**
@@ -291,6 +293,8 @@ private fun SettingRow(
     valueColor: Color? = null,
     badge: String = "›",
 ) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val (pressSource, pressModifier) = rememberPressEffect(targetScale = 0.985f, pressedShadow = 1.dp)
     ListItem(
         headlineContent = {
             Text(
@@ -330,7 +334,20 @@ private fun SettingRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(pressModifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = pressSource,
+                        indication = androidx.compose.foundation.LocalIndication.current,
+                    ) {
+                        Haptics.tick(ctx)
+                        onClick()
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
