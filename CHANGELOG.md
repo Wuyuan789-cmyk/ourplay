@@ -5,6 +5,13 @@
 
 ## [未发布]
 
+### Changed
+
+- 工具链跳级（为横屏/大屏改造铺路）：Gradle 8.14.3、AGP 8.13.2、Kotlin 2.2.21、
+  compileSdk 36（targetSdk 仍 34）、Compose BOM 2026.02.01（UI 1.10.4 / Material3 1.4.0）。
+  适配点：`material-icons-core` 需显式声明（M3 不再传递）；`Modifier.sharedElement` 的参数
+  `state` 改名为 `sharedContentState`；移除写死的 kotlin-stdlib 1.9.24。
+
 ### Fixed
 
 - 顶栏与状态栏之间的「分割感」：新年档的模糊原来套在 `statusBarsPadding()` 里，只盖住 56dp
